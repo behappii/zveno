@@ -1,0 +1,61 @@
+{
+  "name": "default",
+  "version": "1.0.0",
+  "templates": [
+    "cms/page",
+    "cms/post",
+    "cms/archive",
+    "cms/404",
+    "cms/taxonomy",
+    "cms/search",
+    "cms/contact"
+  ],
+  "blocks": [
+    "hero",
+    "rich-text",
+    "image",
+    "cta",
+    "cards",
+    "code"
+  ],
+  "settings": {
+    "accent": {
+      "type": "color",
+      "label": "Акцентный цвет",
+      "default": "#2F5BEA",
+      "presets": [
+        {
+          "value": "#2F5BEA",
+          "label": "Синий"
+        },
+        {
+          "value": "#7A4DE8",
+          "label": "Фиолетовый"
+        },
+        {
+          "value": "#14A8C4",
+          "label": "Голубой"
+        },
+        {
+          "value": "#1B2440",
+          "label": "Тёмно-синий"
+        }
+      ],
+      "contrastWith": [
+        "#FFFFFF",
+        "#F6F8FF"
+      ]
+    },
+    "logo": {
+      "type": "logo",
+      "label": "Логотип",
+      "default": {
+        "src": "zveno-logo.svg",
+        "width": 136,
+        "height": 48
+      }
+    }
+  },
+  "label": "Default",
+  "description": "Базовая тема Zveno"
+}

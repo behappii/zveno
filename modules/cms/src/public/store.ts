@@ -1,0 +1,34 @@
+import type { ContentEntry, TranslationLink } from '../../../../packages/theme-kit/src/index.ts';
+import type { PublishedSeoEntry } from '../seo/types.ts';
+import type { EntryRecord } from '../entries/store.ts';
+import { isReservedServicePath, publicPath } from '../paths.ts';
+
+export type PublicStoreConfig = { locales: readonly string[]; defaultLocale: string; types?: readonly string[] };
+export interface PublicContentStore {
+  find(path: string): Promise<PublishedSeoEntry | null>;
+  resolveRedirect(path: string): Promise<import('../redirects/store.ts').ResolvedRedirect | null>;
+  list(query: { locale: string; type: string; page: number; perPage: number }): Promise<{ items: PublishedSeoEntry[]; total: number }>;
+  translations(group: string): Promise<TranslationLink[]>;
+  assertRoutesAvailable(): Promise<void>;
+}
+
+export function toPublicEntry(row: EntryRecord, locales: readonly string[], publishedRevisionAt: Date): PublishedSeoEntry | null {
+  if (row.status !== 'published' || !locales.includes(row.locale)) return null;
+  return {
+    seo: structuredClone(row.seo ?? { noindex: false }), publishedRevisionAt,
+    id: row.id, type: row.type, locale: row.locale, translationGroup: row.translationGroup,
+    slug: row.slug, status: row.status, title: row.title,
+    data: structuredClone(row.data), blocks: structuredClone(row.blocks),
+    ...(row.termIds === undefined ? {} : { termIds: [...row.termIds] }),
+    publishedAt: row.publishedAt ? new Date(row.publishedAt) : null,
+  };
+}
+
+export function assertPublicRouteAvailability(
+  rows: readonly { id: number; type: string; locale: string; slug: string }[],
+  locales: readonly string[], defaultLocale: string,
+): void {
+  const conflicts = rows.filter((row) => row.type === 'page' && locales.includes(row.locale)
+    && isReservedServicePath(row.slug));
+  if (conflicts.length) throw new Error(`CMS public route collisions: ${conflicts.map((row) => `id=${row.id} ${publicPath(row, defaultLocale)}`).join(', ')}`);
+}

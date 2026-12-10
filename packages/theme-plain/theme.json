@@ -1,0 +1,27 @@
+{
+  "name": "plain",
+  "version": "0.1.0",
+  "label": "Plain",
+  "description": "Учебная тема",
+  "templates": ["cms/page", "cms/post", "cms/archive", "cms/404", "cms/taxonomy", "cms/search",
+    "cms/contact"],
+  "blocks": ["hero", "rich-text", "image"],
+  "settings": {
+    "accent": {
+      "type": "color",
+      "label": "Акцентный цвет",
+      "default": "#7A4DE8",
+      "presets": [
+        { "value": "#7A4DE8", "label": "Фиолетовый" },
+        { "value": "#1F7A4D", "label": "Зелёный" },
+        { "value": "#2B2B2B", "label": "Графитовый" }
+      ],
+      "contrastWith": ["#FFFFFF"]
+    },
+    "logo": {
+      "type": "logo",
+      "label": "Логотип",
+      "default": { "src": "plain-logo.png", "width": 48, "height": 48 }
+    }
+  }
+}

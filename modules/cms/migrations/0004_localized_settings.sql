@@ -1,0 +1,2 @@
+-- No DDL required: settings and its (key, locale) unique index already exist.
+-- Config-aware data backfill runs explicitly after SQL migrations.

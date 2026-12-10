@@ -1,0 +1,29 @@
+import { publicPath } from '../paths.ts';
+import type { PublishedSeoEntry } from './types.ts';
+import type { SeoMetadata } from '../../../../packages/theme-kit/src/head.ts';
+
+export function canonical(entry: PublishedSeoEntry, origin: string, defaultLocale: string) {
+  return new URL(publicPath(entry, defaultLocale), origin).href;
+}
+
+export function alternates(entries: readonly PublishedSeoEntry[], origin: string, defaultLocale: string) {
+  return entries.filter((entry) => entry.status === 'published' && !entry.seo?.noindex)
+    .map((entry) => ({ locale: entry.locale, href: canonical(entry, origin, defaultLocale) }));
+}
+
+export function buildMetadata(
+  entry: PublishedSeoEntry,
+  settings: { name: string; description: string; defaultLocale: string; translations: readonly PublishedSeoEntry[]; image?: string },
+  origin: string,
+): SeoMetadata {
+  const seo = entry.seo ?? { noindex: false };
+  const excerpt = typeof entry.data.excerpt === 'string' ? entry.data.excerpt : '';
+  return {
+    title: (seo.title?.trim() || [entry.title, settings.name].filter(Boolean).join(' · ')).slice(0, 300),
+    description: (seo.description?.trim() || excerpt || settings.description || '').slice(0, 500),
+    canonical: canonical(entry, origin, settings.defaultLocale),
+    noindex: seo.noindex,
+    ...(settings.image ? { image: settings.image } : {}),
+    alternates: seo.noindex ? [] : alternates(settings.translations, origin, settings.defaultLocale),
+  };
+}

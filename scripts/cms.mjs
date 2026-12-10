@@ -1,0 +1,39 @@
+#!/usr/bin/env bun
+const [command, ...args] = process.argv.slice(2);
+const usage = [
+  'Usage:',
+  '  cms create-site <path>',
+  '  cms migrate',
+  '  cms theme build [<theme-dir>] [--install]',
+  '  cms user <create|password|role> …',
+  '  cms export <directory>',
+  '  cms import <directory> (--check | --apply)',
+].join('\n');
+
+try {
+  if (command === 'create-site' && args.length === 1 && args[0] && !args[0].startsWith('-')) {
+    const { createSite } = await import('./create-site.ts');
+    await createSite(args[0]);
+  } else if (command === 'migrate' && args.length === 0) {
+    const { migrateSite } = await import('./migrate.ts');
+    await migrateSite();
+  } else if (command === 'theme' && args[0] === 'build') {
+    const { buildTheme, parseThemeBuildArgs } = await import('./build-theme.ts');
+    await buildTheme(parseThemeBuildArgs(args.slice(1)), process.env.THEMES_DIR || 'themes');
+  } else if (command === 'user') {
+    const { runUserCommand } = await import('./user.ts');
+    await runUserCommand(args);
+  } else if (command === 'export' && args.length === 1 && args[0] && !args[0].startsWith('-')) {
+    const { exportSite } = await import('./site-transfer.ts');
+    await exportSite(args[0]);
+  } else if (command === 'import' && args.length === 2 && args[0] && !args[0].startsWith('-')
+    && (args[1] === '--check' || args[1] === '--apply')) {
+    const { importSite } = await import('./site-transfer.ts');
+    await importSite(args[0], args[1]);
+  } else {
+    throw new Error(usage);
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+}

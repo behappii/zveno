@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "**/*.svelte",
+    "packages/**/*.ts",
+    "modules/**/*.ts",
+    "types/**/*.d.ts"
+  ]
+}

@@ -1,0 +1,296 @@
+import { resolveThemeSettings, validateThemeSettings, svgBelongs, type StoredThemeSettings } from './settings.ts';
+import type { MediaServices, MediaUsage } from '../../../module-kit/src/index.ts';
+import type { Storage } from '../storage/storage.ts';
+import { previewBanner, previewStyles } from './preview.ts';
+import { randomUUID } from 'node:crypto';
+import { mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { ApiError, type PublicThemes, type PublicServices } from '../../../module-kit/src/index.ts';
+import type { ThemeSettingsValues, TemplateProps } from '../../../theme-kit/src/index.ts';
+import { KeyLock } from '../auth/key-lock.ts';
+import { loadTheme, type LoadedTheme } from '../theme-loader.ts';
+import { extractThemeArchive } from './archive.ts';
+import { assertInstalledThemes, prepareDefaultTheme } from './bootstrap.ts';
+import type { ThemeRecord, ThemeStore } from './store.ts';
+
+export type ThemeView = { name: string; version: string; label: string; description: string; accent: string | null; installedAt: string; active: boolean; error: string | null };
+type HostDeps = { root: string; builtinDir?: string; store: ThemeStore; requiredTemplates: readonly string[]; log: { error(obj: object, msg: string): void }; now?: () => Date; media?: MediaServices; storage?: Storage; siteName?: string; site?: { name: string; locales: readonly string[]; defaultLocale: string }; invalidateHtmlCache?: () => void };
+function defaults(theme: LoadedTheme): ThemeSettingsValues {
+  return Object.fromEntries(Object.entries(theme.manifest.settings).map(([key, field]) => [key,
+    field.type === 'color' ? field.default : { ...field.default, src: `${theme.assetBase}/${field.default.src}`, alt: theme.manifest.label },
+  ]));
+}
+export class ThemeHost {
+  private readonly deps: HostDeps;
+  private readonly lock = new KeyLock();
+  private readonly renderers = new Map<string, LoadedTheme>();
+  private readonly errors = new Map<string, string>();
+  private settingsRevision = 0;
+  private readonly settingsCache = new Map<string, ThemeSettingsValues>();
+  private readonly runtimeDirectories = new Set<string>();
+  private cleanupTimer: ReturnType<typeof setInterval> | undefined;
+  private current: LoadedTheme | null = null;
+  constructor(deps: HostDeps) { this.deps = deps; }
+  async init() {
+    await this.lock.run('themes', async () => {
+      const { root, builtinDir, store } = this.deps;
+      await rm(join(root, '.runtime'), { recursive: true, force: true });
+      let records = await store.list();
+      const chosen = await store.getSetting('theme.active') as { name?: string } | null;
+      if (builtinDir) {
+        await assertInstalledThemes(root, records);
+        if (chosen?.name && !records.some(({ name }) => name === chosen.name)) {
+          throw new Error(`Активная тема ${chosen.name} отсутствует в реестре. Восстановите базу и каталог тем из одной резервной копии.`);
+        }
+      }
+      if (!records.length) {
+        const manifest = builtinDir
+          ? await prepareDefaultTheme(root, builtinDir, (theme) => this.probe(theme))
+          : await this.loadLocalDefault();
+        const record = { name: manifest.name, version: manifest.version, manifest, installedAt: this.now() };
+        await store.upsert(record);
+        records = [record];
+      }
+      for (const record of records) {
+        try {
+          const theme = await loadTheme(record.name, record.version, this.deps.root, randomUUID());
+          if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
+          await this.probe(theme);
+          this.renderers.set(record.name, theme);
+        } catch (error) {
+          if (builtinDir && chosen?.name === record.name) {
+            throw new Error(`Не удалось загрузить активную тему ${record.name}@${record.version}`, { cause: error });
+          }
+          this.errors.set(record.name, 'Не удалось загрузить тему');
+          this.deps.log.error({ error, theme: record.name }, 'Не удалось загрузить тему');
+        }
+      }
+      this.current = (chosen?.name ? this.renderers.get(chosen.name) : undefined) ?? this.renderers.get('default') ?? null;
+      if (!this.current) throw new Error('Нет рабочей темы: соберите default командой bun run theme:build');
+      if (chosen?.name !== this.current.name) await this.deps.store.setSetting('theme.active', { name: this.current.name });
+      for (const record of records) await this.clearPendingLogo(record.name);
+      this.cleanupTimer = setInterval(() => { void this.expirePendingLogos().catch((error) => this.deps.log.error({ error }, 'Не удалось очистить временные логотипы')); }, 3_600_000);
+      this.cleanupTimer.unref();
+    });
+  }
+  private async loadLocalDefault() {
+    const versions = (await readdir(join(this.deps.root, 'default'), { withFileTypes: true })).filter((item) => item.isDirectory());
+    if (versions.length !== 1) throw new Error('Нет рабочей темы: соберите default командой bun run theme:build');
+    const theme = await loadTheme('default', versions[0].name, this.deps.root);
+    await this.probe(theme);
+    return theme.manifest;
+  }
+  private now() { return this.deps.now?.() ?? new Date(); }
+  private async probe(theme: LoadedTheme) {
+    const missing = this.deps.requiredTemplates.filter((key) => !theme.manifest.templates.includes(key));
+    if (missing.length) throw new Error(`В теме отсутствуют шаблоны: ${missing.join(', ')}`);
+    const site = this.deps.site ?? { name: this.deps.siteName ?? 'Zveno', locales: [], defaultLocale: '' };
+    for (const template of this.deps.requiredTemplates) {
+      const result = await theme.render(template, {
+        entry: template.endsWith('/404') ? null : { title: 'Проверка темы', data: {}, locale: site.defaultLocale },
+        site,
+        settings: {}, themeSettings: defaults(theme), locale: site.defaultLocale, assetBase: theme.assetBase, translations: [],
+      } as unknown as TemplateProps);
+      if (!result || typeof result.head !== 'string' || typeof result.body !== 'string') throw new Error('Тема вернула неверный результат рендера');
+    }
+  }
+
+  private view(record: ThemeRecord): ThemeView {
+    const accent = record.manifest.settings.accent;
+    return { name: record.name, version: record.version, label: record.manifest.label, description: record.manifest.description,
+      accent: accent?.type === 'color' ? accent.default : null, installedAt: record.installedAt.toISOString(),
+      active: this.current?.name === record.name, error: this.errors.get(record.name) ?? null };
+  }
+  async list() { return (await this.deps.store.list()).map((record) => this.view(record)); }
+  active() { if (!this.current) throw new Error('ThemeHost не инициализирован'); return this.current; }
+  loaded(name: string) { return this.renderers.get(name) ?? null; }
+  async install(buffer: Buffer) {
+    return this.lock.run('themes', async () => {
+      const staging = join(this.deps.root, `.staging-${randomUUID()}`);
+      let destination: string | undefined;
+      let committed = false;
+      let candidate: LoadedTheme | undefined;
+      try {
+        const manifest = await extractThemeArchive(buffer, staging);
+        const old = await this.deps.store.get(manifest.name);
+        if (old?.version === manifest.version) throw new ApiError(409, 'conflict', `Версия ${manifest.version} уже установлена, поднимите номер версии`);
+        const missing = this.deps.requiredTemplates.filter((key) => !manifest.templates.includes(key));
+        if (missing.length) throw new Error(`В теме отсутствуют шаблоны: ${missing.join(', ')}`);
+        destination = join(this.deps.root, manifest.name, manifest.version);
+        await mkdir(join(this.deps.root, manifest.name), { recursive: true });
+        await rm(destination, { recursive: true, force: true });
+        await rename(staging, destination);
+        const theme = await loadTheme(manifest.name, manifest.version, this.deps.root, randomUUID());
+        candidate = theme;
+        if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
+        await this.probe(theme);
+        const record = { name: manifest.name, version: manifest.version, manifest, installedAt: this.now() };
+        await this.deps.store.upsert(record);
+        committed = true;
+        this.settingsRevision++; this.settingsCache.delete(manifest.name);
+        this.renderers.set(manifest.name, theme);
+        this.errors.delete(manifest.name);
+        if (this.current?.name === manifest.name) this.current = theme;
+        this.deps.invalidateHtmlCache?.();
+        if (old) {
+          try { await rm(join(this.deps.root, old.name, old.version), { recursive: true, force: true }); }
+          catch (error) { this.deps.log.error({ error, theme: old.name }, 'Не удалось удалить прежнюю версию темы'); }
+        }
+        return this.view(record);
+      } catch (error) {
+        if (error instanceof ApiError) throw error;
+        throw new ApiError(400, 'validation_failed', `Не удалось установить тему: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        await rm(staging, { recursive: true, force: true });
+        if (destination && !committed) await rm(destination, { recursive: true, force: true });
+        if (candidate?.runtimeDir && !committed) {
+          await rm(candidate.runtimeDir, { recursive: true, force: true });
+          this.runtimeDirectories.delete(candidate.runtimeDir);
+        }
+      }
+    });
+  }
+  async activate(name: string) {
+    await this.lock.run('themes', async () => {
+      const theme = this.loaded(name);
+      if (!theme) throw new ApiError(404, 'not_found', 'Рабочая тема не найдена');
+      try { await this.probe(theme); }
+      catch { throw new ApiError(400, 'validation_failed', 'Тема не прошла проверку рендера'); }
+      await this.deps.store.setSetting('theme.active', { name });
+      this.settingsRevision++; this.settingsCache.delete(name);
+      this.current = theme;
+      this.deps.invalidateHtmlCache?.();
+    });
+  }
+  async remove(name: string) {
+    await this.lock.run('themes', async () => {
+      if (this.current?.name === name) throw new ApiError(409, 'conflict', 'Активную тему удалить нельзя');
+      if (!await this.deps.store.get(name)) throw new ApiError(404, 'not_found', 'Тема не найдена');
+      await this.clearPendingLogo(name);
+      await this.cleanupLogos(await this.deps.store.getSetting(`theme.settings.${name}`), {});
+      await rm(join(this.deps.root, name), { recursive: true, force: true });
+      await this.deps.store.remove(name);
+      this.settingsRevision++; this.settingsCache.delete(name);
+      this.renderers.delete(name);
+      this.errors.delete(name);
+      this.deps.invalidateHtmlCache?.();
+      await this.deps.store.deleteSetting(`theme.settings.${name}`);
+    });
+  }
+  private media(): MediaServices {
+    return this.deps.media ?? { exists: async () => new Set(), resolve: async () => new Map() };
+  }
+  private async resolved(theme: LoadedTheme) {
+    const cached = this.settingsCache.get(theme.name);
+    if (cached) return cached;
+    const revision = this.settingsRevision;
+    const values = await resolveThemeSettings(theme.manifest, await this.deps.store.getSetting(`theme.settings.${theme.name}`), {
+      assetBase: theme.assetBase, siteName: this.deps.siteName ?? theme.manifest.label,
+      media: this.media(), svgUrl: (key) => this.deps.storage?.publicUrl(key) ?? `/media/${key}`,
+    });
+    if (revision === this.settingsRevision && this.loaded(theme.name) === theme) this.settingsCache.set(theme.name, values);
+    return values;
+  }
+  async getSettings(name: string) {
+    const theme = this.loaded(name);
+    if (!theme) throw new ApiError(404, 'not_found', 'Тема не найдена');
+    const raw = await this.deps.store.getSetting(`theme.settings.${name}`);
+    const resolved = await this.resolved(theme);
+    const values: StoredThemeSettings = {};
+    for (const [key, field] of Object.entries(theme.manifest.settings)) {
+      if (field.type === 'color') values[key] = resolved[key] as string;
+      else {
+        const stored = raw && typeof raw === 'object' ? (raw as StoredThemeSettings)[key] : null;
+        try { values[key] = (await validateThemeSettings(theme.manifest, { [key]: stored ?? null }, { mediaExists: async (id) => (await this.media().exists([id])).has(id), svgBelongs }))[key]; }
+        catch { values[key] = null; }
+      }
+    }
+    return { fields: theme.manifest.settings, values, resolved };
+  }
+  async saveSettings(name: string, input: unknown) {
+    return this.lock.run('themes', async () => {
+      const theme = this.loaded(name);
+      if (!theme) throw new ApiError(404, 'not_found', 'Тема не найдена');
+      const values = await validateThemeSettings(theme.manifest, input, {
+        mediaExists: async (id) => (await this.media().exists([id])).has(id), svgBelongs,
+      });
+      // Нельзя привязать несуществующий SVG, даже если префикс ключа верен.
+      for (const value of Object.values(values)) {
+        if (value && typeof value === 'object' && value.kind === 'svg' && this.deps.storage) {
+          try { const stream = await this.deps.storage.get(value.key); stream.destroy(); }
+          catch { throw new ApiError(400, 'validation_failed', 'SVG-логотип не найден'); }
+        }
+      }
+      const old = await this.deps.store.getSetting(`theme.settings.${name}`);
+      await this.deps.store.setSetting(`theme.settings.${name}`, values);
+      this.settingsRevision++; this.settingsCache.delete(name);
+      this.deps.invalidateHtmlCache?.();
+      await this.cleanupLogos(old, values);
+      await this.clearPendingLogo(name, values);
+      return this.getSettings(name);
+    });
+  }
+  async registerPendingLogo(name: string, key: string) {
+    await this.lock.run('themes', async () => {
+      if (!this.loaded(name)) throw new ApiError(404, 'not_found', 'Тема не найдена');
+      await this.clearPendingLogo(name);
+      await this.deps.store.setSetting(`theme.upload.${name}`, { key, createdAt: this.now().toISOString() });
+    });
+  }
+  private async clearPendingLogo(name: string, retained?: StoredThemeSettings) {
+    const pending = await this.deps.store.getSetting(`theme.upload.${name}`) as { key?: string } | null;
+    if (!pending?.key) return;
+    const keep = retained && Object.values(retained).some((value) => value && typeof value === 'object' && value.kind === 'svg' && value.key === pending.key);
+    if (!keep) await this.deps.storage?.delete(pending.key);
+    await this.deps.store.deleteSetting(`theme.upload.${name}`);
+  }
+  async expirePendingLogos() {
+    await this.lock.run('themes', async () => {
+      for (const record of await this.deps.store.list()) {
+        const pending = await this.deps.store.getSetting(`theme.upload.${record.name}`) as { createdAt?: string } | null;
+        if (pending?.createdAt && this.now().getTime() - new Date(pending.createdAt).getTime() >= 86_400_000) await this.clearPendingLogo(record.name);
+      }
+    });
+  }
+  async close() {
+    if (this.cleanupTimer) clearInterval(this.cleanupTimer);
+    for (const dir of this.runtimeDirectories) await rm(dir, { recursive: true, force: true });
+  }
+  private async cleanupLogos(old: unknown, values: unknown) {
+    const keys = (data: unknown) => Object.values(data && typeof data === 'object' ? data : {}).flatMap((value: unknown) => {
+      if (!value || typeof value !== 'object') return [];
+      const logo = value as { kind?: string; key?: unknown };
+      return logo.kind === 'svg' && typeof logo.key === 'string' ? [logo.key] : [];
+    });
+    const retained = new Set(keys(values));
+    for (const key of keys(old)) if (!retained.has(key)) {
+      try { await this.deps.storage?.delete(key); }
+      catch (error) { this.deps.log.error({ error, key }, 'Не удалось удалить прежний SVG-логотип'); }
+    }
+  }
+  async mediaUsage(id: number): Promise<MediaUsage[]> {
+    const used: MediaUsage[] = [];
+    for (const record of await this.deps.store.list()) {
+      const raw = await this.deps.store.getSetting(`theme.settings.${record.name}`);
+      const current = raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([key]) => record.manifest.settings[key]?.type === 'logo')) : null;
+      if (current && typeof current === 'object' && Object.values(current).some((value) => value && typeof value === 'object' && value.kind === 'media' && value.id === id)) {
+        used.push({ label: `Логотип темы ${record.manifest.label}`, href: '/admin/themes' });
+      }
+    }
+    return used;
+  }
+  publicThemes(): PublicThemes {
+    return { forRequest: async (request) => {
+      const theme = (request.previewTheme ? this.loaded(request.previewTheme) : null) ?? this.active();
+      const themeSettings = await this.resolved(theme);
+      const services: PublicServices = { assetBase: theme.assetBase, supports: (template) => theme.manifest.templates.includes(template), render: async (template, props) => {
+        const result = await theme.render(template, { ...(props as TemplateProps), themeSettings });
+        if (!request.previewTheme) return result;
+        const url = new URL(request.url, 'http://localhost');
+        url.searchParams.set('theme', '');
+        return { head: result.head + previewStyles, body: previewBanner({ name: theme.name, label: theme.manifest.label }, url.pathname + url.search) + result.body };
+      } };
+      return services;
+    } };
+  }
+}

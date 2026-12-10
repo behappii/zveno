@@ -1,0 +1,21 @@
+import { fileURLToPath } from 'node:url';
+
+export const coreMigrations = [
+  {
+    id: 'core-0000-base',
+    path: fileURLToPath(new URL('../migrations/0000_core.sql', import.meta.url)),
+  },
+  {
+    id: 'core-0001-auth',
+    path: fileURLToPath(new URL('../migrations/0001_auth.sql', import.meta.url)),
+  },
+  {
+    id: 'core-0002-media',
+    path: fileURLToPath(new URL('../migrations/0002_media.sql', import.meta.url)),
+  },
+  {
+    id: 'core-0003-themes',
+    path: fileURLToPath(new URL('../migrations/0003_themes.sql', import.meta.url)),
+  },
+  { id: 'core-0004-rate-limits', path: fileURLToPath(new URL('../migrations/0004_rate_limits.sql', import.meta.url)) },
+];

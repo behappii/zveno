@@ -1,0 +1,110 @@
+/* Zveno — токены. Сгенерировано из tokens.json; правьте tokens.json и пересоберите, либо меняйте оба файла вместе. */
+:root {
+  /* Цвет */
+  --bg: #FFFFFF;
+  --bg-soft: #F6F8FF;
+  --bg-night: #0C1030;
+  --ink: #0F1533;
+  --ink-2: #3A4270;
+  --ink-3: #5A6285;
+  --line: #DFE4F5;
+  --line-soft: #E6EAF8;
+  --line-faint: #EEF1FA;
+  --line-control: #CBD2EC;
+  --line-dashed: #AEB8DE;
+  --line-dashed-blue: #8FA0E0;
+  --blue: #2F5BEA;
+  --blue-hover: #2447C9;
+  --blue-deep: #1E3FB8;
+  --blue-soft: #E4EBFF;
+  --on-blue: #FFFFFF;
+  --violet: #7A4CF0;
+  --violet-icon: #6A45E8;
+  --violet-deep: #5330C4;
+  --violet-ink: #2B1A6B;
+  --violet-soft: #EEE8FF;
+  --cyan: #2BB8F0;
+  --cyan-mid: #1689BD;
+  --cyan-icon: #0B6E9E;
+  --cyan-deep: #0B5C85;
+  --cyan-soft: #DDF4FF;
+  --gray-soft: #EDEFF7;
+  --gray-deep: #4A5175;
+  --danger: #A3193F;
+  --danger-line: #E3B4C0;
+  --night-ink: #FFFFFF;
+  --night-text: #C9D1F5;
+  --night-muted: #8E98C7;
+  --night-line: #1F2752;
+  --night-line-2: #2C3566;
+  --night-border: #3A4686;
+  --night-sep: #5A6699;
+  --night-blue: #5B82FF;
+  --night-cyan: #4CCBFF;
+  --night-violet: #9B7BFF;
+  --focus: var(--blue);
+  --focus-night: var(--night-cyan);
+  --link: var(--blue);
+  --link-hover: var(--blue-deep);
+  /* Отступы */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-36: 36px;
+  --space-48: 48px;
+  --space-88: 88px;
+  /* Радиусы */
+  --radius-bar: 4px;
+  --radius-chip: 6px;
+  --radius-control: 8px;
+  --radius-tile: 10px;
+  --radius-button: 12px;
+  --radius-card: 16px;
+  --radius-panel: 24px;
+  --radius-pill: 999px;
+  /* Сетка и размеры */
+  --content-width: 1120px;
+  --post-width: 712px;
+  --heading-width: 720px;
+  --sidebar-width: 248px;
+  --control-site: 52px;
+  --control-admin: 44px;
+  --focus-width: 3px;
+  /* Шрифты */
+  --font-sans: 'Onest', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+/* Текстовые стили: класс .t-<имя> */
+.t-display-404 { font-family: var(--font-sans); font-size: 168px; line-height: 0.95; font-weight: 600; letter-spacing: -0.05em; }
+.t-h1 { font-family: var(--font-sans); font-size: 64px; line-height: 1.05; font-weight: 600; letter-spacing: -0.035em; }
+.t-h1-page { font-family: var(--font-sans); font-size: 56px; line-height: 1.05; font-weight: 600; letter-spacing: -0.035em; }
+.t-h1-post { font-family: var(--font-sans); font-size: 52px; line-height: 1.08; font-weight: 600; letter-spacing: -0.03em; }
+.t-h2 { font-family: var(--font-sans); font-size: 40px; line-height: 1.15; font-weight: 600; letter-spacing: -0.025em; }
+.t-h2-side { font-family: var(--font-sans); font-size: 32px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; }
+.t-h2-post { font-family: var(--font-sans); font-size: 30px; line-height: 1.2; font-weight: 600; letter-spacing: -0.02em; }
+.t-title-card-lg { font-family: var(--font-sans); font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; }
+.t-h3 { font-family: var(--font-sans); font-size: 20px; line-height: 1.25; font-weight: 600; }
+.t-logotype { font-family: var(--font-sans); font-size: 24px; line-height: 1; font-weight: 600; letter-spacing: -0.04em; }
+.t-lead-post { font-family: var(--font-sans); font-size: 21px; line-height: 1.6; font-weight: 400; }
+.t-quote { font-family: var(--font-sans); font-size: 21px; line-height: 1.45; font-weight: 500; }
+.t-lead { font-family: var(--font-sans); font-size: 20px; line-height: 1.6; font-weight: 400; }
+.t-body { font-family: var(--font-sans); font-size: 17px; line-height: 1.6; font-weight: 400; }
+.t-nav { font-family: var(--font-sans); font-size: 17px; line-height: 1.6; font-weight: 500; }
+.t-button { font-family: var(--font-sans); font-size: 17px; line-height: 1.6; font-weight: 600; }
+.t-body-card { font-family: var(--font-sans); font-size: 16px; line-height: 1.6; font-weight: 400; }
+.t-meta { font-family: var(--font-sans); font-size: 15px; line-height: 1.6; font-weight: 400; }
+.t-small { font-family: var(--font-sans); font-size: 14px; line-height: 1.5; font-weight: 400; }
+.t-eyebrow { font-family: var(--font-sans); font-size: 14px; line-height: 1.6; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.t-tag { font-family: var(--font-sans); font-size: 14px; line-height: 1.6; font-weight: 600; }
+.t-admin-h1 { font-family: var(--font-sans); font-size: 28px; line-height: 1.45; font-weight: 600; letter-spacing: -0.02em; }
+.t-admin-stat { font-family: var(--font-sans); font-size: 30px; line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; }
+.t-admin-h2 { font-family: var(--font-sans); font-size: 18px; line-height: 1.45; font-weight: 600; }
+.t-admin-body { font-family: var(--font-sans); font-size: 15px; line-height: 1.45; font-weight: 400; }
+.t-admin-label { font-family: var(--font-sans); font-size: 13px; line-height: 1.45; font-weight: 500; }
+.t-admin-caption { font-family: var(--font-sans); font-size: 13px; line-height: 1.45; font-weight: 400; }
+.t-admin-chip { font-family: var(--font-sans); font-size: 12px; line-height: 1.45; font-weight: 500; }
+.t-admin-group { font-family: var(--font-sans); font-size: 12px; line-height: 1.45; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
+.t-code { font-family: var(--font-mono); font-size: 15px; line-height: 1.6; font-weight: 400; }

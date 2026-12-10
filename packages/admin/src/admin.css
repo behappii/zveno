@@ -1,0 +1,171 @@
+/* Собственные стили админки. Только токены дизайн-системы, без теней и градиентов. */
+.adm-loading { margin: 0; padding: var(--space-24); color: var(--ink-3); }
+
+/* Каркас: сайдбар на всю высоту окна. */
+/* Строки не растягиваются: при переносе сайдбар занимает высоту содержимого,
+   а полную высоту окна задаёт основная область (в одну строку сайдбар тянется за ней). */
+.adm-shell { align-content: flex-start; }
+.adm-shell > .zv-main { min-height: 100vh; }
+
+/* Вход: одна панель по центру на мягком фоне. */
+.adm-login { min-height: 100vh; box-sizing: border-box; padding: var(--space-24); background: var(--bg-soft);
+  display: flex; align-items: center; justify-content: center; }
+.adm-login__panel { width: 100%; max-width: 26em; box-sizing: border-box; padding: var(--space-24);
+  background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-button);
+  display: flex; flex-direction: column; gap: var(--space-20); }
+.adm-login__title { margin: 0; }
+
+/* Сообщения. Цвета успеха в системе нет: подтверждение — обычным вторичным текстом. */
+.adm-error { margin: 0; color: var(--danger); }
+.adm-notice { margin: 0; color: var(--ink-2); }
+.adm-field { display: flex; flex-direction: column; gap: var(--space-4); }
+.adm-field-error { color: var(--danger); font-weight: 400; }
+
+/* Многострочное поле: zv-input задаёт высоту однострочного. */
+.adm-textarea { height: auto; min-height: calc(var(--control-admin) * 2); padding: var(--space-8) var(--space-12);
+  resize: vertical; line-height: inherit; }
+.zv-admin textarea:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+
+/* Недоступная кнопка остаётся читаемой. */
+.zv-admin .zv-btn:disabled { cursor: default; color: var(--ink-3); background: var(--line-faint); border-color: var(--line-faint); }
+.zv-admin .zv-input:disabled { background: var(--bg-soft); color: var(--ink-2); }
+
+/* Ошибка выхода под строкой профиля, на тёмном фоне. */
+.adm-sidebar-error { margin: 0; padding: 0 10px; color: var(--night-text); font-size: 13px; }
+
+/* Запись: поля слева, панели справа; на узком экране панели уходят вниз. */
+.adm-editor { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-20); }
+.adm-editor__main { flex: 3 1 420px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-12); }
+.adm-editor__side { flex: 1 1 var(--sidebar-width); min-width: 0; display: flex; flex-direction: column; gap: var(--space-20); }
+.adm-back { align-self: flex-start; }
+.adm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-12); }
+.adm-static { display: flex; align-items: center; min-height: var(--control-admin); color: var(--ink); font-size: 15px; font-weight: 400; }
+.adm-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+
+/* Список: длинный заголовок переносится, а не растягивает таблицу. */
+.adm-wrap { overflow-wrap: anywhere; }
+.adm-chips { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); }
+.adm-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.adm-translation { display: flex; flex-direction: column; gap: inherit; }
+
+.adm-stack { display: flex; flex-direction: column; gap: var(--space-12); }
+.adm-group { border: 1px solid var(--line-faint); border-radius: var(--radius-control); padding: var(--space-12); display: flex; flex-direction: column; gap: var(--space-12); grid-column: 1 / -1; margin: 0; }
+.adm-group__item { border: 1px solid var(--line); border-radius: var(--radius-control); }
+.adm-group__head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-4) var(--space-8) var(--space-4) var(--space-12); border-bottom: 1px solid var(--line-faint); }
+.adm-block-types { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.adm-block-confirm { padding: var(--space-12) 16px 0; }
+.adm-rich-preview { margin: 0; color: var(--ink-2); }
+
+/* Редактор текста: стили Tiptap, которые иначе вставлялись бы встроенным <style>. */
+.adm-rich-field { grid-column: 1 / -1; }
+.adm-rich-text { border: 1px solid var(--line-control); border-radius: var(--radius-control); background: var(--bg); font-weight: 400; }
+.adm-rich-text--invalid { border-color: var(--danger-line); }
+.adm-rich-text .zv-block__format { border-top-left-radius: var(--radius-control); border-top-right-radius: var(--radius-control); }
+.adm-rich-text .zv-block__format button:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: 0; }
+.adm-format-italic { font-style: italic; }
+.adm-rich-text__status { margin: 0; padding: var(--space-12) 16px; color: var(--ink-3); }
+.adm-rich-text__link { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12) 16px;
+  border-bottom: 1px solid var(--line-faint); background: var(--bg-soft); }
+.adm-rich-text__link-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+.adm-rich-text__content { min-height: calc(var(--control-admin) * 3); padding: var(--space-12) 16px; outline: none; font-size: 16px; line-height: 1.6; color: var(--ink); }
+.adm-rich-text__content:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: calc(var(--focus-width) * -1); }
+.adm-rich-text__content > * + * { margin-top: var(--space-12); }
+.adm-rich-text__content p, .adm-rich-text__content h2, .adm-rich-text__content h3, .adm-rich-text__content ul,
+.adm-rich-text__content ol, .adm-rich-text__content blockquote, .adm-rich-text__content dl, .adm-rich-text__content dd { margin: 0; }
+.adm-rich-text__content h2 { font-size: 22px; line-height: 1.3; font-weight: 600; }
+.adm-rich-text__content h3 { font-size: 18px; line-height: 1.35; font-weight: 600; }
+.adm-rich-text__content ul, .adm-rich-text__content ol { padding-left: 24px; }
+.adm-rich-text__content li > p + *, .adm-rich-text__content li > * + p { margin-top: var(--space-4); }
+.adm-rich-text__content blockquote { padding-left: 16px; border-left: 3px solid var(--line); color: var(--ink-2); }
+.adm-rich-text__content dt { font-weight: 600; }
+.adm-rich-text__content dd { color: var(--ink-2); }
+.adm-rich-text__content [data-definition-row] + [data-definition-row] { margin-top: var(--space-8); }
+.adm-rich-text__content a { color: var(--blue); text-decoration: underline; }
+.ProseMirror { position: relative; white-space: pre-wrap; word-wrap: break-word; font-variant-ligatures: none; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.ProseMirror-hideselection * { caret-color: transparent; }
+.adm-stack .zv-block__grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+
+/* Медиатека. */
+.adm-visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap; border: 0; }
+.adm-upload { display: flex; flex-direction: column; gap: var(--space-8); }
+.adm-upload:focus-within .zv-dropzone { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
+.zv-dropzone:disabled { cursor: default; color: var(--ink-3); }
+.adm-dropzone--active { background: var(--blue-soft); border-style: solid; }
+.adm-upload__rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.adm-upload__row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12);
+  padding: var(--space-8) 0; border-top: 1px solid var(--line-faint); min-width: 0; }
+.adm-upload__state { flex: none; max-width: 60%; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+.adm-media-img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.zv-media__thumb { overflow: hidden; }
+.adm-media-preview { height: auto; aspect-ratio: 16 / 10; border-radius: var(--radius-control); }
+.adm-usage { display: flex; flex-direction: column; gap: var(--space-4); }
+.adm-usage p { margin: 0; }
+.adm-usage__list { margin: 0; padding-left: var(--space-20); overflow-wrap: anywhere; }
+.adm-image-field { display: flex; flex-direction: column; gap: var(--space-8); grid-column: 1 / -1; }
+.adm-image-field__chosen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+.adm-image-field__thumb { width: 96px; height: 72px; flex: none; border-radius: var(--radius-control); }
+.adm-image-field__name { display: flex; flex-direction: column; min-width: 0; flex: 1 1 160px; }
+.adm-image-field__name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Окно выбора картинки. */
+.adm-dialog { width: min(960px, calc(100vw - var(--space-24))); max-height: calc(100vh - var(--space-24)); padding: 0;
+  border: 1px solid var(--line); border-radius: var(--radius-button); background: var(--bg); color: var(--ink); overflow: auto; }
+.adm-dialog::backdrop { background: color-mix(in srgb, var(--bg-night) 60%, transparent); }
+.adm-dialog__body { display: flex; flex-direction: column; gap: 16px; padding: var(--space-20); }
+.adm-dialog__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); }
+.adm-dialog__head h2 { margin: 0; }
+.adm-dialog__foot { justify-content: flex-end; }
+.adm-media-preview .adm-media-img { object-fit: contain; }
+
+.adm-themes-content { padding: var(--space-24); }
+.adm-themes-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sidebar-width)), 1fr)); gap: var(--space-24); }
+.adm-theme-thumb .bar { width: 40%; }
+.adm-theme-placeholder { flex: 1; }
+.adm-theme-columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-12); flex: 1; }
+
+
+/* CMS terms: filters, editor and nested category lists. */
+.adm-term-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+  margin-block: var(--space-12);
+}
+.adm-term-form { margin-block: var(--space-12); max-width: var(--heading-width); }
+.adm-term-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+.adm-term-actions p { flex-basis: 100%; }
+.adm-term-tree { padding: 0; margin: 0; list-style: none; overflow-wrap: anywhere; }
+.adm-term-tree .adm-term-tree {
+  padding-inline-start: min(var(--space-12), 4%);
+  border-inline-start: 1px solid var(--line);
+}
+.adm-term-tree li > .zv-count { margin-inline-start: var(--space-8); }
+.adm-term-tree .zv-check { white-space: normal; }
+.adm-term-tree .zv-check input { flex-shrink: 0; }
+.adm-term-options { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.adm-term-options legend { padding: 0; font-weight: 600; }
+.zv-table.adm-terms-table { min-width: 0; overflow-wrap: anywhere; }
+
+.adm-site-form { display: grid; gap: var(--space-20); min-width: 0; }
+.adm-site-context, .adm-site-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin-bottom: var(--space-20); }
+.adm-site-form .zv-input { max-width: 100%; min-width: 0; }
+.adm-site-form .zv-panel { min-width: 0; }
+
+.adm-submission-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sidebar-width)), 1fr));
+  gap: var(--space-12);
+  margin-block-end: var(--space-12);
+}
+.adm-submission-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.adm-submission-detail { min-width: 0; overflow-wrap: anywhere; }
+.adm-submission-detail .zv-kv { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.adm-submission-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.adm-submission-link { display: inline-flex; min-height: var(--control-admin); align-items: center; }

@@ -1,0 +1,10 @@
+{
+  "name": "@zveno/cms",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config.ts",
+    "./schema": "./src/schema.ts"
+  }
+}

@@ -1,0 +1,249 @@
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+
+export const roles = ['author', 'editor', 'admin'] as const;
+export type Role = (typeof roles)[number];
+
+export function isRole(value: unknown): value is Role {
+  return typeof value === 'string' && (roles as readonly string[]).includes(value);
+}
+
+export function roleAtLeast(role: Role, minimum: Role): boolean {
+  const have = roles.indexOf(role);
+  const need = roles.indexOf(minimum);
+  // Неизвестная роль не получает права: проверка не должна открываться при ошибке в данных.
+  return have !== -1 && need !== -1 && have >= need;
+}
+
+export type PermissionDefinition = {
+  name: string;
+  minRole: Role;
+};
+
+export type AuthUser = {
+  id: number;
+  email: string;
+  role: Role;
+  permissions: readonly string[];
+};
+
+export type RouteGuard = (request: FastifyRequest, reply: FastifyReply) => Promise<void>;
+
+export type ModuleAuth = {
+  sessionUser(request: FastifyRequest): Promise<AuthUser | null>;
+  requireUser: RouteGuard;
+  requirePermission: (name: string) => RouteGuard;
+};
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    user: AuthUser | null;
+  }
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly fields?: Record<string, string>;
+  readonly details?: Record<string, unknown>;
+
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    fields?: Record<string, string>,
+    details?: Record<string, unknown>,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.fields = fields;
+    this.details = details;
+  }
+}
+
+export type Migration = {
+  id: string;
+  path: string;
+};
+
+export type SiteContext = {
+  name: string;
+  locales: readonly string[];
+  defaultLocale: string;
+};
+
+// Верхняя граница integer в Postgres: большее число дало бы ошибку базы.
+export const MAX_DB_INTEGER = 2147483647;
+
+export type ResolvedMedia = {
+  id: number;
+  url: string;
+  width: number;
+  height: number;
+  mime: string;
+  alt: Record<string, string>;
+  variants: Array<{ format: 'webp' | 'avif'; width: number; url: string }>;
+};
+
+export type MediaServices = {
+  resolve(ids: readonly number[]): Promise<Map<number, ResolvedMedia>>;
+  exists(ids: readonly number[], options?: { verifyFiles?: boolean }): Promise<Set<number>>;
+};
+
+export type SettingsServices = {
+  getMany(keys: readonly string[], locale: string): Promise<Record<string, unknown>>;
+  setMany(values: Record<string, unknown>, locale: string): Promise<void>;
+};
+
+export type RateLimitInput = { scope: string; key: string; limit: number; windowMs: number };
+export type RateLimitResult = { allowed: boolean; retryAfterSeconds: number };
+export type SecurityServices = {
+  signToken(input: { purpose: string; payload: Record<string, unknown>; expiresAt: Date }): string;
+  verifyToken(token: string, purpose: string): Record<string, unknown> | null;
+  consumeRateLimit(input: RateLimitInput): Promise<RateLimitResult>;
+  clientKey(ip: string): string;
+};
+
+export type CredentialPrimitives = {
+  hashPassword(password: string): Promise<string>;
+  verifyPassword(hash: string | null, password: string): Promise<boolean>;
+  createSessionToken(): string;
+  hashSessionToken(token: string): string;
+  csrfTokenFor(token: string): string;
+  safeEqual(a: string, b: string): boolean;
+  secureCookies: boolean;
+};
+
+export type RealtimeChannel = {
+  authorize(request: FastifyRequest, key: string): Promise<boolean>;
+};
+
+export type RealtimeServices = {
+  publish(channel: string, key: string, version: number): Promise<void>;
+};
+
+export type IslandServices = {
+  render(name: string, props: Record<string, unknown>, ssrBody: string): PublicRenderResult;
+};
+
+export type HtmlCacheKey = { path: string; locale: string; theme: string };
+
+export type HtmlCache = {
+  begin(): {
+    get(key: HtmlCacheKey): string | undefined;
+    set(key: HtmlCacheKey, html: string): void;
+  };
+  invalidate(): void;
+};
+
+export type ModuleContext = {
+  islands: IslandServices;
+  realtime: RealtimeServices;
+  htmlCache?: HtmlCache;
+  now?: () => Date;
+  security: SecurityServices | null;
+  credentials: CredentialPrimitives;
+  publicOrigin: string;
+  settings: SettingsServices;
+  site: SiteContext;
+  // db намеренно не типизирован: контракт модуля не зависит от Drizzle.
+  // Модуль приводит его к Database из слоя базы данных в одном месте.
+  db: unknown;
+  auth: ModuleAuth;
+  media: MediaServices;
+};
+
+export type PublicRenderResult = {
+  head: string;
+  body: string;
+};
+
+export type PublicServices = {
+  supports?: (template: string) => boolean;
+  assetBase: string;
+  render: (
+    template: string,
+    props: unknown,
+  ) => PublicRenderResult | Promise<PublicRenderResult>;
+};
+
+export type PublicThemes = { forRequest(request: FastifyRequest): Promise<PublicServices> };
+
+export type PublicModuleContext = ModuleContext & {
+  public: PublicThemes;
+};
+
+export type AdminMenuItem = { label: string; path: string; permission?: string };
+export type AdminPage = { path: string; component: string }; // component — абсолютный путь к .svelte
+export type AdminDefinition = {
+  group: { label: string };
+  menu: readonly AdminMenuItem[];
+  pages: readonly AdminPage[];
+};
+
+export type MediaUsage = { label: string; href?: string };
+
+export type ModuleDefinition = {
+  name: string;
+  version: string;
+  requires?: readonly string[];
+  schema?: unknown;
+  realtime?: Record<string, RealtimeChannel>;
+  islands?: Readonly<Record<string, string>>; // Локальные имена и абсолютные пути к .svelte
+  migrations?: readonly Migration[];
+  register?: (
+    app: FastifyInstance,
+    context: ModuleContext,
+  ) => void | Promise<void>;
+  registerSite?: (
+    app: FastifyInstance,
+    context: ModuleContext,
+  ) => void | Promise<void>;
+  public?: (
+    app: FastifyInstance,
+    context: PublicModuleContext,
+  ) => void | Promise<void>;
+  admin?: AdminDefinition;
+  templates?: Record<string, string>;
+  optionalTemplates?: Record<string, string>;
+  blocks?: Record<string, string>;
+  permissions?: readonly PermissionDefinition[];
+  mediaUsage?: (mediaId: number, context: ModuleContext) => Promise<MediaUsage[]>;
+};
+
+export function defineModule<T extends ModuleDefinition>(definition: T): T {
+  if (!/^[a-z][a-z0-9-]*$/.test(definition.name)) {
+    throw new Error(`Invalid module name: ${definition.name}`);
+  }
+  if (!definition.version) {
+    throw new Error(`Module ${definition.name} must have a version`);
+  }
+  for (const permission of definition.permissions ?? []) {
+    if (!permission.name) {
+      throw new Error(`Module ${definition.name} has a permission without a name`);
+    }
+    if (!isRole(permission.minRole)) {
+      throw new Error(`Invalid role for permission ${permission.name}: ${String(permission.minRole)}`);
+    }
+  }
+  return {
+    ...definition,
+    requires: [...(definition.requires ?? [])],
+  };
+}
+
+export type SiteConfig = SiteContext & {
+  modules: readonly ModuleDefinition[];
+  coreMigrations: readonly Migration[];
+};
+
+export function defineSiteConfig<T extends SiteConfig>(config: T): T {
+  if (!config.locales.includes(config.defaultLocale)) {
+    throw new Error('The default locale must be present in locales');
+  }
+  if (new Set(config.locales).size !== config.locales.length) {
+    throw new Error('Site locales must be unique');
+  }
+  return config;
+}

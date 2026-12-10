@@ -1,0 +1,13 @@
+/* CMS fallback: SectionHeading, PostCard and TextLink from design/system. */
+body { margin: 0; font-family: var(--font-sans); background: var(--bg); color: var(--ink); }
+.zv-site { overflow-wrap: anywhere; }
+.zv-section__in { max-width: var(--content-width); margin: 0 auto; padding: var(--space-88) var(--space-24); }
+.zv-section-head { max-width: var(--heading-width); margin-bottom: var(--space-36); }
+h1, h2 { margin: 0; }
+.zv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--sidebar-width)), 1fr)); gap: var(--space-20); }
+.zv-post-card { min-width: 0; padding: var(--space-24); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.zv-link { display: inline-flex; align-items: center; min-height: var(--control-admin); color: var(--link); font-weight: 600; text-decoration: none; }
+.zv-link:hover { color: var(--link-hover); }
+.zv-link:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); border-radius: var(--radius-chip); }
+@media (max-width: 720px) { .zv-section__in { padding-block: var(--space-48); } }
+.cms-fallback-nav { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); margin-block: var(--space-12); }

@@ -1,0 +1,8 @@
+{
+  "name": "@zveno/module-kit",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

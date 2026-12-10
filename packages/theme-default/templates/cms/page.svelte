@@ -1,0 +1,22 @@
+<script lang="ts">
+  import Blocks from '../../../theme-kit/src/Blocks.svelte';
+  import { blockComponents } from 'virtual:zveno-registry';
+  import { textValue, type TemplateProps } from '../../../theme-kit/src/index';
+  export let props: TemplateProps;
+  $: allBlocks = props.entry?.blocks ?? [];
+  $: hero = allBlocks.find((block) => block.type === 'hero');
+  $: contentBlocks = hero ? allBlocks.filter((block) => block !== hero) : allBlocks;
+</script>
+
+{#if props.entry?.slug === 'home' && hero}
+  <Blocks blocks={[hero]} registry={blockComponents} locale={props.locale} assetBase={props.assetBase} versions={props.blockVersions ?? {}} />
+  <Blocks blocks={contentBlocks} registry={blockComponents} locale={props.locale} assetBase={props.assetBase} versions={props.blockVersions ?? {}} />
+{:else}
+  <article data-template="theme/cms/page" class:about-page={props.entry?.slug === 'about'}>
+    <div class:about-heading={props.entry?.slug === 'about'}>
+    <h1>{props.entry?.title}</h1>
+    {#if props.entry?.data.subtitle}<p class="lead">{textValue(props.entry.data.subtitle)}</p>{/if}
+    </div>
+    <Blocks blocks={contentBlocks} registry={blockComponents} locale={props.locale} assetBase={props.assetBase} versions={props.blockVersions ?? {}} />
+  </article>
+{/if}

@@ -1,0 +1,152 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test, { type TestContext } from 'node:test';
+import { extractThemeArchive } from '../packages/kernel/src/themes/archive.ts';
+
+const source = resolve('.');
+const launcher = join(source, 'scripts/cms.mjs');
+
+async function workspace(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'zveno-cli-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  return root;
+}
+
+function cli(cwd: string, args: string[], entry = launcher, env = {}) {
+  const result = spawnSync(process.execPath, ['--no-env-file', entry, ...args], {
+    cwd, env: { ...process.env, THEMES_DIR: '', ...env }, encoding: 'utf8', timeout: 15_000,
+  });
+  if (result.error) throw result.error;
+  return { status: result.status, output: result.stdout + result.stderr };
+}
+
+test('create-site builds an independent source tree at a relative path with spaces', async (t) => {
+  const root = await workspace(t);
+  const target = join(root, 'new site');
+  const created = cli(root, ['create-site', 'new site']);
+  assert.equal(created.status, 0, created.output);
+  for (const required of [
+    '.bun-version', '.env.example', 'bun.lock', 'site.config.ts', 'cms.config.ts', 'README.md',
+    'tsconfig.svelte.json', 'scripts/cms.mjs', 'packages/db/migrations/0000_core.sql',
+    'modules/cms/migrations/0000_content.sql', 'design/system/tokens.css', 'docs/DEPLOYMENT.md',
+  ]) await access(join(target, required));
+  assert.equal(await readFile(join(target, 'bun.lock'), 'utf8'), await readFile(join(source, 'bun.lock'), 'utf8'));
+  for (const forbidden of ['.git', '.agents', '.env', '.env.deploy', '.superpowers', 'node_modules', 'dist', 'STATUS.md']) {
+    await assert.rejects(access(join(target, forbidden)), { code: 'ENOENT' });
+  }
+  assert.deepEqual(await readdir(join(target, 'themes')), ['.gitkeep']);
+  assert.deepEqual(await readdir(join(target, 'uploads')), ['.gitkeep']);
+
+  const cloneLauncher = join(target, 'scripts/cms.mjs');
+  await writeFile(join(target, '.env.local'), 'REQUEST_TOKEN_SECRET=private-developer-value');
+  await writeFile(join(target, 'uploads/private.txt'), 'private upload');
+  await writeFile(join(target, 'scripts/.env.local'), 'secret=private-developer-value');
+  await mkdir(join(target, 'packages/kernel/dist'));
+  await writeFile(join(target, 'packages/kernel/dist/output.txt'), 'generated');
+  await symlink(join(target, '.env.local'), join(target, 'scripts/leak.txt'));
+  const installed = 'packages/installed themes';
+  const uploaded = 'modules/private uploads';
+  await mkdir(join(target, installed));
+  await writeFile(join(target, installed, 'server.js'), 'installed theme');
+  await mkdir(join(target, uploaded));
+  await writeFile(join(target, uploaded, 'private.txt'), 'media file');
+  const second = cli(root, ['create-site', 'second site'], cloneLauncher, {
+    THEMES_DIR: join(target, installed), UPLOADS_DIR: uploaded,
+  });
+  assert.equal(second.status, 0, second.output);
+  for (const forbidden of ['.env.local', 'uploads/private.txt', 'scripts/.env.local', 'packages/kernel/dist',
+    'scripts/leak.txt', installed, uploaded]) {
+    await assert.rejects(access(join(root, 'second site', forbidden)), { code: 'ENOENT' });
+  }
+  const repeat = cli(root, ['create-site', 'new site']);
+  assert.equal(repeat.status, 1, repeat.output);
+  assert.equal(await readFile(join(target, 'uploads/private.txt'), 'utf8'), 'private upload');
+});
+
+test('create-site keeps an existing file and cleans up after an incomplete source tree', async (t) => {
+  const root = await workspace(t);
+  await writeFile(join(root, 'target.txt'), 'keep');
+  assert.equal(cli(root, ['create-site', 'target.txt']).status, 1);
+  assert.equal(await readFile(join(root, 'target.txt'), 'utf8'), 'keep');
+  const made = cli(root, ['create-site', 'template']);
+  assert.equal(made.status, 0, made.output);
+  await rm(join(root, 'template/bun.lock'));
+  const incomplete = cli(root, ['create-site', 'partial'], join(root, 'template/scripts/cms.mjs'));
+  assert.equal(incomplete.status, 1, incomplete.output);
+  assert.deepEqual((await readdir(root)).sort(), ['target.txt', 'template']);
+});
+
+test('create-site refuses data directories that would remove required source', async (t) => {
+  const root = await workspace(t);
+  for (const env of [
+    { THEMES_DIR: 'packages/theme-default' },
+    { UPLOADS_DIR: 'modules/cms' },
+    { UPLOADS_DIR: 'packages/db/migrations' },
+  ]) {
+    const result = cli(root, ['create-site', 'broken'], launcher, env);
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /overlaps the site template/);
+    assert.deepEqual(await readdir(root), []);
+  }
+});
+
+test('only one concurrent create-site can publish the same destination', async (t) => {
+  const root = await workspace(t);
+  const create = () => new Promise<number | null>((accept, reject) => {
+    const child = spawn(process.execPath, ['--no-env-file', launcher, 'create-site', 'shared'], {
+      cwd: root, stdio: 'ignore',
+    });
+    child.once('error', reject);
+    child.once('close', accept);
+  });
+  assert.deepEqual((await Promise.all([create(), create()])).sort(), [0, 1]);
+  assert.deepEqual(await readdir(root), ['shared']);
+  await access(join(root, 'shared/bun.lock'));
+});
+
+test('invalid CLI arguments exit before resolving a theme or connecting to a database', async (t) => {
+  const root = await workspace(t);
+  for (const flags of [
+    ['create-site'], ['create-site', 'side effect', '--unknown'],
+    ['migrate', '--unknown'], ['theme', 'build', '--unknown'],
+    ['theme', 'build', '--install', '--install'],
+    ['theme', 'build', 'one', 'two'], ['user', 'unknown'],
+  ]) {
+    const result = cli(root, flags, launcher, { DATABASE_URL: 'sqlite://invalid' });
+    assert.equal(result.status, 1, result.output);
+    assert.match(result.output, /usage|использован|аргумент|неизвестн/i, result.output);
+  }
+  assert.deepEqual(await readdir(root), []);
+});
+
+test('cms theme build makes a working ZIP and installs only with the flag', async (t) => {
+  const workspaceRoot = await workspace(t);
+  const made = cli(workspaceRoot, ['create-site', 'project']);
+  assert.equal(made.status, 0, made.output);
+  const root = join(workspaceRoot, 'project');
+  await symlink(join(source, 'node_modules'), join(root, 'node_modules'));
+  const entry = join(root, 'scripts/cms.mjs');
+  const first = cli(root, ['theme', 'build'], entry);
+  assert.equal(first.status, 0, first.output);
+  const archive = await readFile(join(root, 'dist/default-1.0.0.zip'));
+  const manifest = await extractThemeArchive(archive, join(root, 'unpacked'));
+  assert.equal(manifest.name, 'default');
+  assert.match(await readFile(join(root, 'unpacked/server/index.js'), 'utf8'), /render/);
+  await assert.rejects(access(join(root, 'themes/default')), { code: 'ENOENT' });
+
+  const second = cli(root, ['theme', 'build', './packages/theme-plain', '--install'], entry,
+    { THEMES_DIR: join(root, 'installed themes') });
+  assert.equal(second.status, 0, second.output);
+  const plain = JSON.parse(await readFile(join(root, 'installed themes/plain/0.1.0/theme.json'), 'utf8'));
+  assert.equal(plain.name, 'plain');
+  await access(join(root, 'dist/plain-0.1.0.zip'));
+  await assert.rejects(access(join(root, 'themes/plain')), { code: 'ENOENT' });
+
+  const legacy = cli(root, [], join(root, 'scripts/build-theme.ts'), { THEMES_DIR: join(root, 'legacy override') });
+  assert.equal(legacy.status, 0, legacy.output);
+  await access(join(root, 'themes/default/1.0.0/theme.json'));
+  await assert.rejects(access(join(root, 'legacy override/default')), { code: 'ENOENT' });
+});

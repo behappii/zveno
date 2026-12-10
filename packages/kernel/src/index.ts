@@ -1,0 +1,240 @@
+import { createSignedTokenService } from './http/signed-token.ts';
+import { createRequestRateLimiter, type RequestRateLimitStore } from './http/rate-limit.ts';
+import { PostgresRequestRateLimitStore } from './http/rate-limit-postgres.ts';
+import { createSettingsService } from './settings/service.ts';
+import { PostgresSettingsStore } from './settings/store-postgres.ts';
+import type { SettingsStore } from './settings/store.ts';
+import { registerThemePreview } from './themes/preview.ts';
+import { registerThemeRoutes } from './themes/routes.ts';
+import { ThemeHost } from './themes/host.ts';
+import { PostgresThemeStore } from './themes/store-postgres.ts';
+import type { ThemeStore } from './themes/store.ts';
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { validatorCompiler } from 'fastify-type-provider-zod';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve } from 'node:path';
+import { createDb, type Database } from '../../db/src/index.ts';
+import { ModuleRegistry } from '../../module-kit/src/registry.ts';
+import type { ModuleContext, PublicServices, SiteConfig } from '../../module-kit/src/index.ts';
+import type { RuntimeEnv } from './env.ts';
+import { registerAdmin } from './admin-static.ts';
+import { PermissionRegistry } from './auth/permissions.ts';
+import { hashPassword, verifyPassword } from './auth/passwords.ts';
+import { registerAuth } from './auth/plugin.ts';
+import { createSessionToken, csrfTokenFor, hashSessionToken, safeEqual } from './auth/sessions.ts';
+import { PostgresAuthStore } from './auth/store-postgres.ts';
+import type { AuthStore } from './auth/store.ts';
+import { registerErrorHandling } from './errors.ts';
+import { registerIslands } from './islands.ts';
+import { createHtmlCache } from './html-cache.ts';
+import { registerMediaRoutes } from './media/routes.ts';
+import { createMediaService } from './media/service.ts';
+import { PostgresMediaStore } from './media/store-postgres.ts';
+import type { MediaStore } from './media/store.ts';
+import { mimeTypes } from './static.ts';
+import { DiskStorage } from './storage/disk.ts';
+import { createStorage } from './storage/factory.ts';
+import { registerDiskMedia } from './storage/routes.ts';
+import type { Storage } from './storage/storage.ts';
+import { themeFilePath, type LoadedTheme } from './theme-loader.ts';
+import { registerRealtimeAdapter, registerRealtimeRoute } from './realtime/plugin.ts';
+import { RealtimeSubscriptions } from './realtime/subscriptions.ts';
+
+export type AppEnv = {
+  requestTokenSecret?: string;
+  publicOrigin: string;
+  trustProxy: false | number | string[];
+  production: boolean;
+  htmlCache?: boolean;
+};
+
+export type CreateAppOptions = {
+  requestRateLimitStore?: RequestRateLimitStore;
+  settingsStore?: SettingsStore;
+  themes?: { root: string; builtinDir?: string; store?: ThemeStore; maxBytes?: number };
+  public?: PublicServices;
+  theme?: LoadedTheme;
+  logger?: FastifyServerOptions['logger'];
+  database?: { db: Database; close: () => Promise<unknown> };
+  authStore?: AuthStore;
+  env?: AppEnv;
+  now?: () => Date;
+  adminDir?: string | null;
+  islandsDir?: string;
+  storage?: Storage;
+  storageEnv?: RuntimeEnv['storage'];
+  mediaMaxBytes?: number;
+  mediaStore?: MediaStore;
+};
+
+// Fastify 5.12 закрывает доверие при числовом trustProxy (никогда не доверяет прокси),
+// поэтому число хопов превращается в функцию: доверяются первые `hops` адресов цепочки
+// от сокета, клиентом считается следующий. Сервер при этом должен быть доступен
+// только через прокси, иначе клиент подставит весь X-Forwarded-For сам.
+function trustProxyOption(value: AppEnv['trustProxy']): FastifyServerOptions['trustProxy'] {
+  if (typeof value === 'number') return (_address: string, hop: number) => hop < value;
+  return value;
+}
+
+const defaultEnv: AppEnv = {
+  publicOrigin: 'http://127.0.0.1:3000',
+  trustProxy: false,
+  production: false,
+};
+
+export type ZvenoApp = {
+  app: FastifyInstance;
+  registry: ModuleRegistry;
+  storage?: Storage;
+};
+
+async function registerThemeAssets(app: FastifyInstance, findTheme: (name: string) => LoadedTheme | null) {
+  app.get('/themes/:name/:version/assets/*', async (request, reply) => {
+    const params = request.params as { name: string; version: string; '*': string };
+    const theme = findTheme(params.name);
+    if (!theme || params.name !== theme.name || params.version !== theme.version) {
+      return reply.code(404).send({ error: 'Theme not found' });
+    }
+    const path = themeFilePath(theme, params['*']);
+    if (!path) return reply.code(404).send({ error: 'Asset not found' });
+    try {
+      const content = await readFile(path);
+      return reply.type(mimeTypes[extname(path)] ?? 'application/octet-stream').send(content);
+    } catch {
+      return reply.code(404).send({ error: 'Asset not found' });
+    }
+  });
+}
+
+export async function createApp(
+  site: SiteConfig,
+  options: CreateAppOptions = {},
+): Promise<ZvenoApp> {
+  const env = options.env ?? defaultEnv;
+  const htmlCache = env.htmlCache === true ? createHtmlCache() : undefined;
+  const invalidateHtmlCache = htmlCache?.invalidate;
+  const app = Fastify({
+    logger: options.logger ?? true,
+    trustProxy: trustProxyOption(env.trustProxy),
+  });
+  app.setValidatorCompiler(validatorCompiler);
+  registerErrorHandling(app);
+
+  const registry = new ModuleRegistry(site.modules);
+  const islandsFor = await registerIslands(app, registry.modules, options.islandsDir ?? resolve('dist/islands'));
+
+  // postgres.js подключается при первом запросе, поэтому приложение без базы
+  // собирается и отвечает на маршруты, которые к ней не обращаются.
+  const database = options.database ?? createDb();
+  app.addHook('onClose', async () => {
+    await database.close();
+  });
+
+  const realtime = new RealtimeSubscriptions(registry.modules);
+  await registerRealtimeAdapter(app, realtime);
+  const permissions = new PermissionRegistry(registry.modules);
+  const secureCookies = env.production || env.publicOrigin.startsWith('https://');
+  const auth = await registerAuth(app, {
+    store: options.authStore ?? new PostgresAuthStore(database.db),
+    permissions,
+    publicOrigin: env.publicOrigin,
+    secureCookies,
+    now: options.now,
+  });
+
+  registerRealtimeRoute(app, realtime, env.publicOrigin);
+
+  app.get('/api/health', async () => ({
+    ok: true,
+    service: 'zveno-kernel',
+    modules: registry.modules.map((module) => `${module.name}@${module.version}`),
+  }));
+
+  const storageEnv = options.storageEnv ?? { kind: 'disk' as const, uploadsDir: 'uploads' };
+  const storage: Storage = options.storage ?? createStorage(storageEnv);
+  // /media читает тот каталог, в который пишет дисковое хранилище; у S3 файлы
+  // раздаются по publicUrl.
+  if (storage instanceof DiskStorage) registerDiskMedia(app, storage.root);
+  const mediaService = createMediaService({
+    store: options.mediaStore ?? new PostgresMediaStore(database.db),
+    storage,
+    locales: site.locales,
+    usage: async (mediaId) => {
+      const places = themeHost ? await themeHost.mediaUsage(mediaId) : [];
+      for (const module of registry.modules) {
+        if (module.mediaUsage) places.push(...await module.mediaUsage(mediaId, contextFor(module.name)));
+      }
+      return places;
+    },
+    now: options.now,
+    invalidateHtmlCache,
+  });
+  const themeHost = options.themes ? new ThemeHost({
+    root: options.themes.root,
+    builtinDir: options.themes.builtinDir,
+    store: options.themes.store ?? new PostgresThemeStore(database.db),
+    requiredTemplates: registry.modules.flatMap((module) => Object.keys(module.templates ?? {}).map((key) => `${module.name}/${key}`)),
+    log: app.log, media: mediaService.services, storage, siteName: site.name, site, invalidateHtmlCache,
+  }) : null;
+  if (themeHost) {
+    app.addHook('onClose', async () => themeHost.close());
+    await themeHost.init();
+    registerThemePreview(app, { host: themeHost, sessionUser: auth.sessionUser, secure: secureCookies });
+    await registerThemeRoutes(app, { host: themeHost, auth, maxBytes: options.themes?.maxBytes, storage });
+  }
+  const publicThemes = themeHost?.publicThemes() ?? (options.public ? { forRequest: async () => options.public! } : null);
+  const security = env.requestTokenSecret ? {
+    ...createSignedTokenService({ secret: env.requestTokenSecret, now: options.now }),
+    ...createRequestRateLimiter({ store: options.requestRateLimitStore ?? new PostgresRequestRateLimitStore(database.db), now: options.now }),
+  } : null;
+  const baseContext: Omit<ModuleContext, 'islands' | 'realtime'> = {
+    security,
+    credentials: { hashPassword, verifyPassword, createSessionToken, hashSessionToken, csrfTokenFor, safeEqual, secureCookies },
+    now: options.now,
+    publicOrigin: env.publicOrigin,
+    settings: createSettingsService(options.settingsStore ?? new PostgresSettingsStore(database.db), invalidateHtmlCache),
+    ...(htmlCache ? { htmlCache } : {}),
+    site,
+    db: database.db,
+    auth,
+    media: mediaService.services,
+  };
+  function contextFor(moduleName: string): ModuleContext {
+    return { ...baseContext, islands: islandsFor(moduleName), realtime: realtime.forModule(moduleName) };
+  }
+
+  await registerMediaRoutes(app, {
+    service: mediaService,
+    auth,
+    maxBytes: options.mediaMaxBytes ?? 20 * 1024 * 1024,
+  });
+  for (const module of registry.modules) {
+    const context = contextFor(module.name);
+    const register = module.register;
+    if (register) {
+      await app.register(async (scope) => {
+        await register(scope, context);
+      }, { prefix: `/api/${module.name}` });
+    }
+    const registerSite = module.registerSite;
+    if (registerSite) {
+      await app.register(async (scope) => {
+        await registerSite(scope, context);
+      }, { prefix: '/_site' });
+    }
+    if (publicThemes) {
+      await module.public?.(app, { ...context, public: publicThemes });
+    }
+  }
+  if (themeHost) await registerThemeAssets(app, (name) => themeHost.loaded(name));
+  else if (options.theme) await registerThemeAssets(app, (name) => options.theme?.name === name ? options.theme : null);
+
+  const adminDir = options.adminDir === undefined
+    ? resolve(process.cwd(), 'dist/admin')
+    : options.adminDir;
+  // Диск раздаётся с того же адреса; внешнему хранилищу нужен свой источник в img-src.
+  const imageSources = storageEnv.kind === 's3' ? [new URL(storageEnv.publicUrl).origin] : [];
+  if (adminDir) registerAdmin(app, adminDir, { imageSources });
+
+  return { app, registry, storage };
+}

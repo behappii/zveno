@@ -1,0 +1,27 @@
+.visitor-auth {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: var(--post-width);
+  margin: 0 auto;
+  padding: var(--space-48) var(--space-24);
+  display: grid;
+  gap: var(--space-24);
+  overflow-wrap: anywhere;
+}
+
+.visitor-auth h1, .visitor-auth p { margin: 0; }
+.visitor-auth .account-form { display: grid; gap: var(--space-24); }
+.visitor-auth .account-form > div { min-width: 0; }
+.visitor-auth .zv-input { width: 100%; min-width: 0; }
+.visitor-auth .zv-input[aria-invalid="true"] { border-color: var(--danger); }
+.visitor-auth .account-error { color: var(--danger); }
+.visitor-auth .account-hint { color: var(--ink-2); }
+.visitor-auth .account-form p { margin-top: var(--space-8); }
+.visitor-auth .zv-btn { justify-self: start; max-width: 100%; white-space: normal; }
+.visitor-auth .zv-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-admin);
+  justify-self: start;
+}
+.visitor-auth :focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
