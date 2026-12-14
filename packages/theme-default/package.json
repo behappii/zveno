@@ -4,6 +4,8 @@
   "type": "module",
   "zveno": {
     "extraAssets": {
+      "LICENSE.txt": "LICENSE",
+      "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES",
       "tokens.css": "design/system/tokens.css",
       "taxonomy.css": "modules/cms/templates/taxonomy.css",
       "fonts": "design/fonts",

@@ -31,6 +31,7 @@ test('create-site builds an independent source tree at a relative path with spac
   for (const required of [
     '.bun-version', '.env.example', 'bun.lock', 'site.config.ts', 'cms.config.ts', 'README.md',
     'tsconfig.svelte.json', 'scripts/cms.mjs', 'packages/db/migrations/0000_core.sql',
+    'LICENSE', 'THIRD_PARTY_NOTICES', 'design/fonts/OFL.txt',
     'modules/cms/migrations/0000_content.sql', 'design/system/tokens.css', 'docs/DEPLOYMENT.md',
   ]) await access(join(target, required));
   assert.equal(await readFile(join(target, 'bun.lock'), 'utf8'), await readFile(join(source, 'bun.lock'), 'utf8'));
@@ -134,6 +135,9 @@ test('cms theme build makes a working ZIP and installs only with the flag', asyn
   const archive = await readFile(join(root, 'dist/default-1.0.0.zip'));
   const manifest = await extractThemeArchive(archive, join(root, 'unpacked'));
   assert.equal(manifest.name, 'default');
+  for (const file of ['LICENSE.txt', 'THIRD_PARTY_NOTICES.txt', 'fonts/OFL.txt']) {
+    await access(join(root, 'unpacked/assets', file));
+  }
   assert.match(await readFile(join(root, 'unpacked/server/index.js'), 'utf8'), /render/);
   await assert.rejects(access(join(root, 'themes/default')), { code: 'ENOENT' });
 
@@ -142,6 +146,9 @@ test('cms theme build makes a working ZIP and installs only with the flag', asyn
   assert.equal(second.status, 0, second.output);
   const plain = JSON.parse(await readFile(join(root, 'installed themes/plain/0.1.0/theme.json'), 'utf8'));
   assert.equal(plain.name, 'plain');
+  for (const file of ['LICENSE.txt', 'THIRD_PARTY_NOTICES.txt']) {
+    await access(join(root, 'installed themes/plain/0.1.0/assets', file));
+  }
   await access(join(root, 'dist/plain-0.1.0.zip'));
   await assert.rejects(access(join(root, 'themes/plain')), { code: 'ENOENT' });
 
