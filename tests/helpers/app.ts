@@ -37,6 +37,7 @@ export async function createTestApp(
     logger?: CreateAppOptions['logger'];
     requestRateLimitStore?: CreateAppOptions['requestRateLimitStore'];
     mediaMaxBytes?: number;
+    realtimeConnectionQuota?: number;
     uploadsDir?: string;
     wrapStorage?: (storage: Storage) => Storage;
   } = {},
@@ -65,6 +66,7 @@ export async function createTestApp(
       public: undefined,
     })) },
     {
+      realtimeConnectionQuota: options.realtimeConnectionQuota,
       public: options.public,
       themes: options.themesRoot ? { root: options.themesRoot, store: new MemoryThemeStore(), maxBytes: options.themeMaxBytes } : undefined,
       authStore: store,

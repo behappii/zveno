@@ -6,22 +6,32 @@ import { MAX_MESSAGE_BYTES, type RealtimeSubscriptions } from './subscriptions.t
 const PATH = '/_site/realtime';
 const HEARTBEAT_MS = 30_000;
 const CLOSE_GRACE_MS = 1_000;
-const MAX_CONNECTIONS = 512;
+export const MAX_REALTIME_CONNECTIONS = 512;
 const MAX_CONNECTIONS_PER_IP = 16;
 
 let activeConnections = 0;
-const connectionsByIp = new Map<string, number>();
+class ConnectionPool {
+  active = 0;
+  readonly connectionsByIp = new Map<string, number>();
+  readonly limit: number;
+  constructor(limit: number) { this.limit = limit; }
+}
 
-function reserveConnection(request: FastifyRequest) {
+const defaultPool = new ConnectionPool(MAX_REALTIME_CONNECTIONS);
+
+function reserveConnection(request: FastifyRequest, pool: ConnectionPool) {
+  const { connectionsByIp } = pool;
   const ip = request.ip;
   const count = connectionsByIp.get(ip) ?? 0;
-  if (activeConnections >= MAX_CONNECTIONS || count >= MAX_CONNECTIONS_PER_IP) {
+  if (activeConnections >= MAX_REALTIME_CONNECTIONS || pool.active >= pool.limit || count >= MAX_CONNECTIONS_PER_IP) {
     throw new ApiError(429, 'limit', 'Достигнут предел соединений.');
   }
   activeConnections++;
+  pool.active++;
   connectionsByIp.set(ip, count + 1);
   request.raw.socket.once('close', () => {
     activeConnections--;
+    pool.active--;
     const remaining = (connectionsByIp.get(ip) ?? 1) - 1;
     if (remaining === 0) connectionsByIp.delete(ip);
     else connectionsByIp.set(ip, remaining);
@@ -73,8 +83,9 @@ export async function registerRealtimeAdapter(app: FastifyInstance, subscription
   });
 }
 
-export function registerRealtimeRoute(app: FastifyInstance, subscriptions: RealtimeSubscriptions, origin: string) {
+export function registerRealtimeRoute(app: FastifyInstance, subscriptions: RealtimeSubscriptions, origin: string, quota?: number) {
   if (!subscriptions.enabled) return;
+  const pool = quota === undefined ? defaultPool : new ConnectionPool(quota);
   app.get(PATH, {
     websocket: true,
     async preHandler(request) {
@@ -82,7 +93,7 @@ export function registerRealtimeRoute(app: FastifyInstance, subscriptions: Realt
       if (!hasExactOrigin(request, origin)) {
         throw new ApiError(403, 'forbidden', 'Недопустимый источник соединения.');
       }
-      reserveConnection(request);
+      reserveConnection(request, pool);
     },
   }, (socket, request) => subscriptions.connect(socket, request));
 }

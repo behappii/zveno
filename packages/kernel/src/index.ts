@@ -54,6 +54,8 @@ export type CreateAppOptions = {
   themes?: { root: string; fixed?: LoadedTheme; builtinDir?: string; store?: ThemeStore; maxBytes?: number };
   public?: PublicServices;
   theme?: LoadedTheme;
+  /** Separate IP counters and connection budget for this app within the process limit. */
+  realtimeConnectionQuota?: number;
   logger?: FastifyServerOptions['logger'];
   database?: { db: Database; close: () => Promise<unknown> };
   authStore?: AuthStore;
@@ -142,7 +144,7 @@ export async function createApp(
     now: options.now,
   });
 
-  registerRealtimeRoute(app, realtime, env.publicOrigin);
+  registerRealtimeRoute(app, realtime, env.publicOrigin, options.realtimeConnectionQuota);
 
   app.get('/api/health', async () => ({
     ok: true,
