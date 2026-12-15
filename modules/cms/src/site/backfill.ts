@@ -1,10 +1,11 @@
+import { lockCmsWrites } from '../locks.ts';
 import { sql } from 'drizzle-orm';
 import { settings } from '../../../../packages/db/src/index.ts';
 import type { MigrationDatabase } from '../../../../packages/db/src/migrate.ts';
 import { scalar } from './types.ts';
 export async function backfillLocalizedSettings(db: MigrationDatabase, locales: readonly string[]) {
   await db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(52873412)`);
+    await lockCmsWrites(tx, sql`52873412`);
     const marker = await tx.execute(sql`SELECT id FROM _zveno_migrations WHERE id='cms-localized-settings-v1'`);
     if (marker.length) return;
     const rows = await tx.execute(sql`SELECT value FROM settings WHERE key='site.name' AND locale=''`);

@@ -1,3 +1,4 @@
+import { lockCmsWrites } from '../locks.ts';
 import { syncSearchEntry } from '../search/indexing.ts';
 import type { NewRevision } from '../revisions/types.ts';
 import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
@@ -42,7 +43,7 @@ export function isUniqueViolation(error: unknown): boolean {
 }
 
 export async function lockEntryWrites(db: Pick<Database, 'execute'>) {
-  await db.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('cms-entry-addresses', 0))`);
+  await lockCmsWrites(db, sql`hashtextextended('cms-entry-addresses', 0)`);
 }
 
 export class PostgresEntryStore implements EntryStore {
@@ -70,7 +71,7 @@ export class PostgresEntryStore implements EntryStore {
         if (command.kind === 'translate' || command.kind === 'remove') {
           const [source] = await tx.select({ group: entries.translationGroup }).from(entries)
             .where(eq(entries.id, command.id));
-          if (source) await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${source.group}, 0))`);
+          if (source) await lockCmsWrites(tx, sql`hashtextextended(${source.group}, 0)`);
         }
         await tx.select().from(entries).where(eq(entries.id, command.id)).for('update');
       }
