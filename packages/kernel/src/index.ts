@@ -49,6 +49,8 @@ export type AppEnv = {
 };
 
 export type CreateAppOptions = {
+  /** Install instance-wide hooks before the first route is registered. */
+  configureServer?: (app: FastifyInstance) => void;
   requestRateLimitStore?: RequestRateLimitStore;
   settingsStore?: SettingsStore;
   themes?: { root: string; fixed?: LoadedTheme; builtinDir?: string; store?: ThemeStore; maxBytes?: number };
@@ -119,6 +121,7 @@ export async function createApp(
     logger: options.logger ?? true,
     trustProxy: trustProxyOption(env.trustProxy),
   });
+  options.configureServer?.(app);
   app.setValidatorCompiler(validatorCompiler);
   registerErrorHandling(app);
 
