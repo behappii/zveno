@@ -51,7 +51,7 @@ export type AppEnv = {
 export type CreateAppOptions = {
   requestRateLimitStore?: RequestRateLimitStore;
   settingsStore?: SettingsStore;
-  themes?: { root: string; builtinDir?: string; store?: ThemeStore; maxBytes?: number };
+  themes?: { root: string; fixed?: LoadedTheme; builtinDir?: string; store?: ThemeStore; maxBytes?: number };
   public?: PublicServices;
   theme?: LoadedTheme;
   logger?: FastifyServerOptions['logger'];
@@ -171,6 +171,7 @@ export async function createApp(
   });
   const themeHost = options.themes ? new ThemeHost({
     root: options.themes.root,
+    fixed: options.themes.fixed,
     builtinDir: options.themes.builtinDir,
     store: options.themes.store ?? new PostgresThemeStore(database.db),
     requiredTemplates: registry.modules.flatMap((module) => Object.keys(module.templates ?? {}).map((key) => `${module.name}/${key}`)),

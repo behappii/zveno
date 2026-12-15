@@ -14,7 +14,7 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: { host: Th
     scope.addHook('onRequest', deps.auth.requirePermission('themes.manage'));
     await scope.register(multipart, { limits: { fileSize: deps.maxBytes ?? defaultArchiveLimits.maxArchiveBytes, files: 1, fields: 0, parts: 1 } });
     scope.get('/', async () => ({ themes: await deps.host.list() }));
-    scope.post('/', async (request, reply) => {
+    scope.post('/', { onRequest: async () => deps.host.assertMutable() }, async (request, reply) => {
       if (!request.isMultipart()) throw new ApiError(400, 'validation_failed', 'Выберите zip-архив темы');
       let buffer: Buffer | undefined;
       try {
@@ -65,12 +65,12 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: { host: Th
       catch (error) { await deps.storage.delete(key); throw error; }
       return reply.code(201).send({ logo: { kind: 'svg', key, width: cleaned.width, height: cleaned.height }, url: deps.storage.publicUrl(key) });
     });
-    scope.post('/:name/activate', async (request) => {
+    scope.post('/:name/activate', { onRequest: async () => deps.host.assertMutable() }, async (request) => {
       const name = nameOf(request.params);
       await deps.host.activate(name);
       return { theme: (await deps.host.list()).find((theme) => theme.name === name) };
     });
-    scope.delete('/:name', async (request, reply) => {
+    scope.delete('/:name', { onRequest: async () => deps.host.assertMutable() }, async (request, reply) => {
       await deps.host.remove(nameOf(request.params));
       return reply.code(204).send();
     });

@@ -14,7 +14,7 @@ import { assertInstalledThemes, prepareDefaultTheme } from './bootstrap.ts';
 import type { ThemeRecord, ThemeStore } from './store.ts';
 
 export type ThemeView = { name: string; version: string; label: string; description: string; accent: string | null; installedAt: string; active: boolean; error: string | null };
-type HostDeps = { root: string; builtinDir?: string; store: ThemeStore; requiredTemplates: readonly string[]; log: { error(obj: object, msg: string): void }; now?: () => Date; media?: MediaServices; storage?: Storage; siteName?: string; site?: { name: string; locales: readonly string[]; defaultLocale: string }; invalidateHtmlCache?: () => void };
+type HostDeps = { root: string; fixed?: LoadedTheme; builtinDir?: string; store: ThemeStore; requiredTemplates: readonly string[]; log: { error(obj: object, msg: string): void }; now?: () => Date; media?: MediaServices; storage?: Storage; siteName?: string; site?: { name: string; locales: readonly string[]; defaultLocale: string }; invalidateHtmlCache?: () => void };
 function defaults(theme: LoadedTheme): ThemeSettingsValues {
   return Object.fromEntries(Object.entries(theme.manifest.settings).map(([key, field]) => [key,
     field.type === 'color' ? field.default : { ...field.default, src: `${theme.assetBase}/${field.default.src}`, alt: theme.manifest.label },
@@ -29,49 +29,67 @@ export class ThemeHost {
   private readonly settingsCache = new Map<string, ThemeSettingsValues>();
   private readonly runtimeDirectories = new Set<string>();
   private cleanupTimer: ReturnType<typeof setInterval> | undefined;
+  private fixedRecord?: ThemeRecord;
   private current: LoadedTheme | null = null;
   constructor(deps: HostDeps) { this.deps = deps; }
   async init() {
     await this.lock.run('themes', async () => {
-      const { root, builtinDir, store } = this.deps;
-      await rm(join(root, '.runtime'), { recursive: true, force: true });
-      let records = await store.list();
-      const chosen = await store.getSetting('theme.active') as { name?: string } | null;
-      if (builtinDir) {
-        await assertInstalledThemes(root, records);
-        if (chosen?.name && !records.some(({ name }) => name === chosen.name)) {
-          throw new Error(`Активная тема ${chosen.name} отсутствует в реестре. Восстановите базу и каталог тем из одной резервной копии.`);
-        }
+      const fixed = this.deps.fixed;
+      if (fixed) {
+        await this.probe(fixed);
+        this.current = fixed;
+        this.renderers.set(fixed.name, fixed);
+        this.fixedRecord = { name: fixed.name, version: fixed.version, manifest: fixed.manifest, installedAt: this.now() };
+      } else {
+        await this.initManaged();
       }
-      if (!records.length) {
-        const manifest = builtinDir
-          ? await prepareDefaultTheme(root, builtinDir, (theme) => this.probe(theme))
-          : await this.loadLocalDefault();
-        const record = { name: manifest.name, version: manifest.version, manifest, installedAt: this.now() };
-        await store.upsert(record);
-        records = [record];
-      }
-      for (const record of records) {
-        try {
-          const theme = await loadTheme(record.name, record.version, this.deps.root, randomUUID());
-          if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
-          await this.probe(theme);
-          this.renderers.set(record.name, theme);
-        } catch (error) {
-          if (builtinDir && chosen?.name === record.name) {
-            throw new Error(`Не удалось загрузить активную тему ${record.name}@${record.version}`, { cause: error });
-          }
-          this.errors.set(record.name, 'Не удалось загрузить тему');
-          this.deps.log.error({ error, theme: record.name }, 'Не удалось загрузить тему');
-        }
-      }
-      this.current = (chosen?.name ? this.renderers.get(chosen.name) : undefined) ?? this.renderers.get('default') ?? null;
-      if (!this.current) throw new Error('Нет рабочей темы: соберите default командой bun run theme:build');
-      if (chosen?.name !== this.current.name) await this.deps.store.setSetting('theme.active', { name: this.current.name });
-      for (const record of records) await this.clearPendingLogo(record.name);
+      for (const record of await this.records()) await this.clearPendingLogo(record.name);
       this.cleanupTimer = setInterval(() => { void this.expirePendingLogos().catch((error) => this.deps.log.error({ error }, 'Не удалось очистить временные логотипы')); }, 3_600_000);
       this.cleanupTimer.unref();
     });
+  }
+  private async initManaged() {
+    const { root, builtinDir, store } = this.deps;
+    await rm(join(root, '.runtime'), { recursive: true, force: true });
+    let records = await store.list();
+    const chosen = await store.getSetting('theme.active') as { name?: string } | null;
+    if (builtinDir) {
+      await assertInstalledThemes(root, records);
+      if (chosen?.name && !records.some(({ name }) => name === chosen.name)) {
+        throw new Error(`Активная тема ${chosen.name} отсутствует в реестре. Восстановите базу и каталог тем из одной резервной копии.`);
+      }
+    }
+    if (!records.length) {
+      const manifest = builtinDir
+        ? await prepareDefaultTheme(root, builtinDir, (theme) => this.probe(theme))
+        : await this.loadLocalDefault();
+      const record = { name: manifest.name, version: manifest.version, manifest, installedAt: this.now() };
+      await store.upsert(record);
+      records = [record];
+    }
+    for (const record of records) {
+      try {
+        const theme = await loadTheme(record.name, record.version, this.deps.root, randomUUID());
+        if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
+        await this.probe(theme);
+        this.renderers.set(record.name, theme);
+      } catch (error) {
+        if (builtinDir && chosen?.name === record.name) {
+          throw new Error(`Не удалось загрузить активную тему ${record.name}@${record.version}`, { cause: error });
+        }
+        this.errors.set(record.name, 'Не удалось загрузить тему');
+        this.deps.log.error({ error, theme: record.name }, 'Не удалось загрузить тему');
+      }
+    }
+    this.current = (chosen?.name ? this.renderers.get(chosen.name) : undefined) ?? this.renderers.get('default') ?? null;
+    if (!this.current) throw new Error('Нет рабочей темы: соберите default командой bun run theme:build');
+    if (chosen?.name !== this.current.name) await this.deps.store.setSetting('theme.active', { name: this.current.name });
+  }
+  private async records() {
+    return this.fixedRecord ? [this.fixedRecord] : this.deps.store.list();
+  }
+  assertMutable() {
+    if (this.deps.fixed) throw new ApiError(403, 'forbidden', 'Темой управляет оператор');
   }
   private async loadLocalDefault() {
     const versions = (await readdir(join(this.deps.root, 'default'), { withFileTypes: true })).filter((item) => item.isDirectory());
@@ -101,10 +119,11 @@ export class ThemeHost {
       accent: accent?.type === 'color' ? accent.default : null, installedAt: record.installedAt.toISOString(),
       active: this.current?.name === record.name, error: this.errors.get(record.name) ?? null };
   }
-  async list() { return (await this.deps.store.list()).map((record) => this.view(record)); }
+  async list() { return (await this.records()).map((record) => this.view(record)); }
   active() { if (!this.current) throw new Error('ThemeHost не инициализирован'); return this.current; }
   loaded(name: string) { return this.renderers.get(name) ?? null; }
   async install(buffer: Buffer) {
+    this.assertMutable();
     return this.lock.run('themes', async () => {
       const staging = join(this.deps.root, `.staging-${randomUUID()}`);
       let destination: string | undefined;
@@ -151,6 +170,7 @@ export class ThemeHost {
     });
   }
   async activate(name: string) {
+    this.assertMutable();
     await this.lock.run('themes', async () => {
       const theme = this.loaded(name);
       if (!theme) throw new ApiError(404, 'not_found', 'Рабочая тема не найдена');
@@ -163,6 +183,7 @@ export class ThemeHost {
     });
   }
   async remove(name: string) {
+    this.assertMutable();
     await this.lock.run('themes', async () => {
       if (this.current?.name === name) throw new ApiError(409, 'conflict', 'Активную тему удалить нельзя');
       if (!await this.deps.store.get(name)) throw new ApiError(404, 'not_found', 'Тема не найдена');
@@ -246,7 +267,7 @@ export class ThemeHost {
   }
   async expirePendingLogos() {
     await this.lock.run('themes', async () => {
-      for (const record of await this.deps.store.list()) {
+      for (const record of await this.records()) {
         const pending = await this.deps.store.getSetting(`theme.upload.${record.name}`) as { createdAt?: string } | null;
         if (pending?.createdAt && this.now().getTime() - new Date(pending.createdAt).getTime() >= 86_400_000) await this.clearPendingLogo(record.name);
       }
@@ -270,7 +291,7 @@ export class ThemeHost {
   }
   async mediaUsage(id: number): Promise<MediaUsage[]> {
     const used: MediaUsage[] = [];
-    for (const record of await this.deps.store.list()) {
+    for (const record of await this.records()) {
       const raw = await this.deps.store.getSetting(`theme.settings.${record.name}`);
       const current = raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([key]) => record.manifest.settings[key]?.type === 'logo')) : null;
       if (current && typeof current === 'object' && Object.values(current).some((value) => value && typeof value === 'object' && value.kind === 'media' && value.id === id)) {

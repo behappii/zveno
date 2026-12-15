@@ -60,7 +60,7 @@ function readFlag(name: string, value: string | undefined): boolean {
   throw new Error(`${name} must be 0, 1, true or false`);
 }
 
-function readStorage(env: NodeJS.ProcessEnv): RuntimeEnv['storage'] {
+export function readStorage(env: NodeJS.ProcessEnv): RuntimeEnv['storage'] {
   const kind = env.STORAGE || 'disk';
   if (kind === 'disk') return { kind, uploadsDir: env.UPLOADS_DIR || 'uploads' };
   if (kind !== 's3') throw new Error('STORAGE must be disk or s3');
