@@ -28,9 +28,18 @@ export async function buildSiteTheme({ directory, modules, outDir, installRoot }
   const assets = join(output, 'assets');
   await rm(assets, { recursive: true, force: true });
   await cp(join(packageDir, 'assets'), assets, { recursive: true });
-  const info = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8'));
-  for (const [name, source] of Object.entries(info.zveno?.extraAssets ?? {})) {
-    await cp(resolve(String(source)), join(assets, name), { recursive: true });
+  const { zveno } = JSON.parse(await readFile(join(packageDir, 'package.json'), 'utf8')) as {
+    zveno?: {
+      extraAssets?: Record<string, string>;
+      templateAssets?: Record<string, Record<string, string>>;
+    };
+  };
+  const assetSources = { ...zveno?.extraAssets };
+  for (const template of manifest.templates) {
+    Object.assign(assetSources, zveno?.templateAssets?.[template]);
+  }
+  for (const [name, source] of Object.entries(assetSources)) {
+    await cp(resolve(source), join(assets, name), { recursive: true });
   }
   await writeFile(join(output, 'theme.json'), JSON.stringify(manifest, null, 2) + '\n');
   const files: Array<{ name: string; data: Buffer }> = [];

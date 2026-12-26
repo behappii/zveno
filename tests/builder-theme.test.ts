@@ -9,6 +9,7 @@ import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
 import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
 import { ThemeHost } from '../packages/kernel/src/themes/host.ts';
 import { MemoryThemeStore } from '../packages/kernel/src/themes/store.ts';
+import { createCmsModule } from '../modules/cms/src/index.ts';
 import { buildSiteAdmin, buildSiteTheme } from '../scripts/lib/build-site-assets.ts';
 import { zip } from './helpers/zip.ts';
 
@@ -86,6 +87,11 @@ test('builder-only assets contain a working builder template in both themes and 
     const services = await loadTheme(name, version, join(root, 'themes'));
     const { templateSources } = await import(pathToFileURL(join(output, 'server/index.js')).href);
     assert.deepEqual(manifest.templates, ['builder/page']);
+    const assets = await readdir(join(output, 'assets'));
+    assert.ok(!assets.includes('search.css'));
+    assert.ok(!assets.includes('taxonomy.css'));
+    assert.ok(assets.includes('tokens.css'));
+    assert.ok(assets.includes('builder.css'));
     assert.deepEqual(Object.keys(templateSources), manifest.templates);
     assert.equal(services.supports?.('builder/page'), true);
     assert.equal(services.supports?.('cms/page'), false);
@@ -106,6 +112,7 @@ test('builder-only assets contain a working builder template in both themes and 
     const { body, head } = await services.render('builder/page', props);
     assert.ok(head.includes('<title>Find a home · Homes</title>'));
     assert.ok(head.includes(`${services.assetBase}/${css}.css`));
+    assert.ok(head.includes(`${services.assetBase}/builder.css`));
     assert.match(body, /<h1[^>]*>Find a home<\/h1>/);
     assert.match(body, /lang="en"[^>]*>Apartment 250000<\/a>/);
     assert.ok(body.includes(`data-asset-base="${services.assetBase}"`));
@@ -128,6 +135,21 @@ test('builder-only assets contain a working builder template in both themes and 
   const admin = adminModules.join('\n');
   assert.ok(admin.includes('/builder/pages'));
   assert.doesNotMatch(admin, /\/cms\/(?:pages|submissions|site)/);
+});
+
+test('both themes package the enabled CMS template styles', async (t) => {
+  const root = await workspace(t);
+  const modules = [createCmsModule()];
+  for (const name of ['default', 'plain']) {
+    const { output, manifest } = await buildSiteTheme({ directory: `packages/theme-${name}`, modules, outDir: root });
+    const assets = await readdir(join(output, 'assets'));
+    assert.ok(manifest.templates.includes('cms/search'));
+    assert.ok(manifest.templates.includes('cms/taxonomy'));
+    assert.ok(assets.includes('search.css'));
+    assert.ok(assets.includes('taxonomy.css'));
+    assert.ok(assets.includes('tokens.css'));
+    assert.ok(!assets.includes('builder.css'));
+  }
 });
 
 test('themes built before the builder still work on CMS sites and cannot replace a compatible active theme', async (t) => {

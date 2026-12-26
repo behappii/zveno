@@ -9,9 +9,12 @@
       "TRADEMARKS.txt": "TRADEMARKS.md",
       "TRADEMARKS.ru.txt": "TRADEMARKS.ru.md",
       "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES",
-      "tokens.css": "design/system/tokens.css",
-      "taxonomy.css": "modules/cms/templates/taxonomy.css",
-      "search.css": "modules/cms/templates/search.css"
+      "tokens.css": "design/system/tokens.css"
+    },
+    "templateAssets": {
+      "cms/search": { "search.css": "modules/cms/templates/search.css" },
+      "cms/taxonomy": { "taxonomy.css": "modules/cms/templates/taxonomy.css" },
+      "builder/page": { "builder.css": "modules/builder/templates/builder.css" }
     }
   }
 }
