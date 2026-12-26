@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { resolve } from 'node:path';
 import {
   MAX_BUILDER_DOCUMENT_BYTES, type BuilderDocument, type BuilderNode,
 } from '../packages/block-kit/src/document.ts';
 import { createRealEstateModule } from '../examples/real-estate/index.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import type { DocumentRecord, NewDocument } from '../modules/builder/src/store.ts';
-import { defineModule, type HtmlCache } from '../packages/module-kit/src/index.ts';
+import { defineModule, type BuilderBlock, type HtmlCache } from '../packages/module-kit/src/index.ts';
 import { createTestApp, origin } from './helpers/app.ts';
 import { MemoryBuilderStore } from './helpers/builder.ts';
 
@@ -92,6 +93,11 @@ test('publishes the selected revision and rejects concurrent and stale edits', a
     method: 'POST', url: url + '/publish', headers, payload: { expectedRevision },
   });
   assert.equal((await publish(editor.headers, 1)).statusCode, 403);
+  const oversized = await app.inject({
+    method: 'POST', url: url + '/publish', headers: { ...admin.headers, 'content-type': 'application/json' },
+    payload: ' '.repeat(MAX_BUILDER_DOCUMENT_BYTES) + JSON.stringify({ expectedRevision: 1 }),
+  });
+  assert.equal(oversized.statusCode, 413, oversized.body);
   assert.equal(await store.published('page', page.key, page.locale), null);
   assert.equal(htmlCache.begin().get(cacheKey), 'До публикации');
   const published = await publish(admin.headers, 1);
@@ -122,23 +128,28 @@ test('publishes the selected revision and rejects concurrent and stale edits', a
   assert.equal((await app.inject({ url: documentsUrl + '/2147483648', headers: editor.headers })).statusCode, 400);
 });
 
-test('the page API keeps templates inaccessible until template support is available', async (t) => {
+test('the page API keeps templates and pages in a removed locale inaccessible', async (t) => {
   const store = new MemoryBuilderStore();
   const { app, login } = await fixture(store);
   t.after(() => app.close());
   const { headers, user } = await login('admin@zveno.local');
-  const record = await store.create({ ...page, kind: 'template', key: 'real-estate/property' }, user.id);
-  const url = documentsUrl + '/' + record.id;
+  const records = [
+    await store.create({ ...page, kind: 'template', key: 'real-estate/property' }, user.id),
+    await store.create({ ...page, locale: 'en' }, user.id),
+  ];
   const list = await app.inject({ url: documentsUrl, headers });
   assert.deepEqual(list.json(), { documents: [] });
-  assert.equal((await app.inject({ url, headers })).statusCode, 404);
-  assert.equal((await app.inject({
-    method: 'PUT', url: url + '/draft', headers, payload: { expectedRevision: 1, title: page.title, document: page.document },
-  })).statusCode, 404);
-  assert.equal((await app.inject({
-    method: 'POST', url: url + '/publish', headers, payload: { expectedRevision: 1 },
-  })).statusCode, 404);
-  assert.deepEqual(await store.get(record.id), record);
+  for (const record of records) {
+    const url = documentsUrl + '/' + record.id;
+    assert.equal((await app.inject({ url, headers })).statusCode, 404);
+    assert.equal((await app.inject({
+      method: 'PUT', url: url + '/draft', headers, payload: { expectedRevision: 1, title: page.title, document: page.document },
+    })).statusCode, 404);
+    assert.equal((await app.inject({
+      method: 'POST', url: url + '/publish', headers, payload: { expectedRevision: 1 },
+    })).statusCode, 404);
+    assert.deepEqual(await store.get(record.id), record);
+  }
 });
 
 test('validates document fields, syntax, form sizes and UTF-16 before writing', async (t) => {
@@ -154,6 +165,7 @@ test('validates document fields, syntax, form sizes and UTF-16 before writing', 
     [{ kind: 'template' }, 'kind'],
     [{ key: 'a--b' }, 'key'],
     [{ key: 'a\n' }, 'key'],
+    [{ key: 'x'.repeat(101) }, 'key'],
     [{ locale: 'en' }, 'locale'],
     [{ title: '   ' }, 'title'],
     [{ title: 'A\u0000B' }, 'title'],
@@ -183,7 +195,7 @@ test('validates document fields, syntax, form sizes and UTF-16 before writing', 
   });
   assert.equal(oversized.statusCode, 413, oversized.body);
   assert.deepEqual(await store.list(), []);
-  const valid = await create({ title: '  Привет 👋  ', key: 'a-b-10', locale: 'ja' });
+  const valid = await create({ title: '  Привет 👋  ', key: 'a-b-' + 'x'.repeat(96), locale: 'ja' });
   assert.equal(valid.statusCode, 201, valid.body);
   assert.equal(valid.json().title, 'Привет 👋');
   const oversizedDraft = await app.inject({
@@ -201,7 +213,10 @@ test('keeps unchanged unavailable blocks in drafts and rejects edits and publica
   const { app, login } = await fixture(store);
   t.after(() => app.close());
   const admin = await login('admin@zveno.local');
-  const unavailable = { ...heading, id: '9c73c9de-b3cd-43c6-bbf0-45ce3dbfda68', type: 'disabled/card' };
+  const unavailable = {
+    ...heading, id: '9c73c9de-b3cd-43c6-bbf0-45ce3dbfda68', type: 'disabled/card',
+    children: [{ ...heading, id: '9c73c9de-b3cd-43c6-bbf0-45ce3dbfda69', props: { text: '  Без изменений  ' } }],
+  };
   const original = await store.create({ ...page, document: { schemaVersion: 1, roots: [unavailable, heading] } }, admin.user.id);
   const url = documentsUrl + '/' + original.id;
   const save = (expectedRevision: number, roots: BuilderNode[]) => {
@@ -225,4 +240,48 @@ test('keeps unchanged unavailable blocks in drafts and rejects edits and publica
   assert.equal(await store.published(page.kind, page.key, page.locale), null);
   const removed = await save(2, [changedHeading]);
   assert.equal(removed.statusCode, 200, removed.body);
+});
+
+test('stores normalized current block versions on creation and draft saves', async (t) => {
+  const store = new MemoryBuilderStore();
+  const card: BuilderBlock = {
+    name: 'card', label: 'Карточка', category: 'Основные', version: 2,
+    fields: [{ type: 'text', name: 'headline', label: 'Заголовок', required: true }],
+    migrations: { 1: ({ text }) => ({ headline: text }) },
+  };
+  const provider = defineModule({
+    name: 'provider', version: '1', blocks: { card: resolve('modules/builder/blocks/Heading.svelte') },
+    builder: { blocks: [card] },
+  });
+  const { app, login } = await createTestApp({ modules: withBuilder([provider], { store }) });
+  t.after(() => app.close());
+  const { headers } = await login('admin@zveno.local');
+  const oldDocument = (text: string): BuilderDocument => ({
+    schemaVersion: 1,
+    roots: [{ ...heading, type: 'provider/card', props: { text, data: { private: true }, component: 'Card.svelte' } }],
+  });
+  const normalizedDocument = (headline: string): BuilderDocument => ({
+    schemaVersion: 1,
+    roots: [{ ...heading, type: 'provider/card', version: 2, props: { headline } }],
+  });
+  const created = await app.inject({
+    method: 'POST', url: documentsUrl, headers, payload: { ...page, document: oldDocument('  Квартира  ') },
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  const initial: DocumentRecord = created.json();
+  assert.deepEqual(initial.document, normalizedDocument('Квартира'));
+  assert.deepEqual(await store.get(initial.id), initial);
+  const url = documentsUrl + '/' + initial.id;
+  const saved = await app.inject({
+    method: 'PUT', url: url + '/draft', headers,
+    payload: { expectedRevision: 1, title: page.title, document: oldDocument('  Дом  ') },
+  });
+  assert.equal(saved.statusCode, 200, saved.body);
+  assert.deepEqual(saved.json().document, normalizedDocument('Дом'));
+  assert.deepEqual(await store.get(initial.id), saved.json());
+  const published = await app.inject({
+    method: 'POST', url: url + '/publish', headers, payload: { expectedRevision: 2 },
+  });
+  assert.equal(published.statusCode, 200, published.body);
+  assert.deepEqual((await store.published(page.kind, page.key, page.locale))?.document, normalizedDocument('Дом'));
 });

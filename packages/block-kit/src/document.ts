@@ -222,17 +222,25 @@ function prepareNodes(
   return issues;
 }
 
+export function prepareDocumentForWrite(next: unknown, catalog: Catalog, previous?: BuilderDocument): BuilderDocument {
+  const { json } = readDocument(next);
+  const unavailableOriginals = new Map<string, BuilderNode>();
+  if (previous) {
+    for (const [id, node] of readDocument(previous).nodes) {
+      const definition = catalog.get(node.type);
+      if (!definition || node.version > definition.version) unavailableOriginals.set(id, node);
+    }
+  }
+  const document = JSON.parse(json) as BuilderDocument;
+  const issues = prepareNodes(document, catalog, unavailableOriginals);
+  if (issues.length > 0) throw new BuilderDocumentError(issues);
+  return document;
+}
+
 export function validateDocument(next: unknown, catalog: Catalog, previous?: BuilderDocument): Issue[] {
   try {
-    const { json } = readDocument(next);
-    const unavailableOriginals = new Map<string, BuilderNode>();
-    if (previous) {
-      for (const [id, node] of readDocument(previous).nodes) {
-        const definition = catalog.get(node.type);
-        if (!definition || node.version > definition.version) unavailableOriginals.set(id, node);
-      }
-    }
-    return prepareNodes(JSON.parse(json) as BuilderDocument, catalog, unavailableOriginals);
+    prepareDocumentForWrite(next, catalog, previous);
+    return [];
   } catch (error) {
     if (error instanceof BuilderDocumentError) return error.issues;
     throw error;
