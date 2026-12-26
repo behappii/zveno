@@ -69,9 +69,14 @@ own theme. Site search is available at `/search`.
 ## Using the CMS
 
 Use Pages (Страницы) for standalone pages, including `home` for the front page.
-Use Posts (Записи) for the blog. Editors manage nested categories and tags in
-Terms (Термины). Authors can assign them to their posts. Save a draft to preview
-it, create a translation or browse revision history. Translations start as drafts.
+Pages open directly on the canvas. Add blocks, adjust their properties and save
+manually. Posts (Записи) open in a rich text editor with links, images and a
+separate cover. After the first manual save, the text editor saves the working
+copy four seconds after you stop typing. Both editors can preview unsaved content.
+
+Editors manage nested categories and tags in Terms (Термины). Authors can assign
+them to their posts. Save a draft to create a translation or browse revision
+history. Translations start as drafts.
 Select terms in the target language and review SEO settings, including the social
 image and indexing preferences. Restoring a revision updates the working copy.
 Publish it to change the public version.
@@ -81,8 +86,8 @@ The blog lives at `/blog`, with posts at `/blog/:slug`, term archives at
 English URLs use the `/en/` prefix. For a single-language site, keep
 `export const locales = [defaultLocale] as const;` in `cms.config.ts`.
 When upgrading, check contact form consent for every enabled language, rebuild
-assets, run `bun run cms migrate` and restart the server. To enable the visual
-editor, see the [builder guide in Russian](docs/page-builder.ru.md).
+assets, run `bun run cms migrate` and restart the server. For more about the CMS
+editors, see the [builder guide in Russian](docs/page-builder.ru.md).
 
 ## Project checks
 
