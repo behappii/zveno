@@ -39,6 +39,7 @@
   let insertion = $state<Destination | null>(null);
   let library = $state<Library>();
   let layers = $state<Layers>();
+  let inspector = $state<Inspector>();
 
   const blocks = $derived(new Map(catalog.map((item) => [item.key, item])));
   const roots = $derived(history.document.roots);
@@ -206,11 +207,17 @@
     editor.command({ kind: 'style', id: selected.node.id, style });
   }
 
-  function actionsFor(id: string): MenuAction[] {
-    return blockActions(id, { history, editor, disabled: () => disabled, focus: (next) => {
-      if (next) void focusNode(next);
+  async function focusAfterAction(next?: string) {
+    await tick();
+    if ($view.right) inspector?.focusActions();
+    else if ($view.left) {
+      if (next) layers?.focusNode(next);
       else library?.focusSearch();
-    } });
+    }
+  }
+
+  function actionsFor(id: string): MenuAction[] {
+    return blockActions(id, { history, editor, disabled: () => disabled, focus: focusAfterAction });
   }
 </script>
 
@@ -238,8 +245,9 @@
     {/if}
   </div>
   <div class="properties" id="builder-inspector" hidden={!$view.right}>
-    <Inspector {locale} {flat} node={selected?.node} block={selected && blocks.get(selected.node.type)} errors={selectedErrors}
-      disabled={disabled || cannotEditSelection} actions={selectedActions} canChangeSubtree={canChangeSelection}
+    <Inspector bind:this={inspector} {locale} {flat} visible={$view.right} node={selected?.node}
+      block={selected && blocks.get(selected.node.type)} errors={selectedErrors} disabled={disabled || cannotEditSelection}
+      actions={selectedActions} canChangeSubtree={canChangeSelection}
       columnsLimited={Boolean(selectedLimits?.remove || selectedLimits?.duplicate)}
       onfield={editField} onstyle={editStyle} onblur={() => editor.endEdit()} />
   </div>

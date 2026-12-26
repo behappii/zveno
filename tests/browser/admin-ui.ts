@@ -141,9 +141,55 @@ for (const { mode, viewports } of scenarios) {
       assert.equal(await properties.getAttribute('aria-expanded'), 'true');
       await page.keyboard.press('Escape');
       assert.equal(await properties.getAttribute('aria-expanded'), 'false');
+
+      const editorDialog = page.locator('dialog[aria-labelledby="visual-editor-title"]');
+      const visualEditor = button('Визуальный редактор');
+      await page.setViewportSize({ width: 1280, height: 900 });
+      const field = await button('Заменить').elementHandle();
+      await actions.press('Enter');
+      await menu.waitFor();
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.locator('#builder-inspector').waitFor({ state: 'hidden' });
+      await page.locator('[role="menu"]').waitFor({ state: 'detached' });
+      assert.ok(await field.evaluate(el => el.isConnected), 'Hiding the inspector must keep its fields mounted');
       await page.keyboard.press('Escape');
-      await page.locator('dialog[aria-labelledby="visual-editor-title"]').waitFor({ state: 'hidden' });
-      assert.ok(await button('Визуальный редактор').evaluate(el => el === document.activeElement));
+      await editorDialog.waitFor({ state: 'hidden' });
+
+      await page.setViewportSize({ width: 390, height: 900 });
+      await visualEditor.click();
+      await canvas.getByRole('button').first().click();
+      await properties.tap();
+      const originalActions = await actions.getAttribute('id');
+      await actions.press('Enter');
+      await menu.waitFor();
+      const duplicate = menu.getByRole('menuitem', { name: 'Дублировать', exact: true });
+      assert.ok(await duplicate.evaluate(el => el === document.activeElement));
+      await page.keyboard.press('Enter');
+      await menu.waitFor({ state: 'hidden' });
+      assert.notEqual(await actions.getAttribute('id'), originalActions);
+      assert.ok(await actions.evaluate(el => el === document.activeElement), 'Duplicating must focus the new block actions');
+      await page.keyboard.press('Escape');
+      assert.equal(await properties.getAttribute('aria-expanded'), 'false');
+      assert.ok(await editorDialog.isVisible());
+
+      await properties.tap();
+      for (const remaining of [1, 0]) {
+        await actions.press('Enter');
+        await menu.waitFor();
+        await page.keyboard.press('End');
+        const remove = menu.getByRole('menuitem', { name: 'Удалить', exact: true });
+        assert.ok(await remove.evaluate(el => el === document.activeElement));
+        await page.keyboard.press('Enter');
+        await menu.waitFor({ state: 'hidden' });
+        const target = remaining ? actions : page.getByRole('heading', { name: 'Свойства блока', exact: true });
+        assert.ok(await target.evaluate(el => el === document.activeElement), 'Removing must keep focus in the inspector');
+      }
+      await page.keyboard.press('Escape');
+      assert.equal(await properties.getAttribute('aria-expanded'), 'false');
+      assert.ok(await editorDialog.isVisible());
+      await page.keyboard.press('Escape');
+      await editorDialog.waitFor({ state: 'hidden' });
+      assert.ok(await visualEditor.evaluate(el => el === document.activeElement));
     } else {
       for (const width of ['390', '768', '1280', 'auto']) {
         await trigger.click();

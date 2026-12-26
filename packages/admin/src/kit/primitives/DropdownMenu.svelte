@@ -6,8 +6,13 @@
   let { label, items }: { label: string; items: readonly MenuAction[] } = $props();
   let open = $state(false);
   let activeItems = $state.raw<readonly MenuAction[]>([]);
+  let trigger = $state<HTMLButtonElement | null>(null);
   let menu: HTMLDivElement;
   let preserveFocus = false;
+
+  export function focusTrigger() {
+    trigger?.focus();
+  }
 
   function dismiss() {
     if (!open) return;
@@ -26,7 +31,7 @@
 
 <div class="anchor">
   <BitsMenu.Root bind:open onOpenChange={(value) => { if (value) activeItems = items; }}>
-    <BitsMenu.Trigger class="trigger zv-btn zv-btn--admin zv-btn--secondary">
+    <BitsMenu.Trigger bind:ref={trigger} class="trigger zv-btn zv-btn--admin zv-btn--secondary">
       {label} <img src={down} alt="" width="16" height="16" />
     </BitsMenu.Trigger>
     <BitsMenu.ContentStatic aria-label={label} preventScroll={false} preventOverflowTextSelection={false}

@@ -7,13 +7,14 @@
   import type { BuilderStyle } from '../../../../block-kit/src/layout.ts';
 
   let {
-    node, block, locale, flat, disabled, errors, actions, canChangeSubtree, columnsLimited, onfield, onstyle, onblur,
+    node, block, locale, flat, disabled, visible, errors, actions, canChangeSubtree, columnsLimited, onfield, onstyle, onblur,
   }: {
     node: BuilderNode | undefined;
     block: CatalogItem | undefined;
     locale: string;
     flat: boolean;
     disabled: boolean;
+    visible: boolean;
     errors: Record<string, string>;
     actions: readonly MenuAction[];
     canChangeSubtree: boolean;
@@ -24,6 +25,13 @@
   } = $props();
 
   const editable = $derived(Boolean(node && block?.version === node.version));
+  let heading: HTMLHeadingElement;
+  let menu = $state<DropdownMenu>();
+
+  export function focusActions() {
+    if (menu) menu.focusTrigger();
+    else heading.focus();
+  }
 
   const styleFields = [
     { key: 'gap', label: 'Расстояние между блоками', options: { none: 'Нет', sm: 'Малое', md: 'Среднее', lg: 'Большое' } },
@@ -40,14 +48,16 @@
 </script>
 
 <section class="inspector" aria-labelledby="builder-properties">
-  <h2 class="t-admin-h2" id="builder-properties">Свойства блока</h2>
+  <h2 class="t-admin-h2" id="builder-properties" bind:this={heading} tabindex="-1">Свойства блока</h2>
   {#if node}
     {#key node.id}
       <div class="block-title">
         <h3>{block?.label ?? node.type}</h3>
-        <div class="block-menu">
-          <DropdownMenu label="Действия блока" items={actions} />
-        </div>
+        {#if visible}
+          <div class="block-menu">
+            <DropdownMenu bind:this={menu} label="Действия блока" items={actions} />
+          </div>
+        {/if}
       </div>
       {#if !editable}
         <p class="adm-notice">
@@ -103,6 +113,7 @@
   }
 
   h2, h3 { margin: 0; }
+  h2:focus-visible { outline: var(--focus-width) solid var(--focus); outline-offset: var(--focus-width); }
   h3 { font-size: 15px; overflow-wrap: anywhere; }
 
   .block-title {
