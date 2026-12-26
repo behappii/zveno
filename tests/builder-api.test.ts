@@ -267,6 +267,14 @@ test('stores normalized current block versions on creation and draft saves', asy
     schemaVersion: 1,
     roots: [{ ...heading, type: 'provider/card', version: 2, props: { headline } }],
   });
+  const future = { ...heading, id: crypto.randomUUID(), type: 'provider/card', version: 3 };
+  const legacy = oldDocument('  Дом  ');
+  legacy.roots.push(future);
+  const stored = await store.create({ ...page, key: 'legacy', document: legacy }, 1);
+  const opened = await app.inject({ url: documentsUrl + '/' + stored.id, headers });
+  assert.equal(opened.statusCode, 200);
+  assert.deepEqual(opened.json().document.roots, [...normalizedDocument('Дом').roots, future]);
+  assert.deepEqual(await store.get(stored.id), stored);
   const created = await app.inject({
     method: 'POST', url: documentsUrl, headers, payload: { ...page, document: oldDocument('  Квартира  ') },
   });

@@ -127,7 +127,12 @@ export function registerBuilderApi(
   routes.get('/documents', canEdit, async () => ({
     documents: (await store.list()).filter(availableDocument),
   }));
-  routes.get('/documents/:id', { ...canEdit, schema: { params: idParams } }, async (request) => get(request.params.id));
+  routes.get('/documents/:id', { ...canEdit, schema: { params: idParams } }, async (request) => {
+    const record = await get(request.params.id);
+    // Let the inspector use current field names without creating a revision on read.
+    const document = validatedDocument(record.document, documentCatalog(catalog, record), record.document);
+    return { ...record, document };
+  });
 
   routes.post('/documents', {
     ...canEdit, bodyLimit: MAX_BUILDER_DOCUMENT_BYTES, schema: { body: createBody },
