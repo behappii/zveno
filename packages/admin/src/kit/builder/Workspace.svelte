@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { tick, type Snippet } from 'svelte';
+  import { tick } from 'svelte';
   import { editableField } from '../block-fields/fields.ts';
-  import type { EditorCommands, History, Width } from './commands.ts';
+  import type { EditorView } from './view.ts';
+  import type { EditorCommands, History } from './commands.ts';
   import type { BuilderNode } from '../../../../block-kit/src/document.ts';
   import { allowsChildType, type BuilderStyle } from '../../../../block-kit/src/layout.ts';
   import type { CatalogItem } from '../../../../block-kit/src/catalog.ts';
@@ -13,7 +14,7 @@
   import type { DraggedBlock, DropPlacement } from './drag.ts';
 
   let {
-    editor, history, catalog, endpoint, title, locale, width, disabled, errors, flat = false, slug, data, samples, showPreview = true,
+    editor, history, catalog, endpoint, title, locale, view, disabled, errors, flat = false, slug, data, showPreview = true,
     oninlinedirty,
   }: {
     editor: EditorCommands;
@@ -22,17 +23,17 @@
     endpoint: string;
     title: string;
     locale: string;
-    width: Width;
+    view: EditorView;
     disabled: boolean;
     errors?: Record<string, string>;
     flat?: boolean;
     slug?: string;
     data?: Record<string, unknown>;
-    samples?: Snippet;
     showPreview?: boolean;
     oninlinedirty?: (dirty: boolean) => void;
   } = $props();
 
+  const drawer = $derived($view.compact && ($view.left || $view.right));
   let insertion = $state<Destination | null>(null);
   let library = $state<Library>();
   let layers = $state<Layers>();
@@ -113,9 +114,11 @@
     return result;
   }
 
-  function openLibrary(destination: Destination = {}) {
+  async function openLibrary(destination: Destination = {}) {
     if (disabled || blockedByAncestor(destination.parentId)) return;
     insertion = destination;
+    view.showLibrary();
+    await tick();
     library?.focusSearch();
   }
 
@@ -131,7 +134,10 @@
         id: crypto.randomUUID(), type: column.key, version: column.version, props: initialProps(column),
       }));
     }
-    if (editor.command({ kind: 'insert', node, ...destination })) insertion = null;
+    if (editor.command({ kind: 'insert', node, ...destination })) {
+      insertion = null;
+      if ($view.compact) view.closeDrawer();
+    }
   }
 
   function addFromLibrary(key: string) {
@@ -232,66 +238,74 @@
   }
 </script>
 
-<div class="editor">
-  <div class="workspace">
-    <div class="tools">
-      <Library blocks={libraryBlocks} {insertionLabel} {disabled} bind:this={library}
-        onadd={addFromLibrary} oncancel={() => { insertion = null; }} />
-      <Layers {roots} selectedId={history.selectedId} beforeId={insertion?.beforeId} bind:this={layers}
-        {disabled} {labelFor} {canAppend} onselect={(id) => editor.select(id)} oninsert={openLibrary}
-        ondropblock={dropBlock} onmove={moveTo} oncanmove={canMoveTo} />
-    </div>
-    <div class="preview">
-      {@render samples?.()}
-      {#if showPreview}
-        {#key slug}
-          <Canvas {endpoint} document={history.document} {title} {slug} {data} {width} {disabled}
-            selectedId={history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor.select(id); }}
-            onfirst={() => openLibrary()} ondropblock={dropBlock} canAppend={canAppendTo}
-            {inlineText} ontext={saveInlineText} {oninlinedirty} />
-        {/key}
-      {/if}
-    </div>
-    <div class="properties">
-      <Inspector {locale} {flat} node={selected?.node} block={selected && blocks.get(selected.node.type)} errors={selectedErrors}
-        disabled={disabled || cannotEditSelection} canMoveUp={position > 0}
-        canMoveDown={Boolean(selected && position < selected.siblings.length - 1)}
-        canChangeSubtree={canChangeSelection} canRemove={canRemoveSelection} canDuplicate={canDuplicateSelection}
-        onfield={editField} onstyle={editStyle}
-        onblur={() => editor.endEdit()} onmove={move} onduplicate={duplicate} onremove={remove} />
-    </div>
+<div class="workspace" class:compact={$view.compact}>
+  {#if drawer}
+    <button class="backdrop" type="button" tabindex="-1" aria-label="Закрыть панель" onclick={view.closeDrawer}></button>
+  {/if}
+  <div class="tools" id="builder-tools" hidden={!$view.left}>
+    <Library blocks={libraryBlocks} {insertionLabel} {disabled} bind:this={library}
+      onadd={addFromLibrary} oncancel={() => { insertion = null; }} />
+    <Layers {roots} selectedId={history.selectedId} beforeId={insertion?.beforeId} bind:this={layers}
+      {disabled} {labelFor} {canAppend} onselect={(id) => editor.select(id)} oninsert={openLibrary}
+      ondropblock={dropBlock} onmove={moveTo} oncanmove={canMoveTo} />
+  </div>
+  <div class="preview" inert={drawer}>
+    {#if showPreview}
+      {#key slug}
+        <Canvas {endpoint} document={history.document} {title} {slug} {data} width={$view.width} {disabled}
+          selectedId={history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor.select(id); }}
+          onfirst={() => openLibrary()} ondropblock={dropBlock} canAppend={canAppendTo}
+          {inlineText} ontext={saveInlineText} {oninlinedirty} />
+      {/key}
+    {:else}
+      <p class="adm-notice" role="status">Выберите объект в меню «Предпросмотр», чтобы увидеть шаблон.</p>
+    {/if}
+  </div>
+  <div class="properties" id="builder-inspector" hidden={!$view.right}>
+    <Inspector {locale} {flat} node={selected?.node} block={selected && blocks.get(selected.node.type)} errors={selectedErrors}
+      disabled={disabled || cannotEditSelection} canMoveUp={position > 0}
+      canMoveDown={Boolean(selected && position < selected.siblings.length - 1)}
+      canChangeSubtree={canChangeSelection} canRemove={canRemoveSelection} canDuplicate={canDuplicateSelection}
+      onfield={editField} onstyle={editStyle}
+      onblur={() => editor.endEdit()} onmove={move} onduplicate={duplicate} onremove={remove} />
   </div>
 </div>
 
 <style>
-  .editor {
-    container: editor / inline-size;
+  .workspace, .preview {
+    display: flex;
+    flex: 1;
     min-width: 0;
+    min-height: 0;
+    overflow: hidden;
   }
-
-  .workspace {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-12);
-    align-items: start;
-  }
-
+  .workspace { position: relative; }
+  .preview { flex-direction: column; }
+  .preview p { margin: auto; padding: var(--space-12); }
   .tools, .properties {
-    border: 1px solid var(--line);
-    border-radius: var(--radius-button);
+    flex: none;
+    overflow: auto;
+    overscroll-behavior: contain;
     background: var(--bg);
-    min-width: 0;
+    box-sizing: border-box;
   }
-
-  .preview { display: grid; min-width: 0; gap: var(--space-12); }
-
-  @container editor (width >= 630px) {
-    .workspace { grid-template-columns: 188px minmax(0, 1fr); }
-    .properties { grid-column: 2; }
+  .tools { width: clamp(220px, 18vw, 280px); border-right: 1px solid var(--line); }
+  .properties { width: clamp(260px, 21vw, 340px); border-left: 1px solid var(--line); }
+  .compact .tools, .compact .properties {
+    position: absolute;
+    inset-block: 0;
+    width: min(340px, 100% - var(--control-admin));
+    z-index: 2;
   }
-
-  @container editor (width >= 915px) {
-    .workspace { grid-template-columns: minmax(184px, 1fr) minmax(420px, 3.8fr) minmax(220px, 1.15fr); }
-    .properties { grid-column: auto; }
+  .compact .tools { left: 0; }
+  .compact .properties { right: 0; }
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background: var(--ink);
+    opacity: 0.25;
+    border: 0;
+    cursor: pointer;
   }
 </style>

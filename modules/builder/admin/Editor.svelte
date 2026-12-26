@@ -5,7 +5,8 @@
   import Workspace from '../../../packages/admin/src/kit/builder/Workspace.svelte';
   import type { DocumentRecord } from '../src/store.ts';
   import Samples from './Samples.svelte';
-  import Toolbar, { type Width } from './Toolbar.svelte';
+  import Toolbar from './Toolbar.svelte';
+  import { createView } from '../../../packages/admin/src/kit/builder/view.ts';
   import { availableBlocks, catalogPath, documentsPath, pagesPath, publicPath, type CatalogResponse } from './pages.ts';
   import { createEditorSession, type EditorSession } from './session.ts';
 
@@ -24,8 +25,7 @@
   let reloading = $state(false);
   let leaving = $state(false);
   let inlineDirty = $state(false);
-  let width = $state<Width>('768');
-  let widthChosen = false;
+  const view = createView();
   const disabled = $derived(Boolean($editor?.publishing || reloading || leaving || !canEdit));
 
   function message(cause: unknown) {
@@ -62,12 +62,6 @@
   });
 
   onMount(() => {
-    const narrow = window.matchMedia('(max-width: 720px)');
-    const fitViewport = () => {
-      if (!widthChosen) width = narrow.matches ? '390' : '768';
-    };
-    fitViewport();
-    narrow.addEventListener('change', fitViewport);
     const dirty = () => inlineDirty || Boolean(editor && get(editor).dirty);
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!dirty()) return;
@@ -79,7 +73,6 @@
     return () => {
       leaving = false;
       setNavigationGuard(null);
-      narrow.removeEventListener('change', fitViewport);
       window.removeEventListener('beforeunload', beforeUnload);
     };
   });
@@ -128,9 +121,9 @@
 </script>
 
 {#snippet backButton()}
-  <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary"
+  <button type="button" class="back zv-btn zv-btn--admin zv-btn--secondary" aria-label="Назад в админку" title="Назад в админку"
     disabled={leaving || reloading || $editor?.publishing} onclick={backToAdmin}>
-    <span aria-hidden="true">←&nbsp;</span>Назад в админку
+    <span aria-hidden="true">←</span><span class="back-label">&nbsp;Назад в админку</span>
   </button>
 {/snippet}
 
@@ -151,10 +144,16 @@
       locale={record.locale} url={publicPath(record, catalog, slug)}
       state={inlineDirty && $editor.state === 'saved' ? 'dirty' : $editor.state} dirty={inlineDirty || $editor.dirty}
       revision={$editor.revision} publishedRevision={$editor.publishedRevision} publishing={$editor.publishing}
-      {disabled} {canPublish} {width} canUndo={Boolean($editor.history.past.length)} canRedo={Boolean($editor.history.future.length)}
-      onwidth={(value) => { widthChosen = true; width = value; }} ontitle={(title) => editor?.rename(title)} onblur={() => editor?.endEdit()}
+      {disabled} {canPublish} {view} canUndo={Boolean($editor.history.past.length)} canRedo={Boolean($editor.history.future.length)}
+      ontitle={(title) => editor?.rename(title)} onblur={() => editor?.endEdit()}
       onundo={() => editor?.undo()} onredo={() => editor?.redo()} onsave={() => { void editor?.flush(); }}
-      onpublish={() => { if (canPublish) void editor?.publish(); }} />
+      onpublish={() => { if (canPublish) void editor?.publish(); }}>
+      {#snippet samples()}
+        {#if record?.kind === 'template'}
+          <Samples target={record.key} locale={record.locale} bind:slug />
+        {/if}
+      {/snippet}
+    </Toolbar>
 
     {#if $editor.error || reloadError}
       <section class="error-card" aria-label="Ошибка сохранения или публикации">
@@ -180,13 +179,7 @@
     {#key record}
       <Workspace {editor} history={$editor.history} catalog={catalog.blocks} endpoint={`${endpoint}/preview`}
         title={$editor.history.title} locale={record.locale} errors={$editor.error?.fields} oninlinedirty={(value) => { inlineDirty = value; }}
-        {width} {disabled} {slug} showPreview={record.kind === 'page' || Boolean(slug)}>
-        {#snippet samples()}
-          {#if record?.kind === 'template'}
-            <Samples target={record.key} locale={record.locale} bind:slug />
-          {/if}
-        {/snippet}
-      </Workspace>
+        {view} {disabled} {slug} showPreview={record.kind === 'page' || Boolean(slug)} />
     {/key}
   </div>
 {:else}
@@ -196,11 +189,16 @@
 
 <style>
   .editor {
-    display: grid;
-    gap: var(--space-12);
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-soft);
   }
 
   .error-card {
+    max-height: 30dvh;
+    overflow: auto;
     border: 1px solid var(--line);
     border-radius: var(--radius-button);
     background: var(--bg);
@@ -212,4 +210,8 @@
   }
 
   .error-list { margin: 0; }
+  @media (max-width: 1199px) {
+    .back { width: var(--control-admin); padding: 0; font-size: 20px; }
+    .back-label { display: none; }
+  }
 </style>

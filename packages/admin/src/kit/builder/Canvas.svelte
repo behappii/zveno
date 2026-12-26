@@ -274,10 +274,8 @@
 </script>
 
 <section class="canvas" aria-labelledby="builder-canvas">
-  <div class="canvas-heading">
-    <h2 class="t-admin-h2" id="builder-canvas">Холст</h2>
-    <span class="canvas-status" role="status">{pending && document.roots.length ? 'Обновляем предпросмотр…' : `${width} px`}</span>
-  </div>
+  <h2 class="adm-visually-hidden" id="builder-canvas">Холст</h2>
+  <span class="adm-visually-hidden" role="status">{pending && document.roots.length ? 'Обновляем предпросмотр…' : ''}</span>
   {#if error && document.roots.length}
     <div class="preview-error">
       <p class="adm-error" role="alert">{error}</p>
@@ -303,12 +301,14 @@
 <style>
   .canvas {
     min-width: 0;
-    border-radius: var(--radius-button);
-    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
     background: var(--bg);
   }
 
-  .canvas-heading, .preview-error {
+  .preview-error {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-8);
@@ -318,29 +318,22 @@
     border-bottom: 1px solid var(--line);
   }
 
-  h2 { margin: 0; }
-
-  .canvas-status {
-    font-size: 13px;
-    color: var(--ink-3);
-  }
-
   .empty {
     display: grid;
-    align-content: center;
-    min-height: 360px;
+    align-content: safe center;
+    flex: 1;
+    overflow: auto;
     padding: var(--space-12);
   }
 
   .canvas-scroll {
-    display: grid;
+    display: flex;
+    flex: 1;
+    min-height: 0;
     justify-content: safe center;
-    align-items: start;
-    overflow-x: auto;
-    min-height: 480px;
+    overflow: auto;
     container: preview / inline-size;
     background: var(--line-soft);
-    border-radius: 0 0 var(--radius-button) var(--radius-button);
   }
 
   iframe {
@@ -348,7 +341,9 @@
     display: block;
     box-sizing: content-box;
     border: 0;
-    height: calc(clamp(480px, 67vh, 760px) / var(--preview-zoom));
+    flex: none;
+    width: 100%;
+    height: 100%;
     zoom: var(--preview-zoom);
     background: var(--bg);
   }
@@ -378,6 +373,16 @@
   @container preview (width < 510px) {
     iframe[data-width="1280"] { --preview-zoom: 0.35; }
     iframe[data-width="768"] { --preview-zoom: 0.58; }
+  }
+
+  @container preview (width < 448px) {
+    iframe[data-width="1280"] { --preview-zoom: 0.3; }
+    iframe[data-width="768"] { --preview-zoom: 0.5; }
+  }
+
+  @container preview (width < 384px) {
+    iframe[data-width="1280"] { --preview-zoom: 0.25; }
+    iframe[data-width="768"] { --preview-zoom: 0.4; }
   }
 
   @container preview (width < 390px) {

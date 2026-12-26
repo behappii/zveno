@@ -275,4 +275,4 @@ export function editorCommands(
 }
 
 export type EditorCommands = ReturnType<typeof editorCommands>;
-export type Width = '390' | '768' | '1280';
+export type Width = 'auto' | '390' | '768' | '1280';

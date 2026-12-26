@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { get } from 'svelte/store';
+import { createView } from '../packages/admin/src/kit/builder/view.ts';
 import { validateDocument, type BuilderDocument, type BuilderNode } from '../packages/block-kit/src/document.ts';
 import type { Catalog } from '../packages/block-kit/src/catalog.ts';
 import { ApiFailure } from '../packages/admin/src/lib/api.ts';
@@ -312,4 +313,33 @@ test('a late sample preview cannot replace the selected property', async () => {
   sea.resolve({ html: 'sea' });
   await slow;
   assert.deepEqual(frames, ['park']);
+});
+
+test('canvas fills the workspace by default and desktop panels toggle independently', () => {
+  const view = createView();
+  assert.deepEqual(get(view), { width: 'auto', compact: false, left: true, right: true });
+  view.toggle('left');
+  assert.equal(get(view).right, true);
+  view.toggle('right');
+  assert.deepEqual(get(view), { width: 'auto', compact: false, left: false, right: false });
+  view.showLibrary();
+  view.showLibrary();
+  assert.equal(get(view).left, true);
+  assert.equal(get(view).right, false);
+});
+
+test('compact drawers are exclusive and preserve the desktop layout and preview width', () => {
+  const view = createView();
+  view.toggle('left');
+  view.setWidth('390');
+  const desktop = get(view);
+  view.setCompact(true);
+  assert.deepEqual(get(view), { width: '390', compact: true, left: false, right: false });
+  view.toggle('right');
+  view.showLibrary();
+  assert.deepEqual(get(view), { width: '390', compact: true, left: true, right: false });
+  view.closeDrawer();
+  assert.equal(get(view).left, false);
+  view.setCompact(false);
+  assert.deepEqual(get(view), desktop);
 });

@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { api, ApiFailure, Segmented } from '../../../../packages/admin/src/kit/index.ts';
+  import { api, ApiFailure } from '../../../../packages/admin/src/kit/index.ts';
   import Workspace from '../../../../packages/admin/src/kit/builder/Workspace.svelte';
-  import type { Width } from '../../../../packages/admin/src/kit/builder/commands.ts';
+  import ViewControls from '../../../../packages/admin/src/kit/builder/ViewControls.svelte';
+  import { createView } from '../../../../packages/admin/src/kit/builder/view.ts';
   import type { CatalogItem } from '../../../../packages/block-kit/src/catalog.ts';
   import { createCanvasSession } from '../lib/canvas.ts';
   import type { VisualEntryContext } from '../lib/types.ts';
@@ -13,8 +14,7 @@
   let catalog = $state.raw<CatalogItem[]>();
   let loadError = $state('');
   let loadedRevision: string | undefined;
-  const widths = ['390', '768', '1280'].map((value) => ({ value, label: value + ' px' }));
-  let width = $state<Width>('768');
+  const view = createView();
   const fieldErrors = $derived(Object.fromEntries(Object.entries(errors)
     .map(([key, value]) => [key.replace(/^blocks\./, 'document.roots.'), value])));
 
@@ -28,7 +28,6 @@
   }
 
   onMount(() => {
-    if (window.matchMedia('(max-width: 720px)').matches) width = '390';
     const active = dialog;
     active.showModal();
     void load();
@@ -53,6 +52,10 @@
       ← Обычный редактор
     </button>
     <h1 class="t-admin-h2" id="visual-editor-title">{title || 'Визуальный редактор'}</h1>
+    {#if $editor}
+      <ViewControls {view} canUndo={!busy && Boolean($editor.past.length)} canRedo={!busy && Boolean($editor.future.length)}
+        onundo={() => editor?.undo()} onredo={() => editor?.redo()} />
+    {/if}
     <div class="adm-actions">
       <span role="status">{busy ? 'Сохраняем…' : dirty ? 'Есть несохранённые изменения' : notice ?? ''}</span>
       <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" disabled={busy || !dirty} onclick={onsave}>
@@ -76,15 +79,8 @@
     <p class="adm-error" role="alert">{loadError}</p>
     <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" onclick={load}>Повторить</button>
   {:else if catalog && editor && $editor}
-    <div class="adm-actions controls">
-      <Segmented label="Ширина предпросмотра" items={widths} value={width} onchange={(value) => { width = value as Width; }} />
-      <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" disabled={busy || !$editor.past.length}
-        onclick={() => editor?.undo()}>Отменить</button>
-      <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" disabled={busy || !$editor.future.length}
-        onclick={() => editor?.redo()}>Повторить</button>
-    </div>
     {#key editor}
-      <Workspace {editor} history={$editor} {catalog} {title} {slug} {data} {width} locale={entry.locale} disabled={busy}
+      <Workspace {editor} history={$editor} {catalog} {title} {slug} {data} {view} locale={entry.locale} disabled={busy}
         endpoint={`/api/cms/entries/${entry.id}/preview`} errors={fieldErrors} flat />
     {/key}
   {:else}
@@ -101,19 +97,29 @@
     box-sizing: border-box;
     border: 0;
     margin: 0;
-    padding: var(--space-12);
+    padding: 0;
     background: var(--bg-soft);
     color: var(--ink);
   }
 
+  dialog[open] { display: flex; flex-direction: column; }
   header {
+    padding: var(--space-8);
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
-    gap: var(--space-12);
+    gap: var(--space-8);
   }
 
-  h1 { margin: 0; overflow-wrap: anywhere; }
-  .controls { margin-block: var(--space-12); }
+  h1 { margin: 0; flex: 1 1 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  [role="status"] { font-size: 13px; }
+  @media (max-width: 660px) {
+    header { gap: var(--space-4); padding-block: var(--space-4); }
+    .adm-actions { width: 100%; gap: var(--space-4); justify-content: end; }
+    .zv-btn { padding-inline: var(--space-8); font-size: 13px; }
+    [role="status"] { flex: 1; font-size: 12px; }
+  }
 </style>
