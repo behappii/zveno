@@ -9,8 +9,10 @@ import type { Property } from '../examples/real-estate/data.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import { renderDocument } from '../modules/builder/src/render.ts';
 import type { NewDocument } from '../modules/builder/src/store.ts';
+import { createCmsModule } from '../modules/cms/src/index.ts';
 import type { BuilderBlock, Catalog } from '../packages/block-kit/src/catalog.ts';
 import { MAX_BUILDER_DOCUMENT_BYTES, type BuilderNode } from '../packages/block-kit/src/document.ts';
+import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
 import type { ModuleDefinition } from '../packages/module-kit/src/index.ts';
 import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
 import { buildSiteTheme } from '../scripts/lib/build-site-assets.ts';
@@ -32,11 +34,11 @@ const page: NewDocument = {
   document: { schemaVersion: 1, roots: [heading, catalog] },
 };
 
-async function buildTheme(t: TestContext, modules: ModuleDefinition[]) {
+async function buildTheme(t: TestContext, modules: ModuleDefinition[], name = 'default') {
   const outDir = await mkdtemp(join(tmpdir(), 'zveno-builder-render-'));
   t.after(() => rm(outDir, { recursive: true, force: true }));
-  await buildSiteTheme({ directory: 'packages/theme-default', modules, outDir });
-  return join(outDir, 'themes');
+  const { manifest } = await buildSiteTheme({ directory: `packages/theme-${name}`, modules, outDir });
+  return { manifest, themesRoot: join(outDir, 'themes') };
 }
 
 function pageContent(html: string): string {
@@ -71,7 +73,7 @@ test('preview shares published content markup and never publishes draft changes'
   ];
   const store = new MemoryBuilderStore();
   const modules = withBuilder([createRealEstateModule(source)], { store });
-  const themesRoot = await buildTheme(t, modules);
+  const { themesRoot } = await buildTheme(t, modules);
   const { app, login } = await createTestApp({
     modules, themesRoot, locales: ['ru', 'en'], env: { htmlCache: true },
   });
@@ -143,6 +145,44 @@ test('preview shares published content markup and never publishes draft changes'
   assert.doesNotMatch(second.body, /Первая квартира|Internal sale notes|Скрытый объект/);
 });
 
+for (const name of ['default', 'plain']) {
+  test(`${name} renders builder pages with only public site properties and without a disabled archive link`, async (t) => {
+    const store = new MemoryBuilderStore();
+    // Include the CMS templates and registration while avoiding the database-backed CMS public hook.
+    const modules = withBuilder([{ ...createCmsModule(), public: undefined }], { store });
+    const { manifest, themesRoot } = await buildTheme(t, modules, name);
+    assert.ok(manifest.templates.includes('cms/archive'));
+    const theme = await loadTheme(manifest.name, manifest.version, themesRoot);
+    const sites: TemplateProps['site'][] = [];
+    const { app, login } = await createTestApp({
+      modules, locales: ['ru', 'en'],
+      public: {
+        ...theme,
+        render(template, input) {
+          const props = input as TemplateProps;
+          sites.push(props.site);
+          return theme.render(template, props);
+        },
+      },
+    });
+    t.after(() => app.close());
+    const draft = await store.create({ ...page, document: { ...page.document, roots: [heading] } }, 1);
+    await store.publish(draft.id, draft.revision, 1);
+    const editor = await login('editor@zveno.local');
+    const published = await app.inject({ url: publicUrl });
+    const preview = await app.inject({
+      method: 'POST', url: previewUrl(draft.id), headers: editor.headers,
+      payload: { title: draft.title, document: draft.document },
+    });
+    assert.equal(published.statusCode, 200, published.body);
+    assert.equal(preview.statusCode, 200, preview.body);
+    assert.doesNotMatch(published.body, /href="\/blog"/);
+    assert.doesNotMatch(preview.json().html, /href="\/blog"/);
+    const site = { name: 'Zveno', locales: ['ru', 'en'], defaultLocale: 'ru', archiveEnabled: false };
+    assert.deepEqual(sites, [site, site]);
+  });
+}
+
 test('preview explains unavailable blocks and a restored provider renders supported versions', async (t) => {
   const store = new MemoryBuilderStore();
   const realEstate = createRealEstateModule([
@@ -156,7 +196,7 @@ test('preview explains unavailable blocks and a restored provider renders suppor
     builder: { blocks: [{ ...original, async load(input) { loadCalls++; return load(input); } }] },
   };
   const modules = withBuilder([provider], { store });
-  const themesRoot = await buildTheme(t, modules);
+  const { themesRoot } = await buildTheme(t, modules);
   const future = {
     ...catalog, id: '42682640-c0be-4164-8114-3d823fc0f5a3', version: 2,
     props: { limit: '6', hidden: 'Opaque settings' },

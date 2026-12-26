@@ -1,7 +1,7 @@
 import { createCatalogRegistry, type BuilderBlock, type Catalog } from '../../../packages/block-kit/src/catalog.ts';
 import { prepareDocument, type BuilderDocument, type BuilderNode } from '../../../packages/block-kit/src/document.ts';
 import { collectMediaIds, resolveImages } from '../../../packages/block-kit/src/images.ts';
-import type { MediaServices, PublicRenderResult, PublicServices, SiteContext } from '../../../packages/module-kit/src/index.ts';
+import type { MediaServices, PublicRenderResult, PublicServices } from '../../../packages/module-kit/src/index.ts';
 import type { BuilderRenderNode, TemplateProps } from '../../../packages/theme-kit/src/index.ts';
 
 export type RenderInput = {
@@ -11,7 +11,7 @@ export type RenderInput = {
   catalog: Catalog;
   theme: PublicServices;
   media: Pick<MediaServices, 'resolve'>;
-  site: SiteContext;
+  site: TemplateProps['site'];
   settings: TemplateProps['settings'];
   mode: 'preview' | 'public';
 };
@@ -52,7 +52,11 @@ export async function renderDocument(input: RenderInput): Promise<PublicRenderRe
 
   const props: TemplateProps = {
     entry: null, builderPage: { title, roots },
-    locale, site, settings, assetBase: theme.assetBase,
+    locale, settings, assetBase: theme.assetBase,
+    site: {
+      name: site.name, locales: site.locales, defaultLocale: site.defaultLocale,
+      archiveEnabled: site.archiveEnabled === true,
+    },
   };
   return theme.render('builder/page', props);
 }
