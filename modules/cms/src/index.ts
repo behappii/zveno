@@ -14,6 +14,7 @@ import type { Database } from '../../../packages/db/src/index.ts';
 import { defineModule, type ModuleContext, type SiteContext } from '../../../packages/module-kit/src/index.ts';
 import { registerCmsApi } from './api.ts';
 import type { CmsContentProfile, CmsEntryExtension } from './entry-extension.ts';
+import { editorial } from './editorial.ts';
 import type { BlockDefinition } from './blocks/define.ts';
 import { cmsBlocks } from './blocks/definitions.ts';
 import { createBlockRegistry } from './blocks/registry.ts';
@@ -40,13 +41,13 @@ export type CmsModuleOptions = {
 };
 
 export function createCmsModule(options: CmsModuleOptions = {}) {
-  const extension = options.entryExtension;
+  const extension = options.entryExtension ?? editorial;
   const profileFor = ({ locales, defaultLocale }: SiteContext): CmsContentProfile => ({
-    locales: extension ? locales : [defaultLocale],
+    locales,
     defaultLocale,
-    types: [...pageTypes, ...(extension?.contentTypes ?? [])],
-    taxonomies: extension?.taxonomies ?? [],
-    advancedSeo: extension !== undefined,
+    types: [...pageTypes, ...extension.contentTypes],
+    taxonomies: extension.taxonomies,
+    advancedSeo: true,
   });
   const blocks = createBlockRegistry(options.blocks ?? cmsBlocks, { richText: richTextSchema });
   const components = {
@@ -57,8 +58,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     cards: fileURLToPath(new URL('../blocks/Cards.svelte', import.meta.url)),
     code: fileURLToPath(new URL('../blocks/Code.svelte', import.meta.url)),
   };
-  const editorComponent = extension?.editorComponent
-    ?? fileURLToPath(new URL('../admin/EntryPage.svelte', import.meta.url));
+  const { editorComponent } = extension;
   let store = options.entryStore;
   const storeFor = (context: ModuleContext) => (store ??= new PostgresEntryStore(context.db as Database));
   return defineModule({
@@ -115,7 +115,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       const profile = profileFor(context.site);
       const { locales, defaultLocale } = profile;
       const scopedContext = {
-        ...context, site: { ...context.site, locales, defaultLocale, archiveEnabled: extension !== undefined },
+        ...context, site: { ...context.site, locales, defaultLocale, archiveEnabled: true },
       };
       const publicConfig = { locales, defaultLocale, types: profile.types.map(({ name }) => name) };
       if (options.contact?.enabled) {
@@ -127,7 +127,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         });
       }
       registerDraftPreview(app, scopedContext, storeFor(context), blocks, publicConfig);
-      await registerPublicRoutes(app, scopedContext, context.db as Database, { blocks, log: app.log, config: publicConfig, extension: extension?.public });
+      await registerPublicRoutes(app, scopedContext, context.db as Database, { blocks, log: app.log, config: publicConfig, extension: extension.public });
     },
     mediaUsage: async (mediaId, context) => {
       const { types, locales } = profileFor(context.site);
@@ -151,10 +151,10 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     builder: {
       reservesPath(prefix, locales) {
         return isReservedPageSlug(prefix, locales)
-          || Boolean(extension?.taxonomies.some(taxonomy => taxonomy.name === prefix));
+          || extension.taxonomies.some(taxonomy => taxonomy.name === prefix);
       },
       activate(owner) {
-        if (extension || !owner.admin) return owner;
+        if (options.entryExtension || !owner.admin) return owner;
         const visualEditor = fileURLToPath(new URL('../admin/VisualEntryPage.svelte', import.meta.url));
         const catalog = describeCatalog(collectBlocks([owner]));
         if (!catalog.length) return owner;
@@ -162,7 +162,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
           ...owner,
           admin: {
             ...owner.admin,
-            pages: owner.admin.pages.map((page) => page.path === 'pages/:id' && page.component === editorComponent
+            pages: owner.admin.pages.map((page) => (page.path === 'pages/:id' || page.path === 'entries/:id') && page.component === editorComponent
               ? { ...page, component: visualEditor } : page),
           },
           async register(app, context) {
@@ -172,7 +172,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
           async public(app, context) {
             await owner.public?.(app, context);
             const { locales, defaultLocale, types } = profileFor(context.site);
-            const site = { ...context.site, locales, defaultLocale, archiveEnabled: false };
+            const site = { ...context.site, locales, defaultLocale, archiveEnabled: true };
             registerCanvasPreview(app, { ...context, site }, storeFor(context), blocks, {
               locales, defaultLocale, types: types.map(({ name }) => name),
             });
@@ -188,7 +188,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       { name: 'forms.manage', minRole: 'admin' },
       { name: 'site.manage', minRole: 'admin' },
       { name: 'redirects.manage', minRole: 'admin' },
-      ...(extension?.permissions ?? []),
+      ...extension.permissions,
       { name: 'entries.edit', minRole: 'author' },
       { name: 'entries.publish', minRole: 'editor' },
       { name: 'entries.delete', minRole: 'author' },
@@ -200,7 +200,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         { label: 'Меню', path: 'menus', permission: 'site.manage' },
         { label: 'Редиректы', path: 'redirects', permission: 'redirects.manage' },
         { label: 'Страницы', path: 'pages', permission: 'entries.edit' },
-        ...(extension?.admin.menu ?? []),
+        ...extension.admin.menu,
         { label: 'Обращения', path: 'submissions', permission: 'forms.read' },
       ],
       pages: [
@@ -212,7 +212,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         { path: 'pages', component: fileURLToPath(new URL('../admin/EntriesPage.svelte', import.meta.url)) },
         { path: 'pages/new', component: editorComponent },
         { path: 'pages/:id', component: editorComponent },
-        ...(extension?.admin.pages ?? []),
+        ...extension.admin.pages,
       ],
     },
   });

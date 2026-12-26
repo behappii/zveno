@@ -13,7 +13,7 @@ import { cmsDocument, renderCms, sendCmsHtml } from '../public/render.ts';
 import { createSiteService } from '../site/service.ts';
 import { PostgresSiteEntryReader } from '../site/store-postgres.ts';
 import { fromCanvas } from '../builder-adapter.ts';
-import { blockSchema, pageTypes, schemaForType } from '../config.ts';
+import { blockSchema, contentTypes, schemaForType } from '../config.ts';
 import { prepareEntryForRender } from '../render-entry.ts';
 
 // Themes may emit discovery links outside the head. Keep anchor text while
@@ -155,7 +155,7 @@ export function registerCanvasPreview(
     if (entry.type === 'page' && isReservedPageSlug(slug, config.locales)) {
       throw new ApiError(400, 'validation_failed', 'Этот адрес занят разделом сайта.');
     }
-    const definition = pageTypes.find(({ name }) => name === entry.type);
+    const definition = contentTypes.find(({ name }) => name === entry.type);
     const checkedData = definition && schemaForType(definition).safeParse(request.body.data ?? entry.data);
     if (!checkedData?.success) throw new ApiError(400, 'validation_failed', 'Проверьте поля записи.');
     const ids = document.roots.map(({ id }) => id);

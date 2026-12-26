@@ -261,6 +261,7 @@
             type="select"
             bind:value={locale}
             onedit={() => { termIds = []; }}
+            disabled={!canEdit || busy}
             error={errors.locale ?? null}
             options={types.locales.map((code) => ({ value: code, label: code.toUpperCase() }))}
           />
@@ -303,6 +304,7 @@
     <aside class="adm-editor__side">
       {@render termPicker?.({
         taxonomies: types.taxonomies, type, locale, termIds, disabled: !canEdit || busy,
+        error: errors.termIds,
         setTermIds: (ids) => { termIds = ids; },
       })}
       <section class="zv-panel">

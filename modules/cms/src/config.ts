@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { slugPattern } from './paths.ts';
+import type { TaxonomyDefinition } from './taxonomies/types.ts';
 import {
   defineType,
   type ContentField,
@@ -15,6 +16,23 @@ export const pageTypes = [
     ],
   }),
 ] as const satisfies readonly ContentTypeDefinition[];
+
+export const postTypes = [
+  defineType({
+    name: 'post',
+    label: 'Запись',
+    fields: [
+      { name: 'excerpt', label: 'Анонс', type: 'textarea' },
+      { name: 'kind', label: 'Метка', type: 'text' },
+    ],
+  }),
+] as const satisfies readonly ContentTypeDefinition[];
+
+export const contentTypes = [...pageTypes, ...postTypes] as const;
+export const taxonomies = [
+  { name: 'category', hierarchical: true, contentTypes: ['post'] },
+  { name: 'tag', hierarchical: false, contentTypes: ['post'] },
+] as const satisfies readonly TaxonomyDefinition[];
 
 const fieldSchemas: Record<ContentField['type'], z.ZodType> = {
   text: z.string().trim(),

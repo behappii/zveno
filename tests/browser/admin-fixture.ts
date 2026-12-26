@@ -126,7 +126,15 @@ function apiResponses(mode: Mode, modules: readonly ModuleDefinition[]) {
   return responses;
 }
 
-export async function openEditor(mode: Mode, width: number): Promise<{ page: Page; close: () => Promise<void> }> {
+type ApiResponse = { json?: unknown; status?: number };
+
+export async function openAdmin(options: {
+  modules: readonly ModuleDefinition[];
+  path: string;
+  width: number;
+  hasTouch?: boolean;
+  respond: (request: Request, key: string) => ApiResponse | undefined;
+}): Promise<{ page: Page; close: () => Promise<void> }> {
   const outDir = await mkdtemp(join(tmpdir(), 'zveno-browser-admin-'));
   const server = Fastify();
   let browser: Browser | undefined;
@@ -146,13 +154,12 @@ export async function openEditor(mode: Mode, width: number): Promise<{ page: Pag
   }
 
   try {
-    const modules = mode === 'cms' ? withBuilder([createCmsModule(), realEstate]) : siteConfig.modules;
-    await build({ ...adminViteConfig({ modules, outDir }), logLevel: 'error' });
+    await build({ ...adminViteConfig({ modules: options.modules, outDir }), logLevel: 'error' });
     registerAdmin(server, outDir);
     registerPropertyPhotos(server);
     const origin = await server.listen({ host: '127.0.0.1', port: 0 });
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-    const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: mode === 'cms' });
+    const page = await browser.newPage({ viewport: { width: options.width, height: 900 }, hasTouch: options.hasTouch });
     page.setDefaultTimeout(5000);
 
     page.on('pageerror', error => errors.push(error.message));
@@ -164,31 +171,53 @@ export async function openEditor(mode: Mode, width: number): Promise<{ page: Pag
       });
     });
 
-    const responses = apiResponses(mode, modules);
-    const previewPath = (mode === 'cms' ? cmsPath : builderPath) + '/preview';
     await page.route(`${origin}/api/**`, async (route) => {
       const request = route.request();
       const path = new URL(request.url()).pathname;
       const key = `${request.method()} ${path}`;
-      if (key === `POST ${previewPath}`) return route.fulfill({ json: preview(request) });
-      if (mode === 'page' && key === `PUT ${builderPath}/draft`) {
-        const { document, title, expectedRevision } = request.postDataJSON() as DraftInput;
-        return route.fulfill({ json: { ...pageRecord, document, title, revision: expectedRevision + 1 } });
-      }
-      if (responses.has(key)) return route.fulfill({ json: responses.get(key) });
+      const response = options.respond(request, key);
+      if (response) return route.fulfill(response);
       errors.push(`Unexpected API request: ${key}`);
       return route.fulfill({ status: 501, json: { error: { code: 'fixture', message: key } } });
     });
 
-    const response = await page.goto(origin + (mode === 'cms' ? '/admin/cms/pages/1' : '/admin/builder/pages/1'));
+    const response = await page.goto(origin + options.path);
     assert.ok(response && response.ok(), 'Fastify did not serve the admin HTML');
     assert.match((await response.headerValue('content-security-policy')) ?? '', /default-src 'self'/);
-    if (mode === 'cms') await page.getByRole('button', { name: 'Визуальный редактор' }).click();
-    await page.frameLocator('iframe[title="Предпросмотр страницы"]').getByRole('button').first().waitFor();
     return { page, close };
   } catch (error) {
     try {
       await close();
+    } catch (closeError) {
+      throw new AggregateError([error, closeError], 'Could not open the admin');
+    }
+    throw error;
+  }
+}
+
+export async function openEditor(mode: Mode, width: number): Promise<{ page: Page; close: () => Promise<void> }> {
+  const modules = mode === 'cms' ? withBuilder([createCmsModule(), realEstate]) : siteConfig.modules;
+  const responses = apiResponses(mode, modules);
+  const previewPath = (mode === 'cms' ? cmsPath : builderPath) + '/preview';
+  const admin = await openAdmin({
+    modules, width, hasTouch: mode === 'cms',
+    path: mode === 'cms' ? '/admin/cms/pages/1' : '/admin/builder/pages/1',
+    respond(request, key) {
+      if (key === `POST ${previewPath}`) return { json: preview(request) };
+      if (mode === 'page' && key === `PUT ${builderPath}/draft`) {
+        const { document, title, expectedRevision } = request.postDataJSON() as DraftInput;
+        return { json: { ...pageRecord, document, title, revision: expectedRevision + 1 } };
+      }
+      if (responses.has(key)) return { json: responses.get(key) };
+    },
+  });
+  try {
+    if (mode === 'cms') await admin.page.getByRole('button', { name: 'Визуальный редактор' }).click();
+    await admin.page.frameLocator('iframe[title="Предпросмотр страницы"]').getByRole('button').first().waitFor();
+    return admin;
+  } catch (error) {
+    try {
+      await admin.close();
     } catch (closeError) {
       throw new AggregateError([error, closeError], 'Could not open the editor');
     }

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import EntryPage from './EntryPage.svelte';
+  import EditorialEntryPage from './EditorialEntryPage.svelte';
 
   let { params }: { params: Record<string, string> } = $props();
 </script>
 
-<EntryPage {params}>
+<EditorialEntryPage {params}>
   {#snippet visualEditor(context)}
     {#await import('./blocks/VisualBlocks.svelte')}
       <p class="adm-loading" role="status">Загружаем редактор…</p>
@@ -17,4 +17,4 @@
       </button>
     {/await}
   {/snippet}
-</EntryPage>
+</EditorialEntryPage>

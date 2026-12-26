@@ -63,6 +63,7 @@ export type EntryTermsContext = {
   locale: string;
   termIds: number[];
   disabled: boolean;
+  error?: string;
   setTermIds: (ids: number[]) => void;
 };
 

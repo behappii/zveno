@@ -1,0 +1,298 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import test from 'node:test';
+import postgres from 'postgres';
+import { createDb, createUser } from '../packages/db/src/index.ts';
+import { runMigrations } from '../packages/db/src/migrate.ts';
+import { createApp } from '../packages/kernel/src/index.ts';
+import { hashPassword } from '../packages/kernel/src/auth/passwords.ts';
+import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
+import type { Role } from '../packages/module-kit/src/index.ts';
+import { createCmsModule } from '../modules/cms/src/index.ts';
+import type { RevisionSnapshot, RevisionAction } from '../modules/cms/src/revisions/types.ts';
+import { siteConfig } from '../site.config.ts';
+import { png } from './helpers/images.ts';
+import { multipart } from './helpers/multipart.ts';
+
+const postgresOnly = { skip: process.env.TEST_CMS_DB !== '1' };
+const origin = 'http://example.test';
+const password = 'cms-db-fixture-password';
+const legacyBlocks = [{ type: 'legacy-block', version: 3, props: { message: 'Keep me' } }];
+
+type Entry = Pick<RevisionSnapshot, 'title' | 'data' | 'blocks' | 'seo' | 'termIds'> & {
+  id: number;
+  updatedAt: string;
+  status: 'draft' | 'published';
+  translationGroup: string;
+};
+type Term = { id: number; translationGroup: string };
+type Revision = { id: number; action: RevisionAction };
+type RevisionDetail = Revision & { snapshot: RevisionSnapshot };
+
+async function setup(t: test.TestContext, { legacy = false } = {}) {
+  const url = process.env.DATABASE_URL;
+  assert.ok(url, 'Specify an isolated DATABASE_URL with TEST_CMS_DB=1');
+  const schema = `cms_test_${randomUUID().replaceAll('-', '')}`;
+  const scopedUrl = new URL(url);
+  scopedUrl.searchParams.delete('options');
+  scopedUrl.searchParams.set('search_path', schema);
+  const client = postgres(scopedUrl.href, { max: 1, onnotice: () => {} });
+  const database = createDb(scopedUrl.href);
+  let closeApp: (() => Promise<void>) | undefined;
+  let uploadsDir: string | undefined;
+  t.after(async () => {
+    try {
+      await closeApp?.();
+    } finally {
+      try {
+        await database.close();
+        await client`DROP SCHEMA IF EXISTS ${client(schema)} CASCADE`;
+      } finally {
+        await client.end({ timeout: 1 });
+        if (uploadsDir) await rm(uploadsDir, { recursive: true, force: true });
+      }
+    }
+  });
+  await client`CREATE SCHEMA ${client(schema)}`;
+
+  const cms = createCmsModule();
+  const migrations = [...siteConfig.coreMigrations, ...(cms.migrations ?? [])];
+  let legacyId: number | undefined;
+  if (legacy) {
+    await runMigrations(migrations.filter(({ id }) => !id.startsWith('cms-') || id === 'cms-0000-content'), scopedUrl.href);
+    const [page] = await client<{ id: number }[]>`
+      INSERT INTO entries (type, locale, translation_group, slug, status, title, data, blocks, published_at)
+      VALUES ('page', 'ru', ${randomUUID()}, 'old-page', 'published', 'Legacy page',
+        ${client.json({ subtitle: 'Original subtitle' })}, ${client.json(legacyBlocks)}, now())
+      RETURNING id
+    `;
+    legacyId = page.id;
+  }
+  await runMigrations(migrations, scopedUrl.href);
+
+  const passwordHash = await hashPassword(password);
+  const emailFor = (role: Role) => `${role}@example.test`;
+  for (const role of ['editor', 'author'] as const) {
+    await createUser(database.db, { email: emailFor(role), role, passwordHash });
+  }
+
+  uploadsDir = await mkdtemp(join(tmpdir(), 'zveno-cms-db-'));
+  const renders: { template: string; props: TemplateProps }[] = [];
+  const { app } = await createApp({ ...siteConfig, modules: [cms] }, {
+    database: { db: database.db, close: async () => {} },
+    adminDir: null,
+    logger: false,
+    storageEnv: { kind: 'disk', uploadsDir },
+    env: { publicOrigin: origin, production: false, trustProxy: false, htmlCache: true },
+    public: {
+      assetBase: '/fixture-assets',
+      render(template, props) {
+        renders.push({ template, props: props as TemplateProps });
+        return { head: '', body: '<main></main>' };
+      },
+    },
+  });
+  closeApp = () => app.close();
+
+  async function login(role: Role) {
+    const response = await app.inject({
+      method: 'POST', url: '/api/auth/login', headers: { origin }, payload: { email: emailFor(role), password },
+    });
+    assert.equal(response.statusCode, 200, response.body);
+    const session = response.cookies.find(({ name }) => name === 'zveno_session');
+    assert.ok(session);
+    return { origin, cookie: `zveno_session=${session.value}`, 'x-csrf-token': response.json<{ csrfToken: string }>().csrfToken };
+  }
+
+  const editor = await login('editor');
+  const call = (method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, payload?: object, headers = editor) =>
+    app.inject({ method, url: `/api/cms${path}`, headers, payload });
+
+  async function write<T>(method: 'POST' | 'PATCH', path: string, payload: object, status = method === 'POST' ? 201 : 200) {
+    const response = await call(method, path, payload);
+    assert.equal(response.statusCode, status, `${method} ${path}: ${response.body}`);
+    return response.json<T>();
+  }
+
+  async function render(path: string, template?: string) {
+    renders.length = 0;
+    const response = await app.inject({ url: path, headers: { host: 'different.example.test' } });
+    assert.equal(response.statusCode, 200, response.body);
+    const rendered = renders.at(-1);
+    if (template) assert.equal(rendered?.template, template, path);
+    return { html: response.body, props: rendered?.props };
+  }
+
+  const publish = (entry: Entry) => write<Entry>('POST', `/entries/${entry.id}/publish`, { expectedUpdatedAt: entry.updatedAt }, 200);
+  const post = (payload: object) => write<Entry>('POST', '/entries', { type: 'post', locale: 'ru', ...payload });
+  async function uploadImage() {
+    const { payload, contentType } = multipart([{ name: 'file', filename: 'social.png', type: 'image/png', data: await png(64, 64) }]);
+    const response = await app.inject({ method: 'POST', url: '/api/media', payload, headers: { ...editor, 'content-type': contentType } });
+    assert.equal(response.statusCode, 201, response.body);
+    const [image] = response.json<{ created: { id: number; url: string }[] }>().created;
+    assert.ok(image);
+    return image;
+  }
+  return { app, call, client, legacyId, login, post, publish, render, uploadImage, write };
+}
+
+test('default CMS publishes posts, translations, category and tag archives with localized SEO', postgresOnly, async (t) => {
+  const f = await setup(t);
+  const profile = await f.call('GET', '/types');
+  assert.equal(profile.statusCode, 200, profile.body);
+  const config = profile.json<{ types: { name: string }[]; taxonomies: { name: string }[]; locales: string[]; defaultLocale: string }>();
+  assert.deepEqual(config.types.map(({ name }) => name).sort(), ['page', 'post']);
+  assert.deepEqual(config.taxonomies.map(({ name }) => name).sort(), ['category', 'tag']);
+  assert.equal(config.defaultLocale, 'ru');
+  assert.deepEqual(config.locales, ['ru', 'en']);
+
+  const category = await f.write<Term>('POST', '/terms', { taxonomy: 'category', locale: 'ru', name: 'News', slug: 'news' });
+  const foreignCategory = await f.write<Term>('POST', `/terms/${category.id}/translations`, { locale: 'en', name: 'English news', slug: 'english-news' });
+  assert.equal(foreignCategory.translationGroup, category.translationGroup);
+  const tag = await f.write<Term>('POST', '/terms', { taxonomy: 'tag', locale: 'ru', name: 'Release notes', slug: 'releases' });
+  const invalidParent = await f.call('PATCH', `/terms/${category.id}`, { parentId: foreignCategory.id });
+  assert.equal(invalidParent.statusCode, 422, invalidParent.body);
+
+  const author = await f.login('author');
+  const authorTermWrite = await f.call('PATCH', `/terms/${tag.id}`, { name: 'Renamed' }, author);
+  assert.equal(authorTermWrite.statusCode, 403, authorTermWrite.body);
+  const listedTerms = await f.call('GET', '/terms?taxonomy=category&locale=ru', undefined, author);
+  assert.equal(listedTerms.statusCode, 200, listedTerms.body);
+  assert.deepEqual(listedTerms.json<{ items: Term[] }>().items.map(({ id }) => id), [category.id]);
+
+  const invalid = await f.call('POST', '/entries', { type: 'post', locale: 'ru', slug: 'bad-term', title: 'Bad term', termIds: [foreignCategory.id] });
+  assert.equal(invalid.statusCode, 422, invalid.body);
+  const invalidPage = await f.call('POST', '/entries', { type: 'page', locale: 'ru', slug: 'bad-page', title: 'Bad page', termIds: [category.id] });
+  assert.equal(invalidPage.statusCode, 422, invalidPage.body);
+  const image = await f.uploadImage();
+  const post = await f.post({
+    slug: 'release',
+    title: 'New release',
+    data: { excerpt: 'Release summary', kind: 'Changelog' },
+    seo: { title: 'Release SEO title', description: 'Release SEO description', imageMediaId: image.id, noindex: false },
+    termIds: [category.id, tag.id],
+  });
+  assert.equal((await f.app.inject('/blog/release')).statusCode, 404);
+  const published = await f.publish(post);
+  await f.publish(await f.post({ slug: 'next-release', title: 'Next release' }));
+  const ruArchive = await f.render('/blog', 'cms/archive');
+  assert.deepEqual(ruArchive.props?.entries?.map(({ slug }) => slug).sort(), ['next-release', 'release']);
+  assert.deepEqual((await f.render('/en/blog', 'cms/archive')).props?.entries, []);
+
+  const translate = `/entries/${post.id}/translations`;
+  const forbidden = await f.call('POST', translate, { locale: 'en', slug: 'english-release' }, author);
+  assert.equal(forbidden.statusCode, 403, forbidden.body);
+  const translation = await f.write<Entry>('POST', translate, { locale: 'en', slug: 'english-release' });
+  assert.equal(translation.translationGroup, published.translationGroup);
+  assert.equal(translation.status, 'draft');
+  assert.deepEqual(translation.termIds, []);
+  assert.equal((await f.app.inject('/en/blog/english-release')).statusCode, 404);
+  const duplicate = await f.call('POST', translate, { locale: 'en', slug: 'duplicate-release' });
+  assert.equal(duplicate.statusCode, 409, duplicate.body);
+  await f.publish(await f.write<Entry>('PATCH', `/entries/${translation.id}`, {
+    expectedUpdatedAt: translation.updatedAt,
+    title: 'English release',
+    termIds: [foreignCategory.id],
+  }));
+
+  const ruPost = await f.render('/blog/release', 'cms/post');
+  assert.equal(ruPost.props?.entry?.title, post.title);
+  assert.equal(ruPost.props?.navigation?.next?.href, '/blog/next-release');
+  assert.ok(ruPost.html.includes('<title>Release SEO title</title>'));
+  assert.ok(ruPost.html.includes('content="Release SEO description"'));
+  assert.ok(ruPost.html.includes(`property="og:image" content="${origin}${image.url}"`));
+  assert.ok(ruPost.html.includes(`rel="canonical" href="${origin}/blog/release"`));
+  assert.ok(ruPost.html.includes(`hreflang="en" href="${origin}/en/blog/english-release"`));
+  assert.doesNotMatch(ruPost.html, /different\.example\.test/);
+  const enPost = await f.render('/en/blog/english-release', 'cms/post');
+  assert.equal(enPost.props?.locale, 'en');
+  assert.equal(enPost.props?.entry?.title, 'English release');
+  assert.equal((await f.app.inject('/en/blog/release')).statusCode, 404);
+  assert.deepEqual((await f.render('/en/blog', 'cms/archive')).props?.entries?.map(({ slug }) => slug), ['english-release']);
+
+  // This theme lacks the optional taxonomy template, so the real CMS fallback renders the listings.
+  for (const path of ['/category/news', '/tag/releases']) {
+    const { html } = await f.render(path);
+    assert.ok(html.includes('href="/blog/release"'), path);
+    assert.doesNotMatch(html, /next-release|english-release/, path);
+  }
+  const enCategory = await f.render('/en/category/english-news');
+  assert.ok(enCategory.html.includes('href="/en/blog/english-release"'));
+  assert.ok(enCategory.html.includes('href="/category/news"'));
+  assert.equal((await f.app.inject('/en/category/news')).statusCode, 404);
+  const usedTerm = await f.call('DELETE', `/terms/${tag.id}`);
+  assert.equal(usedTerm.statusCode, 409, usedTerm.body);
+});
+
+test('restore rejects stale tokens and restores versioned terms and SEO in the working entry', postgresOnly, async (t) => {
+  const f = await setup(t);
+  const original = await f.write<Term>('POST', '/terms', { taxonomy: 'tag', locale: 'ru', name: 'Original', slug: 'original' });
+  const replacement = await f.write<Term>('POST', '/terms', { taxonomy: 'tag', locale: 'ru', name: 'Replacement', slug: 'replacement' });
+  const post = await f.post({
+    slug: 'versioned', title: 'Original title', termIds: [original.id], seo: { title: 'Original SEO', noindex: true },
+  });
+  const published = await f.publish(post);
+  const path = `/entries/${post.id}`;
+  const saved = await f.write<Entry>('PATCH', path, {
+    expectedUpdatedAt: published.updatedAt, title: 'Draft title', termIds: [replacement.id], seo: { title: 'Draft SEO', noindex: false },
+  });
+  const publicPost = await f.render('/blog/versioned', 'cms/post');
+  assert.ok(publicPost.html.includes('<title>Original SEO</title>'));
+  assert.ok(publicPost.html.includes('content="noindex, follow"'));
+  assert.doesNotMatch(publicPost.html, /Draft SEO/);
+  assert.ok((await f.render('/tag/original')).html.includes('href="/blog/versioned"'));
+  assert.doesNotMatch((await f.render('/tag/replacement')).html, /href="\/blog\/versioned"/);
+
+  const revisions = await f.call('GET', `${path}/revisions`);
+  assert.equal(revisions.statusCode, 200, revisions.body);
+  const items = revisions.json<{ items: Revision[] }>().items;
+  assert.deepEqual(items.map(({ action }) => action), ['update', 'publish', 'create']);
+  const revision = items[1];
+  const detail = await f.call('GET', `${path}/revisions/${revision.id}`);
+  assert.equal(detail.statusCode, 200, detail.body);
+  assert.deepEqual(detail.json<RevisionDetail>().snapshot.termIds, [original.id]);
+  const restorePath = `${path}/revisions/${revision.id}/restore`;
+  const stale = await f.call('POST', restorePath, { expectedUpdatedAt: published.updatedAt });
+  assert.equal(stale.statusCode, 409, stale.body);
+  const restored = await f.write<Entry>('POST', restorePath, { expectedUpdatedAt: saved.updatedAt }, 200);
+  assert.equal(restored.title, published.title);
+  assert.deepEqual(restored.termIds, published.termIds);
+  assert.deepEqual(restored.seo, published.seo);
+  const updatedHistory = await f.call('GET', `${path}/revisions`);
+  assert.equal(updatedHistory.statusCode, 200, updatedHistory.body);
+  assert.deepEqual(updatedHistory.json<{ items: Revision[] }>().items.map(({ action }) => action), ['restore', 'update', 'publish', 'create']);
+  assert.equal((await f.app.inject('/blog/versioned')).body, publicPost.html);
+});
+
+test('migrations preserve a published page and subsequent edits retain its unknown block', postgresOnly, async (t) => {
+  const f = await setup(t, { legacy: true });
+  assert.ok(f.legacyId);
+  const path = `/entries/${f.legacyId}`;
+  const prior = await f.call('GET', path);
+  assert.equal(prior.statusCode, 200, prior.body);
+  const page = prior.json<Entry>();
+  assert.equal(page.title, 'Legacy page');
+  assert.equal(page.status, 'published');
+  assert.deepEqual(page.data, { subtitle: 'Original subtitle' });
+  assert.deepEqual(page.blocks, legacyBlocks);
+  const history = await f.call('GET', `${path}/revisions`);
+  assert.equal(history.statusCode, 200, history.body);
+  const [backfill] = history.json<{ items: Revision[] }>().items;
+  assert.equal(backfill.action, 'backfill');
+  const detail = await f.call('GET', `${path}/revisions/${backfill.id}`);
+  assert.equal(detail.statusCode, 200, detail.body);
+  assert.deepEqual(detail.json<RevisionDetail>().snapshot.blocks, legacyBlocks);
+  assert.equal((await f.render('/old-page', 'cms/page')).props?.entry?.title, 'Legacy page');
+
+  const saved = await f.write<Entry>('PATCH', path, {
+    expectedUpdatedAt: page.updatedAt, title: 'Updated legacy page', blocks: page.blocks,
+  });
+  const [row] = await f.client`SELECT blocks FROM entries WHERE id = ${page.id}`;
+  assert.deepEqual(row.blocks, legacyBlocks);
+  assert.equal((await f.render('/old-page', 'cms/page')).props?.entry?.title, 'Legacy page');
+  await f.publish(saved);
+  assert.equal((await f.render('/old-page', 'cms/page')).props?.entry?.title, 'Updated legacy page');
+});

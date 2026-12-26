@@ -77,13 +77,54 @@ test('the visual CMS editor is opt-in and does not replace a module’s own edit
   const cms = createCmsModule();
   const component = (owner: ModuleDefinition) => owner.admin?.pages.find(({ path }) => path === 'pages/:id')?.component;
   assert.match(component(withBuilder([cms])[0])!, /VisualEntryPage\.svelte$/);
-  assert.match(component(cms)!, /\/EntryPage\.svelte$/);
+  assert.match(component(cms)!, /\/EditorialEntryPage\.svelte$/);
   const extended = createCmsModule({ entryExtension: {
     editorComponent: '/module/Entry.svelte', admin: { menu: [], pages: [] },
     permissions: [], contentTypes: [], taxonomies: [], registerRoutes() {},
     public: { registerRoutes() {}, archive: async () => ({ head: '', body: '' }), navigation: async () => undefined },
   } });
   assert.equal(component(withBuilder([extended])[0]), '/module/Entry.svelte');
+});
+
+test('the built-in CMS previews posts with their own fields, locale and template', async (t) => {
+  const entries = new MemoryEntryStore();
+  const cms = createCmsModule({ entryStore: entries });
+  const rendered: TemplateProps[] = [];
+  const { app, login } = await createTestApp({
+    modules: withBuilder([{ ...cms, public: undefined }], { store: new MemoryBuilderStore() }),
+    public: {
+      assetBase: '/theme',
+      render(template, input) {
+        assert.equal(template, 'cms/post');
+        rendered.push(input as TemplateProps);
+        return { head: '', body: 'preview' };
+      },
+    },
+  });
+  t.after(() => app.close());
+  const { headers } = await login('author@zveno.local');
+  const types = (await app.inject({ url: '/api/cms/types', headers })).json();
+  assert.deepEqual(types.types.map((type: { name: string }) => type.name), ['page', 'post']);
+  assert.deepEqual(types.locales, ['ru', 'en']);
+  assert.deepEqual(types.taxonomies.map((term: { name: string }) => term.name), ['category', 'tag']);
+  const create = await app.inject({
+    method: 'POST', url: '/api/cms/entries', headers,
+    payload: { type: 'post', title: 'Journal', slug: 'issue', locale: 'en', data: { excerpt: 'Saved' }, blocks: [original[0]] },
+  });
+  assert.equal(create.statusCode, 201, create.body);
+  const post = create.json();
+  assert.equal(post.publicPath, '/en/blog/issue');
+  const preview = (data: Record<string, unknown>) => app.inject({
+    method: 'POST', url: '/api/cms/entries/' + post.id + '/preview', headers,
+    payload: { title: 'Preview', data, document: toCanvas(post.blocks) },
+  });
+  assert.equal((await preview({ subtitle: 'Page only' })).statusCode, 400);
+  const result = await preview({ kind: ' Article ', excerpt: 'Unsaved' });
+  assert.equal(result.statusCode, 200, result.body);
+  assert.equal(rendered[0].locale, 'en');
+  assert.equal(rendered[0].site.archiveEnabled, true);
+  assert.deepEqual(rendered[0].entry?.data, { kind: 'Article', excerpt: 'Unsaved' });
+  assert.deepEqual((await entries.findById(post.id))?.data, { excerpt: 'Saved' });
 });
 
 test('authors preview only their own drafts through CMS and never write a builder document', async (t) => {
