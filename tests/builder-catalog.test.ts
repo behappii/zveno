@@ -110,15 +110,15 @@ test('real-estate reads public cards at load time and keeps settings separate', 
   assert.ok(load);
   const registry = createCatalogRegistry(catalog);
   const props = { limit: '3' };
-  const request = { locale: 'ru', props };
+  const request = { locale: 'ru', props, query: {} };
   for (const limit of ['3', '6']) {
     assert.deepEqual(registry.validate([{ type: key, version: 1, props: { limit } }]).errors, {});
   }
   assert.ok(registry.validate([{ type: key, version: 1, props: { limit: '9' } }]).errors['blocks.0.props.limit']);
   const expected = source.slice(1).map(({ slug, title, price }) => ({ slug, title, price }));
-  assert.deepEqual(await load(request), { cards: expected.slice(0, 3) });
-  assert.deepEqual(await load({ ...request, props: { limit: '6' } }), { cards: expected.slice(0, 6) });
+  assert.deepEqual(await load(request), { cards: expected.slice(0, 3), city: '', page: 1, pages: 3 });
+  assert.deepEqual(await load({ ...request, props: { limit: '6' } }), { cards: expected.slice(0, 6), city: '', page: 1, pages: 2 });
   source[1].published = false;
-  assert.deepEqual(await load(request), { cards: expected.slice(1, 4) });
+  assert.deepEqual(await load(request), { cards: expected.slice(1, 4), city: '', page: 1, pages: 2 });
   assert.deepEqual(props, { limit: '3' });
 });

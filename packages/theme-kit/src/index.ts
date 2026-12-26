@@ -60,7 +60,15 @@ export type TranslationLink = {
   href: string;
 };
 
+export type BuilderNavigation = {
+  prefix: string;
+  preserved: Readonly<Record<string, string>>;
+  preview: boolean;
+  defaultLocale: string;
+};
+
 export type BuilderBlockProps = {
+  navigation?: BuilderNavigation;
   props: Record<string, unknown>;
   data?: unknown;
   locale: string;
@@ -69,7 +77,7 @@ export type BuilderBlockProps = {
   children?: Snippet;
 };
 
-export type BuilderRenderNode = Pick<BuilderBlockProps, 'props' | 'data'> & {
+export type BuilderRenderNode = Pick<BuilderBlockProps, 'props' | 'data' | 'navigation'> & {
   type: string;
   // The server provides IDs only for the editor preview.
   id?: string;

@@ -30,7 +30,7 @@
   {#if node.diagnostic}
     <p class="block-fallback"><code>{node.type}</code>. {diagnostics[locale === 'en' ? 'en' : 'ru'][node.diagnostic]}</p>
   {:else if BlockComponent}
-    <svelte:component this={BlockComponent} props={node.props} data={node.data} {locale} {assetBase} />
+    <svelte:component this={BlockComponent} props={node.props} data={node.data} navigation={node.navigation} {locale} {assetBase} />
     {#if node.children}
       {@render tree(node.children)}
     {/if}

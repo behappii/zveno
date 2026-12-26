@@ -23,8 +23,17 @@ export const properties: Property[] = [
   { slug: 'hill', title: 'Квартира на сопке', price: 11_400_000, published: true, city: 'sea', photos: [sea] },
 ];
 
-export function publicCards(source: readonly Property[], limit: number): PropertyCard[] {
-  return source.filter(property => property.published)
-    .slice(0, limit)
+export function selectedCity(city?: string) {
+  return city === 'sea' || city === 'park' ? city : '';
+}
+
+export function publicCards(source: readonly Property[], limit: number, query: Readonly<Record<string, string>>) {
+  const city = selectedCity(query.city);
+  const items = source.filter(property => property.published && (!city || property.city === city));
+  const pages = Math.ceil(items.length / limit);
+  const requested = /^[1-9][0-9]*$/.test(query.page) ? Number(query.page) : 1;
+  const page = requested <= pages ? requested : 1;
+  const cards = items.slice((page - 1) * limit, page * limit)
     .map(({ slug, title, price }) => ({ slug, title, price }));
+  return { cards, page, pages, city };
 }

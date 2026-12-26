@@ -2,13 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import type { ModuleContext } from '../packages/module-kit/src/index.ts';
+import { createTestApp } from './helpers/app.ts';
 import { MemoryBuilderStore } from './helpers/builder.ts';
 
-test('builder media references include active drafts and published trees but not obsolete revisions', async () => {
+test('builder media references include active drafts and published trees but not obsolete revisions', async (t) => {
   const store = new MemoryBuilderStore();
   const [builder] = withBuilder([], { store });
   assert.ok(builder.mediaUsage);
-  const context = { site: { locales: ['ru'] } } as ModuleContext;
+  let context: ModuleContext;
+  const { app } = await createTestApp({ modules: [builder, {
+    name: 'probe', version: '1', register(_app, ctx) { context = ctx; },
+  }] });
+  t.after(() => app.close());
   const usage = (id: number) => builder.mediaUsage!(id, context);
   const document = (mediaId: number) => ({
     schemaVersion: 1 as const, roots: [{
