@@ -262,8 +262,10 @@
   }
 
   $effect(() => {
+    // Track selection even when the frame still holds the initial about:blank document.
+    const id = selectedId;
     const inner = frame?.contentDocument;
-    if (inner?.URL === 'about:srcdoc') selectInFrame(inner, selectedId);
+    if (inner?.URL === 'about:srcdoc') selectInFrame(inner, id);
   });
 
   onDestroy(() => {

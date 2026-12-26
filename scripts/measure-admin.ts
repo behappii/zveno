@@ -1,5 +1,6 @@
 import { gzipSync } from 'node:zlib';
 import { build } from 'vite';
+import { initialFiles } from './lib/initial-files.ts';
 import { realEstate } from '../examples/real-estate/index.ts';
 import { siteConfig } from '../examples/real-estate/site.config.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
@@ -12,26 +13,12 @@ async function measure(modules: readonly ModuleDefinition[]) {
   const result = await build({ ...config, logLevel: 'error', build: { ...config.build, write: false } });
   if (!('output' in result)) throw new Error('Expected a single application build');
 
-  const files = new Map(result.output.map(file => [file.fileName, file]));
-  const initial = new Set<string>();
-  function visit(name: string) {
-    if (initial.has(name)) return;
-    const file = files.get(name);
-    if (!file) return;
-    initial.add(name);
-    if (file.type === 'chunk') {
-      file.imports.forEach(visit);
-      file.viteMetadata?.importedCss.forEach(visit);
-    }
-  }
-  for (const file of files.values()) {
-    if (file.type === 'chunk' && file.isEntry) visit(file.fileName);
-  }
-
+  const initial = initialFiles(result.output);
   const sizes = () => ({ js: 0, jsGzip: 0, css: 0, cssGzip: 0 });
   const first = sizes();
   const total = sizes();
-  for (const [name, file] of files) {
+  for (const file of result.output) {
+    const name = file.fileName;
     if (file.type !== 'chunk' && !name.endsWith('.css')) continue;
     const bytes = file.type === 'chunk' ? file.code : file.source;
     const kind = file.type === 'chunk' ? 'js' : 'css';

@@ -30,4 +30,5 @@ export { default as Toolbar } from './Toolbar.svelte';
 export { default as MediaGrid } from './MediaGrid.svelte';
 export { default as MediaPicker } from './MediaPicker.svelte';
 export { default as MediaUpload } from './MediaUpload.svelte';
+export { default as Popover } from './primitives/Popover.svelte';
 export { defaultAlt, formatSize, mediaCaption, thumbnailUrl, type MediaItem } from '../lib/media.ts';

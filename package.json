@@ -71,6 +71,7 @@
     "@types/node": "^24.7.0",
     "@types/ws": "8.18.2",
     "@types/yauzl": "^3.4.0",
+    "bits-ui": "2.24.3",
     "drizzle-kit": "^0.31.4",
     "playwright": "^1.63.0",
     "svelte": "^5.39.5",

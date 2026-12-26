@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import down from '../../../../../design/icons/chevron-down.svg';
+  import Popover from '../primitives/Popover.svelte';
   import type { EditorView } from './view.ts';
 
   let { view, canUndo, canRedo, onundo, onredo, preview }: {
@@ -14,8 +14,6 @@
 
   const widths = ['auto', '390', '768', '1280'] as const;
   let expanded = $state(false);
-  let dropdown: HTMLDivElement;
-  let trigger: HTMLButtonElement;
   let left: HTMLButtonElement;
   let right: HTMLButtonElement;
 
@@ -27,23 +25,11 @@
     return () => narrow.removeEventListener('change', resize);
   });
 
-  function dismiss(event: Event) {
-    if (expanded && !event.composedPath().includes(dropdown)) expanded = false;
-  }
-
-  function closePreview() {
-    expanded = false;
-    trigger.focus();
-  }
-
   function escape(event: KeyboardEvent) {
     if (event.defaultPrevented || event.key !== 'Escape') return;
     // Let a modal opened from the inspector handle its own Escape.
-    if (event.target instanceof Element && event.target.closest('dialog') !== trigger.closest('dialog')) return;
-    if (expanded) {
-      event.preventDefault();
-      closePreview();
-    } else if ($view.compact && ($view.left || $view.right)) {
+    if (event.target instanceof Element && event.target.closest('dialog') !== left.closest('dialog')) return;
+    if ($view.compact && ($view.left || $view.right)) {
       event.preventDefault();
       ($view.left ? left : right).focus();
       view.closeDrawer();
@@ -51,7 +37,7 @@
   }
 </script>
 
-<svelte:window onpointerdown={dismiss} onfocusin={dismiss} onblur={() => expanded = false} onkeydown={escape} />
+<svelte:window onkeydown={escape} />
 
 {#snippet historyArrow()}
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -77,25 +63,18 @@
       <span class="panel-icon right" aria-hidden="true"></span>
     </button>
   </div>
-  <div class="dropdown" bind:this={dropdown}>
-    <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" bind:this={trigger}
-      aria-expanded={expanded} aria-controls="builder-preview-options"
-      onclick={() => { view.closeDrawer(); expanded = !expanded; }}>
-      Предпросмотр <img src={down} alt="" width="16" height="16" />
-    </button>
-    <div class="options" id="builder-preview-options" hidden={!expanded}>
-      <div class="t-admin-label">Ширина холста</div>
-      <div class="widths" role="group" aria-label="Ширина предпросмотра">
-        {#each widths as width}
-          <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" aria-pressed={$view.width === width}
-            onclick={() => { view.setWidth(width); closePreview(); }}>
-            {width === 'auto' ? 'По ширине' : width + ' px'}
-          </button>
-        {/each}
-      </div>
-      {@render preview?.()}
+  <Popover label="Предпросмотр" bind:open={expanded} onopen={view.closeDrawer}>
+    <div class="t-admin-label">Ширина холста</div>
+    <div class="widths" role="group" aria-label="Ширина предпросмотра">
+      {#each widths as width}
+        <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" aria-pressed={$view.width === width}
+          onclick={() => { view.setWidth(width); expanded = false; }}>
+          {width === 'auto' ? 'По ширине' : width + ' px'}
+        </button>
+      {/each}
     </div>
-  </div>
+    {@render preview?.()}
+  </Popover>
 </div>
 
 <style>
@@ -115,26 +94,9 @@
     border-radius: var(--space-4);
   }
   .right { transform: scaleX(-1); }
-  .dropdown { position: relative; }
   .zv-btn { padding-inline: var(--space-8); gap: var(--space-4); font-size: 14px; }
-  .options {
-    position: absolute;
-    top: calc(100% + var(--space-4));
-    right: 0;
-    z-index: 3;
-    width: min(300px, 100vw - var(--space-24));
-    max-height: calc(100dvh - 180px);
-    overflow: auto;
-    box-sizing: border-box;
-    background: var(--bg);
-    border: 1px solid var(--line-control);
-    border-radius: var(--radius-button);
-    padding: var(--space-12);
-  }
-  .options:not([hidden]), .widths { display: grid; gap: var(--space-8); }
-  .widths { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .widths { display: grid; gap: var(--space-8); grid-template-columns: repeat(2, minmax(0, 1fr)); }
   @media (max-width: 420px) {
     .controls { gap: 0; width: 100%; justify-content: space-between; }
-    .dropdown > .zv-btn { padding-inline: var(--space-4); font-size: 13px; }
   }
 </style>

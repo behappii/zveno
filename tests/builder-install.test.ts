@@ -8,6 +8,7 @@ import { build, type InlineConfig } from 'vite';
 import { realEstate } from '../examples/real-estate/index.ts';
 import { siteConfig } from '../examples/real-estate/site.config.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
+import { initialFiles } from '../scripts/lib/initial-files.ts';
 import { buildSiteTheme } from '../scripts/lib/build-site-assets.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { adminViteConfig } from '../packages/admin/src/build/config.ts';
@@ -18,6 +19,12 @@ import { themeViteConfig } from '../packages/theme-kit/src/build.ts';
 async function imports(config: InlineConfig) {
   const built = await build({ ...config, logLevel: 'error', build: { ...config.build, write: false } });
   if (!('output' in built)) throw new Error('Expected a single application build');
+  const initial = initialFiles(built.output);
+  for (const file of built.output) {
+    if (file.type !== 'chunk' || !initial.has(file.fileName)) continue;
+    assert.deepEqual(Object.keys(file.modules).filter(path => path.includes('/bits-ui/')), [],
+      'Opening the admin shell should not load the visual editor library');
+  }
   return built.output.flatMap((file) => file.type === 'chunk' ? Object.keys(file.modules) : []).join('\n');
 }
 
@@ -42,6 +49,14 @@ test('the builder example has a standalone server graph', async (t) => {
 });
 
 test('each site builds only the admin pages and public components it uses', { timeout: 120000 }, async (t) => {
+  // Svelte's development instrumentation retains re-exports in the entry chunk.
+  // Check the production graph distributed to sites.
+  const previous = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  t.after(() => {
+    if (previous === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previous;
+  });
   const root = await mkdtemp(join(tmpdir(), 'zveno-builder-graphs-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const cms = createCmsModule();
@@ -58,6 +73,8 @@ test('each site builds only the admin pages and public components it uses', { ti
     assert.equal(admin.includes('modules/cms/admin/EntryPage.svelte'), hasCms);
     assert.equal(admin.includes('modules/builder/admin/Editor.svelte'), hasBuilder);
     assert.equal(theme.includes('modules/builder/templates/Page.svelte'), hasBuilder);
+    assert.equal(admin.includes('/bits-ui/'), hasBuilder, 'Bits UI belongs to the visual editor');
+    assert.ok(!theme.includes('/bits-ui/'), 'Bits UI must stay out of public themes');
     for (const component of ['Catalog', 'Gallery', 'Price', 'Filter']) {
       const file = 'examples/real-estate/blocks/' + component + '.svelte';
       assert.equal(theme.includes(file), hasBuilder, file);
