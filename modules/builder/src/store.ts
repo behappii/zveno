@@ -8,6 +8,7 @@ export type DocumentSummary = Omit<DocumentRecord, 'document'>;
 
 export interface BuilderStore {
   list(): Promise<DocumentSummary[]>;
+  findByMediaId(mediaId: number): Promise<Pick<DocumentSummary, 'id' | 'title' | 'locale'>[]>;
   get(id: number): Promise<DocumentRecord | null>;
   published(kind: DocumentKind, key: string, locale: string): Promise<DocumentRecord | null>;
   create(input: NewDocument, actorId: number): Promise<DocumentRecord>;

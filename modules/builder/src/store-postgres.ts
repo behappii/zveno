@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, sql } from 'drizzle-orm';
 import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
 import type { Database } from '../../../packages/db/src/index.ts';
 import { builderDocuments as docs, builderRevisions as revisions } from './schema.ts';
@@ -19,6 +19,17 @@ export class PostgresBuilderStore implements BuilderStore {
 
   async list() {
     return this.db.select(summary).from(docs).innerJoin(revisions, current).orderBy(desc(docs.id));
+  }
+
+  async findByMediaId(mediaId: number) {
+    // Учитываем и блоки отключённых модулей, для которых нет схемы полей.
+    return this.db.select({ id: docs.id, title: revisions.title, locale: docs.locale })
+      .from(docs).innerJoin(revisions, current)
+      .where(sql`EXISTS (
+        SELECT 1 FROM ${revisions} AS r
+        WHERE r.document_id = ${docs.id} AND r.revision IN (${docs.revision}, ${docs.publishedRevision})
+        AND jsonb_path_exists(r.document, 'strict $.** ? (@.mediaId == $id)', jsonb_build_object('id', ${mediaId}::int))
+      )`);
   }
 
   async get(id: number) {

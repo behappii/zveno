@@ -19,6 +19,16 @@ export class MemoryBuilderStore implements BuilderStore {
     return [...this.records.values()].reverse().map(({ draft: { document: _document, ...summary } }) => summary);
   }
 
+  async findByMediaId(mediaId: number) {
+    function includes(value: unknown): boolean {
+      if (!value || typeof value !== 'object') return false;
+      return ('mediaId' in value && value.mediaId === mediaId) || Object.values(value).some(includes);
+    }
+    return [...this.records.values()].filter(({ draft, published }) =>
+      includes(draft.document) || includes(published?.document))
+      .map(({ draft: { id, title, locale } }) => ({ id, title, locale }));
+  }
+
   async get(id: number) {
     return structuredClone(this.records.get(id)?.draft ?? null);
   }

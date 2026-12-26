@@ -21,6 +21,12 @@ export function withBuilder(
     version: '1.0.0',
     migrations: builderMigrations,
     admin: builderAdmin,
+    async mediaUsage(mediaId, context) {
+      const entries = await storeFor(context).findByMediaId(mediaId);
+      return entries.map(({ id, title, locale }) => context.site.locales.includes(locale)
+        ? { label: `${title} (${locale.toUpperCase()})`, href: `/admin/builder/pages/${id}` }
+        : { label: 'Используется в недоступном документе конструктора' });
+    },
     permissions: [
       { name: 'builder.edit', minRole: 'editor' },
       { name: 'builder.publish', minRole: 'admin' },

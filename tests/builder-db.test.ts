@@ -58,5 +58,17 @@ test('migrations are repeatable and concurrent saves preserve the published revi
     assert.equal(await store.published('template', key, 'ru'), null);
     await store.publish(initial.id, 2, user.id);
     assert.equal((await store.published('page', key, 'ru'))?.title, latest.title);
+    const withImage = (mediaId: number) => ({
+      ...document, roots: [{ id: randomUUID(), type: 'cards/list', version: 1, props: { items: [{ image: { mediaId } }] } }],
+    });
+    await store.save(initial.id, 2, withImage(41), 'Published', user.id);
+    await store.publish(initial.id, 3, user.id);
+    await store.save(initial.id, 3, withImage(42), 'Draft', user.id);
+    const usages = async (id: number) => (await store.findByMediaId(id)).filter((item) => item.id === initial.id);
+    const expected = [{ id: initial.id, title: 'Draft', locale: 'ru' }];
+    assert.deepEqual(await usages(41), expected);
+    assert.deepEqual(await usages(42), expected);
+    await store.publish(initial.id, 4, user.id);
+    assert.deepEqual(await usages(41), []);
   } finally { await reconnected.close(); }
 });
