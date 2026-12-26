@@ -144,3 +144,15 @@ test('rejects duplicate target paths, duplicate names and ambiguous or reserved 
     assert.throws(() => site('other', path), /path/i);
   }
 });
+
+test('template creation offers only missing locale and target pairs, default language first', async () => {
+  const { templateChoices } = await import('../modules/builder/admin/templates.ts');
+  const catalog = {
+    targets: [{ key: template.key, label: 'Квартира', path: '/properties/:slug' }],
+    locales: ['en', 'ru'], defaultLocale: 'ru',
+  };
+  const page = { ...template, kind: 'page' as const };
+  assert.deepEqual(templateChoices(catalog, [page]).map(option => option.locale), ['ru', 'en']);
+  assert.deepEqual(templateChoices(catalog, [template]), [{ ...catalog.targets[0], locale: 'en' }]);
+  assert.deepEqual(templateChoices(catalog, [template, { ...template, locale: 'en' }]), []);
+});

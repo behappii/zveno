@@ -3,6 +3,7 @@
   import { ApiFailure, EmptyState, Toolbar, api, can, link, navigate, session } from '../../../packages/admin/src/kit/index';
   import type { DocumentRecord, DocumentSummary, NewDocument } from '../src/store.ts';
   import { catalogPath, documentsPath, pagesPath, publicationLabel, publicPath, type CatalogResponse } from './pages.ts';
+  import { templateChoices } from './templates.ts';
 
   const canEdit = $derived(can($session?.user ?? null, 'builder.edit'));
   let documents = $state<DocumentSummary[]>([]);
@@ -17,6 +18,11 @@
   let titleInput = $state<HTMLInputElement>();
   let createButton = $state<HTMLButtonElement>();
   let reload = $state(0);
+  let choice = $state(0);
+  let templateError = $state('');
+  const pages = $derived(documents.filter(document => document.kind === 'page'));
+  const templates = $derived(documents.filter(document => document.kind === 'template'));
+  const choices = $derived(catalog ? templateChoices(catalog, templates) : []);
 
   $effect(() => {
     if (!canEdit) return;
@@ -37,6 +43,7 @@
   });
 
   async function showForm() {
+    templateError = '';
     creating = true;
     await tick();
     titleInput?.focus();
@@ -48,17 +55,27 @@
     createButton?.focus();
   }
 
-  async function create(event: SubmitEvent) {
+  async function create(event: SubmitEvent, template = false) {
     event.preventDefault();
     if (submitting || !canEdit) return;
-    const input: NewDocument = { kind: 'page', title: title.trim(), key, locale, document: { schemaVersion: 1, roots: [] } };
+    const target = choices[choice];
+    if (template && !target) return;
+    const input: NewDocument = {
+      kind: template ? 'template' : 'page',
+      title: template ? target.label : title.trim(),
+      key: template ? target.key : key,
+      locale: template ? target.locale : locale,
+      document: { schemaVersion: 1, roots: [] },
+    };
     submitting = true;
     formError = undefined;
+    templateError = '';
     try {
       const record = await api.post<DocumentRecord>(documentsPath, input);
       navigate(`${pagesPath}/${record.id}`);
     } catch (failure) {
-      formError = failure instanceof ApiFailure ? failure : new ApiFailure(0, 'unknown', 'Не удалось создать страницу.');
+      if (template) templateError = failure instanceof ApiFailure ? failure.message : 'Не удалось создать шаблон.';
+      else formError = failure instanceof ApiFailure ? failure : new ApiFailure(0, 'unknown', 'Не удалось создать страницу.');
     } finally {
       submitting = false;
     }
@@ -67,7 +84,7 @@
 
 <Toolbar title="Страницы">
   {#if canEdit && catalog && !creating}
-    <button type="button" class="zv-btn zv-btn--admin zv-btn--primary" bind:this={createButton} onclick={showForm}>
+    <button type="button" class="zv-btn zv-btn--admin zv-btn--primary" disabled={submitting} bind:this={createButton} onclick={showForm}>
       Новая страница
     </button>
   {/if}
@@ -127,18 +144,23 @@
       </form>
     </section>
   {/if}
-  {#if documents.length}
+  {#snippet table(rows: DocumentSummary[], isTemplate: boolean)}
     <div class="zv-table-wrap">
       <table class="zv-table builder-pages">
         <thead>
-          <tr><th scope="col">Заголовок</th><th scope="col">Адрес</th><th scope="col">Язык</th><th scope="col">Статус</th></tr>
+          <tr>
+            <th scope="col">Заголовок</th><th scope="col">{isTemplate ? 'Тип объекта' : 'Адрес'}</th>
+            <th scope="col">Язык</th><th scope="col">Статус</th>
+          </tr>
         </thead>
         <tbody>
-          {#each documents as document (document.id)}
+          {#each rows as document (document.id)}
             <tr>
               <td><a href={`${pagesPath}/${document.id}`} use:link>{document.title}</a></td>
               <td>
-                {#if document.publishedRevision !== null}
+                {#if isTemplate}
+                  {catalog?.targets.find(target => target.key === document.key)?.label ?? document.key}
+                {:else if document.publishedRevision !== null}
                   <a href={publicPath(document)}>{publicPath(document)}</a>
                 {:else}
                   {publicPath(document)}
@@ -155,10 +177,39 @@
         </tbody>
       </table>
     </div>
+  {/snippet}
+  {#if pages.length}
+    {@render table(pages, false)}
   {:else if !creating}
     <EmptyState title="Страниц пока нет" text="Создайте страницу и соберите её из блоков.">
-      <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" onclick={showForm}>Создать первую страницу</button>
+      <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" disabled={submitting} onclick={showForm}>Создать первую страницу</button>
     </EmptyState>
+  {/if}
+  {#if catalog.targets.length}
+    <section class="adm-stack" aria-labelledby="builder-templates">
+      <h2 class="t-admin-h2" id="builder-templates">Шаблоны</h2>
+      {#if choices.length && !creating}
+        <form class="template-form" onsubmit={event => create(event, true)}>
+          <label class="zv-field">
+            Тип объекта и язык
+            <select class="zv-input" bind:value={choice} disabled={submitting}>
+              {#each choices as item, index}
+                <option value={index}>{item.label} · {item.locale.toUpperCase()} · {item.path}</option>
+              {/each}
+            </select>
+          </label>
+          <button type="submit" class="zv-btn zv-btn--admin zv-btn--secondary" disabled={submitting}>
+            {submitting ? 'Создаём…' : 'Создать шаблон'}
+          </button>
+        </form>
+        {#if templateError}<p class="adm-error" role="alert">{templateError}</p>{/if}
+      {/if}
+      {#if templates.length}
+        {@render table(templates, true)}
+      {:else}
+        <p class="adm-notice">Шаблон задаёт оформление всех объектов выбранного типа на одном языке.</p>
+      {/if}
+    </section>
   {/if}
 {/if}
 
@@ -173,6 +224,14 @@
   }
 
   h2 { margin: 0; }
+
+  .template-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-12);
+  }
+  .template-form label { min-width: 0; max-width: 100%; }
 
   .builder-pages {
     min-width: 470px;
