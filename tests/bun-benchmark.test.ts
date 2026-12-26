@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseUsage, summarizeUsage } from '../scripts/lib/benchmark-usage.ts';
+import { benchmarkPostIndices, parseUsage, summarizeUsage } from '../scripts/lib/benchmark-usage.ts';
 
 test('macOS ps reports cumulative CPU time and RSS in KiB', () => {
   assert.deepEqual(parseUsage('  2:03.45  131072\n'), { seconds: 123.45, mib: 128 });
@@ -13,4 +13,17 @@ test('server CPU excludes warmup and can exceed one core', () => {
   assert.deepEqual(summarizeUsage(samples, 2000, 100), {
     cpuPct: 150, cpuMsPerRequest: 30, rssMean: 3, rssMax: 4, rssStart: 2, rssEnd: 3,
   });
+});
+
+test('large benchmarks cover the first, middle and last posts without a full crawl', () => {
+  for (const size of [1000, 10000]) {
+    const indices = benchmarkPostIndices(size);
+    assert.equal(indices.length, 20);
+    assert.equal(indices[0], 0);
+    assert.equal(indices.at(-1), size - 1);
+    assert.equal(new Set(indices).size, indices.length);
+    assert(indices.some(i => Math.abs(i - size / 2) < size / 20));
+  }
+  assert.equal(benchmarkPostIndices(200).length, 200);
+  assert.throws(() => benchmarkPostIndices(-1));
 });

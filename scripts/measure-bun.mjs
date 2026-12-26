@@ -10,6 +10,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 const [cli, server, flag] = process.argv.slice(2);
 assert([undefined, '--long', '--concurrent'].includes(flag));
 const load = flag === '--concurrent' ? await import('./lib/benchmark-load.mjs') : null;
+const reuse = process.env.BENCH_REUSE === '1';
 const long = flag === '--long';
 assert(cli && server && process.env.BENCH_DATABASE_URL, 'Set BENCH_DATABASE_URL and pass the AOT CLI and server paths');
 const requests = 1000;
@@ -33,7 +34,7 @@ const modes = [
 const samples = { JIT: [], AOT: [] };
 let reference;
 async function get(path) {
-  const response = await fetch(env.PUBLIC_ORIGIN + path, { signal: AbortSignal.timeout(5000) });
+  const response = await fetch(env.PUBLIC_ORIGIN + path, { signal: AbortSignal.timeout(load ? 60000 : 5000) });
   assert.equal(response.status, 200);
   return response.text();
 }
@@ -69,14 +70,18 @@ async function sustained(mode, round) {
   return metrics;
 }
 
-async function measure(mode, round) {
-  let start = performance.now();
-  const result = spawnSync(mode.cli[0], [...mode.cli.slice(1), 'migrate'], { env, encoding: 'utf8', timeout: 30000 });
+function migrate(mode) {
+  const start = performance.now();
+  const result = spawnSync(mode.cli[0], [...mode.cli.slice(1), 'migrate'], { env, encoding: 'utf8', timeout: load ? 300000 : 30000 });
   const migrateMs = performance.now() - start;
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Applied migrations for Zveno/);
-  if (load && round === 1 && mode.name === 'AOT') await load.seedLoad(env.DATABASE_URL);
-  start = performance.now();
+  return migrateMs;
+}
+
+async function measure(mode, round) {
+  const migrateMs = load ? undefined : migrate(mode);
+  const start = performance.now();
   const child = spawn(mode.server[0], mode.server.slice(1), { env, stdio: ['ignore', 'ignore', 'inherit'] });
   let spawnError;
   child.once('error', error => { spawnError = error; });
@@ -97,9 +102,9 @@ async function measure(mode, round) {
     reference ??= await get('/blog');
     if (long) return await sustained(mode.name, round);
     for (let i = 0; i < 500; i++) assert.equal(await get('/blog'), reference);
-    start = performance.now();
+    const blogStart = performance.now();
     for (let i = 0; i < requests; i++) assert.equal(await get('/blog'), reference);
-    return { migrateMs, readyMs, blogRps: requests * 1000 / (performance.now() - start) };
+    return { migrateMs, readyMs, blogRps: requests * 1000 / (performance.now() - blogStart) };
   } finally {
     if (child.pid && child.exitCode === null) child.kill();
     const timeout = setTimeout(() => child.kill('SIGKILL'), 5000);
@@ -112,7 +117,12 @@ try {
   const probe = createServer();
   await new Promise((resolve, reject) => probe.on('error', reject).listen(39751, env.HOST, resolve));
   await new Promise(resolve => probe.close(resolve));
-  if (load) await load.requireEmptyDatabase(env.DATABASE_URL);
+  if (load) {
+    await load.checkDatabase(env.DATABASE_URL, reuse);
+    // The CMS migration command rebuilds the search index. Keep it outside the timed pairs.
+    migrate(modes[1]);
+    await load.seedLoad(env.DATABASE_URL, reuse);
+  }
   await cp(env.BUILTIN_THEME_DIR, join(env.THEMES_DIR, 'default', '1.0.0'), { recursive: true });
   for (let round = long || load ? 1 : 0; round <= rounds; round++) {
     for (const mode of round % 2 ? modes.toReversed() : modes) {

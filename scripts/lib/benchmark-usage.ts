@@ -20,3 +20,9 @@ export function summarizeUsage(samples: Sample[], elapsedMs: number, count: numb
     rssStart: rss[0], rssEnd: rss.at(-1),
   };
 }
+
+export function benchmarkPostIndices(size: number) {
+  if (![200, 1000, 10000].includes(size)) throw new Error('BENCH_POSTS must be 200, 1000 or 10000');
+  const count = size === 200 ? size : 20;
+  return Array.from({ length: count }, (_, i) => Math.round(i * (size - 1) / (count - 1)));
+}
