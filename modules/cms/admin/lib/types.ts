@@ -1,4 +1,4 @@
-import type { BlockInfo, StoredBlock } from './blocks.ts';
+import type { StoredBlock } from './blocks.ts';
 import type { FieldInfo } from './fields.ts';
 import type { AuthUser } from '../../../../packages/module-kit/src/index.ts';
 
@@ -6,7 +6,7 @@ export type TypeInfo = { name: string; label: string; fields: FieldInfo[] };
 
 export type TaxonomyInfo = { name: string; hierarchical: boolean; contentTypes: string[] };
 export type TermInfo = { id: number; name: string; slug: string; locale: string; taxonomy: string; parentId: number | null; translationGroup: string };
-export type TypesResponse = { locales: string[]; defaultLocale: string; types: TypeInfo[]; taxonomies: TaxonomyInfo[] };
+export type TypesResponse = { postEditor?: 'canvas'; locales: string[]; defaultLocale: string; types: TypeInfo[]; taxonomies: TaxonomyInfo[] };
 
 export type TranslationInfo = { id: number; locale: string; status: string; slug?: string };
 
@@ -33,8 +33,6 @@ export type EntryDetails = EntryItem & {
   publishedRevisionId: number | null;
   hasUnpublishedChanges: boolean;
 };
-
-export type BlocksResponse = { blocks: BlockInfo[] };
 
 export type EntrySidebarContext = {
   entry: EntryDetails;
@@ -65,21 +63,4 @@ export type EntryTermsContext = {
   disabled: boolean;
   error?: string;
   setTermIds: (ids: number[]) => void;
-};
-
-export type VisualEntryContext = {
-  entry: EntryDetails;
-  title: string;
-  slug: string;
-  data: Record<string, unknown>;
-  blocks: StoredBlock[];
-  errors: Record<string, string>;
-  busy: boolean;
-  dirty: boolean;
-  failure: string | null;
-  notice: string | null;
-  onchange: (blocks: StoredBlock[]) => void;
-  onclose: () => void;
-  onsave: () => void;
-  onpublish?: () => void;
 };

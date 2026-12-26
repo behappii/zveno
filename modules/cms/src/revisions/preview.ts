@@ -1,19 +1,20 @@
 import { stripPublicSeoHead } from '../../../../packages/theme-kit/src/head.ts';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Database } from '../../../../packages/db/src/index.ts';
 import { ApiError, MAX_DB_INTEGER, roleAtLeast, type AuthUser, type PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
-import { escapeHtml } from '../../../../packages/theme-kit/src/index.ts';
+import { escapeHtml, type ContentEntry } from '../../../../packages/theme-kit/src/index.ts';
 import type { BlockRegistry } from '../blocks/registry.ts';
 import type { PublicStoreConfig } from '../public/store.ts';
-import type { EntryRecord, EntryStore } from '../entries/store.ts';
+import type { EntryStore } from '../entries/store.ts';
 import { adminEntryPath, isReservedPageSlug, slugPattern } from '../paths.ts';
 import { cmsDocument, renderCms, sendCmsHtml } from '../public/render.ts';
 import { createSiteService } from '../site/service.ts';
 import { PostgresSiteEntryReader } from '../site/store-postgres.ts';
 import { fromCanvas } from '../builder-adapter.ts';
-import { blockSchema, contentTypes, schemaForType } from '../config.ts';
+import type { ContentTypeDefinition } from '../types.ts';
+import { blockSchema, schemaForType } from '../config.ts';
 import { prepareEntryForRender } from '../render-entry.ts';
 
 // Themes may emit discovery links outside the head. Keep anchor text while
@@ -80,7 +81,7 @@ async function accessibleEntry(
 
 async function renderPreview(
   request: FastifyRequest, context: PublicModuleContext, blocks: BlockRegistry, config: PublicStoreConfig,
-  entry: EntryRecord, previewIds?: readonly string[],
+  entry: ContentEntry, embedded?: { ids?: readonly string[] },
 ) {
   const { locale } = entry;
   const { locales, defaultLocale } = config;
@@ -90,6 +91,7 @@ async function renderPreview(
     settings: context.settings, entries: new PostgresSiteEntryReader(context.db as Database, config.types), ...config,
   }).resolve(locale);
   const prepared = await prepareEntryForRender(entry, { blocks, media: context.media, locale, log: request.log });
+  const previewIds = embedded?.ids;
   if (previewIds) prepared.blocks = prepared.blocks.map((block, i) => ({ ...block, previewId: previewIds[i] }));
   const rendered = await renderCms(entry.type === 'post' ? 'cms/post' : 'cms/page', {
     entry: prepared,
@@ -99,10 +101,11 @@ async function renderPreview(
     assetBase: theme.assetBase,
     blockVersions: Object.fromEntries(blocks.describe().map((block) => [block.name, block.version])),
     translations: [],
+    ...(embedded && { canvasPreview: true }),
   }, theme);
   return {
-    head: stripPublicSeoHead(stripDiscoveryLinks(rendered.head, feedPaths)) + (previewIds
-      ? `<link rel="stylesheet" href="${escapeHtml(theme.assetBase)}/builder.css">` : previewStyles),
+    head: stripPublicSeoHead(stripDiscoveryLinks(rendered.head, feedPaths)) + (embedded
+      ? '<link rel="stylesheet" href="/cms-assets/tokens.css"><link rel="stylesheet" href="/cms-assets/canvas.css">' : previewStyles),
     body: stripDiscoveryLinks(rendered.body, feedPaths),
   };
 }
@@ -128,9 +131,13 @@ export function registerDraftPreview(
   });
 }
 
+type CanvasConfig = PublicStoreConfig & { contentTypes: readonly ContentTypeDefinition[] };
+
+const previewSlug = z.string().max(200).regex(slugPattern);
 const previewBody = z.strictObject({
+  mode: z.literal('reader').optional(),
   title: z.string().trim().max(300),
-  slug: z.string().max(200).regex(slugPattern).optional(),
+  slug: previewSlug.optional(),
   data: z.record(z.string(), z.unknown()).optional(),
   document: z.strictObject({
     schemaVersion: z.literal(1),
@@ -138,41 +145,69 @@ const previewBody = z.strictObject({
   }),
 });
 
-export function registerCanvasPreview(
-  app: FastifyInstance, context: PublicModuleContext, store: EntryStore, blocks: BlockRegistry, config: PublicStoreConfig,
+async function renderCanvas(
+  request: FastifyRequest, context: PublicModuleContext, blocks: BlockRegistry, config: CanvasConfig,
+  entry: ContentEntry, { document, mode }: z.infer<typeof previewBody>, unchanged: readonly unknown[] = [],
 ) {
-  app.withTypeProvider<ZodTypeProvider>().post('/api/cms/entries/:id/preview', {
+  if (entry.type === 'page' && isReservedPageSlug(entry.slug, config.locales)) {
+    throw new ApiError(400, 'validation_failed', 'Этот адрес занят разделом сайта.');
+  }
+  const definition = config.contentTypes.find(({ name }) => name === entry.type);
+  const checkedData = definition && schemaForType(definition).safeParse(entry.data);
+  if (!checkedData?.success) throw new ApiError(400, 'validation_failed', 'Проверьте поля записи.');
+  const ids = document.roots.map(({ id }) => id);
+  if (new Set(ids).size !== ids.length) throw new ApiError(400, 'validation_failed', 'Идентификаторы блоков повторяются.');
+  const checked = blocks.validate(fromCanvas(document), { unchanged });
+  if (Object.keys(checked.errors).length) {
+    throw new ApiError(400, 'validation_failed', 'Проверьте поля блоков.', checked.errors);
+  }
+  // An unknown block type or future version can only be echoed from an existing entry.
+  for (const [index, block] of checked.blocks.entries()) {
+    if (!checked.skipped.has(index) && blocks.get(block.type)?.version !== block.version) {
+      throw new ApiError(400, 'validation_failed', 'Неизвестный блок изменён.');
+    }
+  }
+  const rendered = await renderPreview(request, context, blocks, config, {
+    ...entry, data: checkedData.data, blocks: checked.blocks,
+  }, mode === 'reader' ? {} : { ids });
+  return { html: cmsDocument(entry.locale, rendered) };
+}
+
+export function registerCanvasPreview(
+  app: FastifyInstance, context: PublicModuleContext, store: EntryStore, blocks: BlockRegistry, config: CanvasConfig,
+) {
+  const routes = app.withTypeProvider<ZodTypeProvider>();
+  const guard = {
     onRequest: context.auth.requirePermission('entries.edit'),
-    onSend: async (_request, reply, payload) => {
+    onSend: async (_request: FastifyRequest, reply: FastifyReply, payload: unknown) => {
       reply.headers(privateHeaders);
       return payload;
     },
+  };
+  routes.post('/api/cms/entries/:id/preview', {
+    ...guard,
     schema: { params: z.object({ id: z.string() }), body: previewBody },
   }, async (request) => {
     const entry = await accessibleEntry(request.user, store, config, request.params.id);
     if (!entry) throw new ApiError(404, 'not_found', 'Запись не найдена.');
-    const { document, title, slug = entry.slug } = request.body;
-    if (entry.type === 'page' && isReservedPageSlug(slug, config.locales)) {
-      throw new ApiError(400, 'validation_failed', 'Этот адрес занят разделом сайта.');
-    }
-    const definition = contentTypes.find(({ name }) => name === entry.type);
-    const checkedData = definition && schemaForType(definition).safeParse(request.body.data ?? entry.data);
-    if (!checkedData?.success) throw new ApiError(400, 'validation_failed', 'Проверьте поля записи.');
-    const ids = document.roots.map(({ id }) => id);
-    if (new Set(ids).size !== ids.length) throw new ApiError(400, 'validation_failed', 'Идентификаторы блоков повторяются.');
-    const checked = blocks.validate(fromCanvas(document), { unchanged: entry.blocks });
-    if (Object.keys(checked.errors).length) {
-      throw new ApiError(400, 'validation_failed', 'Проверьте поля блоков.', checked.errors);
-    }
-    // A missing component or future version can only be echoed from this entry.
-    for (const [index, block] of checked.blocks.entries()) {
-      if (!checked.skipped.has(index) && blocks.get(block.type)?.version !== block.version) {
-        throw new ApiError(400, 'validation_failed', 'Неизвестный блок изменён.');
-      }
-    }
-    const rendered = await renderPreview(request, context, blocks, config, {
-      ...entry, title, slug, data: checkedData.data, blocks: checked.blocks,
-    }, ids);
-    return { html: cmsDocument(entry.locale, rendered) };
+    const { title, slug = entry.slug, data = entry.data } = request.body;
+    return renderCanvas(request, context, blocks, config, { ...entry, title, slug, data }, request.body, entry.blocks);
   });
+
+  const newPreviewBody = previewBody.extend({
+    locale: z.string().refine((locale) => config.locales.includes(locale), 'Неизвестный язык.'),
+    slug: previewSlug.or(z.literal('')).optional(),
+  });
+  for (const type of ['page', 'post'] as const) {
+    if (config.types && !config.types.includes(type)) continue;
+    routes.post(`/api/cms/preview/${type}`, {
+      ...guard,
+      schema: { body: newPreviewBody },
+    }, async (request) => {
+      const { locale, title, slug = '', data = {} } = request.body;
+      return renderCanvas(request, context, blocks, config, {
+        id: 0, type, locale, translationGroup: '', status: 'draft', title, slug, data, blocks: [],
+      }, request.body);
+    });
+  }
 }

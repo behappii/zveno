@@ -1,4 +1,5 @@
 @import url("./tokens.css");
+@import url("./builder-canvas.css");
 
 [data-template="builder/page"] {
   --builder-accent: var(--zv-accent, var(--plain-accent, var(--blue)));
@@ -118,37 +119,3 @@
   text-underline-offset: .2em;
 }
 [data-template="builder/page"] .zv-card p { margin: 0; color: var(--ink-2); }
-
-[data-builder-id] { min-height: var(--control-admin); cursor: pointer; }
-[data-builder-id]:hover { outline: 1px dashed var(--blue); outline-offset: var(--space-4); }
-[data-builder-id]:focus-visible, [data-builder-selected] {
-  outline: 2px solid var(--focus);
-  outline-offset: var(--space-4);
-}
-[data-builder-drop="before"] { border-top: 3px solid var(--blue); }
-[data-builder-drop="after"] { border-bottom: 3px solid var(--blue); }
-[data-builder-drop="inside"] { outline: 2px solid var(--blue); }
-
-.zv-builder-inline-source { display: none; }
-.zv-builder-inline-editor {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: var(--control-admin);
-  padding: var(--space-8) var(--space-12);
-  border: 1px solid var(--line-control);
-  border-radius: var(--radius-control);
-  background: var(--bg);
-  color: var(--ink);
-  font: inherit;
-}
-.zv-builder-inline-editor:focus { outline: 2px solid var(--focus); }
-textarea.zv-builder-inline-editor { resize: vertical; }
-
-/* Предпросмотр наследует CSP админки. Цвет темы передаётся без встроенных стилей. */
-.zv-site[data-builder-accent] { --zv-accent: var(--blue); }
-.plain-site[data-builder-accent] { --plain-accent: var(--violet); }
-@supports (color: attr(data-builder-accent type(<color>))) {
-  .zv-site[data-builder-accent] { --zv-accent: attr(data-builder-accent type(<color>), var(--blue)); }
-  .plain-site[data-builder-accent] { --plain-accent: attr(data-builder-accent type(<color>), var(--violet)); }
-}

@@ -73,7 +73,8 @@ test('each site builds only the admin pages and public components it uses', { ti
     assert.equal(admin.includes('modules/cms/admin/EntryPage.svelte'), hasCms);
     assert.equal(admin.includes('modules/builder/admin/Editor.svelte'), hasBuilder);
     assert.equal(theme.includes('modules/builder/templates/Page.svelte'), hasBuilder);
-    assert.equal(admin.includes('/bits-ui/'), hasBuilder, 'Bits UI belongs to the visual editor');
+    assert.equal(admin.includes('kit/builder/Workspace.svelte'), hasCms || hasBuilder);
+    assert.equal(admin.includes('/bits-ui/'), hasCms || hasBuilder, 'Bits UI belongs to the visual editor');
     assert.ok(!theme.includes('/bits-ui/'), 'Bits UI must stay out of public themes');
     for (const component of ['Catalog', 'Gallery', 'Price', 'Filter']) {
       const file = 'examples/real-estate/blocks/' + component + '.svelte';

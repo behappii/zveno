@@ -16,7 +16,7 @@
   $: configuredLogo = props.themeSettings?.logo;
   $: logo = configuredLogo && typeof configuredLogo === 'object' ? configuredLogo as ThemeLogo : { src: `${props.assetBase}/zveno-logo.svg`, width: 136, height: 48, alt: siteName };
   $: footerLogo = logo.src === `${props.assetBase}/zveno-logo.svg` ? { ...logo, src: `${props.assetBase}/zveno-logo-dark.svg` } : logo;
-  $: editing = template === 'builder/page' && props.builderPage?.roots.some((node) => node.id);
+  $: editing = props.canvasPreview || (template === 'builder/page' && props.builderPage?.roots.some((node) => node.id));
   $: accent = typeof props.themeSettings?.accent === 'string' ? props.themeSettings.accent : '#2F5BEA';
   $: strings = copy[props.locale as keyof typeof copy] ?? copy.ru;
   $: title = template === 'builder/page'

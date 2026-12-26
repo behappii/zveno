@@ -1,4 +1,5 @@
-import { collectBlocks, describeCatalog } from '../../../packages/block-kit/src/catalog.ts';
+import { isDeepStrictEqual } from 'node:util';
+import { describeCatalog } from '../../../packages/block-kit/src/catalog.ts';
 import { createFormService } from './forms/service.ts';
 import { PostgresFormSubmissionStore } from './forms/store-postgres.ts';
 import { registerContactRoutes, validateContactConfig } from './forms/routes.ts';
@@ -50,6 +51,11 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     advancedSeo: true,
   });
   const blocks = createBlockRegistry(options.blocks ?? cmsBlocks, { richText: richTextSchema });
+  // The text editor writes these two built-in schemas. A custom catalog can
+  // still be edited on the canvas without manufacturing unsupported blocks.
+  const textEditor = cmsBlocks.filter(({ name }) => name === 'rich-text' || name === 'image')
+    .every(standard => blocks.list().some(block => block.name === standard.name
+      && block.version === standard.version && isDeepStrictEqual(block.fields, standard.fields)));
   const components = {
     hero: fileURLToPath(new URL('../blocks/Hero.svelte', import.meta.url)),
     'rich-text': fileURLToPath(new URL('../blocks/RichText.svelte', import.meta.url)),
@@ -59,9 +65,11 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     code: fileURLToPath(new URL('../blocks/Code.svelte', import.meta.url)),
   };
   const { editorComponent } = extension;
+  const standalone = editorComponent === editorial.editorComponent;
+  const usesCanvas = standalone || extension.admin.pages.some(page => page.component === editorial.editorComponent);
   let store = options.entryStore;
   const storeFor = (context: ModuleContext) => (store ??= new PostgresEntryStore(context.db as Database));
-  return defineModule({
+  const cms = defineModule({
     name: 'cms',
     version: '0.1.0',
     schema: { entries, terms, revisions, entryTerms, redirects, entrySearch, formSubmissions, formSubmissionNonces },
@@ -96,8 +104,16 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         media: context.media,
         log: app.log,
       });
+      if (usesCanvas) {
+        // Field-only definitions are valid in CMS, even without a builder renderer.
+        const catalog = describeCatalog(new Map(blocks.list().map(block => [
+          'cms/' + block.name, { ...block, category: 'CMS', richText: richTextSchema },
+        ])));
+        app.get('/canvas', { onRequest: context.auth.requirePermission('entries.edit') }, async () => ({ blocks: catalog }));
+      }
       registerCmsApi(app, {
         ...entryOperations,
+        textEditor,
         auth: context.auth,
         blocks,
         invalidateHtmlCache,
@@ -126,6 +142,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
           siteData: (locale) => publicStore.siteData(locale),
         });
       }
+      if (usesCanvas) registerCanvasPreview(app, scopedContext, storeFor(context), blocks, { ...publicConfig, contentTypes: profile.types });
       registerDraftPreview(app, scopedContext, storeFor(context), blocks, publicConfig);
       await registerPublicRoutes(app, scopedContext, context.db as Database, { blocks, log: app.log, config: publicConfig, extension: extension.public });
     },
@@ -152,32 +169,6 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       reservesPath(prefix, locales) {
         return isReservedPageSlug(prefix, locales)
           || extension.taxonomies.some(taxonomy => taxonomy.name === prefix);
-      },
-      activate(owner) {
-        if (options.entryExtension || !owner.admin) return owner;
-        const visualEditor = fileURLToPath(new URL('../admin/VisualEntryPage.svelte', import.meta.url));
-        const catalog = describeCatalog(collectBlocks([owner]));
-        if (!catalog.length) return owner;
-        return {
-          ...owner,
-          admin: {
-            ...owner.admin,
-            pages: owner.admin.pages.map((page) => (page.path === 'pages/:id' || page.path === 'entries/:id') && page.component === editorComponent
-              ? { ...page, component: visualEditor } : page),
-          },
-          async register(app, context) {
-            await owner.register?.(app, context);
-            app.get('/canvas', { onRequest: context.auth.requirePermission('entries.edit') }, async () => ({ blocks: catalog }));
-          },
-          async public(app, context) {
-            await owner.public?.(app, context);
-            const { locales, defaultLocale, types } = profileFor(context.site);
-            const site = { ...context.site, locales, defaultLocale, archiveEnabled: true };
-            registerCanvasPreview(app, { ...context, site }, storeFor(context), blocks, {
-              locales, defaultLocale, types: types.map(({ name }) => name),
-            });
-          },
-        };
       },
       blocks: blocks.list()
         .filter(({ name }) => Object.hasOwn(components, name))
@@ -210,12 +201,13 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         { path: 'menus', component: fileURLToPath(new URL('../admin/MenusPage.svelte', import.meta.url)) },
         { path: 'redirects', component: fileURLToPath(new URL('../admin/RedirectsPage.svelte', import.meta.url)) },
         { path: 'pages', component: fileURLToPath(new URL('../admin/EntriesPage.svelte', import.meta.url)) },
-        { path: 'pages/new', component: editorComponent },
-        { path: 'pages/:id', component: editorComponent },
+        { path: 'pages/new', component: editorComponent, standalone },
+        { path: 'pages/:id', component: editorComponent, standalone },
         ...extension.admin.pages,
       ],
     },
   });
+  return cms;
 }
 
 export const cmsModule = createCmsModule();

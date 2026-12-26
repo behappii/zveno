@@ -214,11 +214,54 @@ async function checkContextMove(page: Page) {
   }), 'The moved heading must remain focused and intersect the canvas viewport');
 }
 
+async function checkCmsPageScreen(page: Page) {
+  const back = page.getByRole('link', { name: /Страницы/ });
+  await back.waitFor();
+  assert.equal(await back.getAttribute('href'), '/admin/cms/pages');
+  assert.equal(await page.getByRole('navigation', { name: 'Разделы админки' }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: /Визуальный редактор|Обычный редактор/ }).count(), 0);
+  await page.getByRole('textbox', { name: 'Заголовок страницы' }).waitFor();
+  await page.getByRole('textbox', { name: 'Адрес', exact: true }).waitFor();
+}
+
+async function checkNewCmsPage(page: Page) {
+  await checkCmsPageScreen(page);
+  const creations: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/cms/entries') {
+      creations.push(request.postDataJSON());
+    }
+  });
+  await page.getByRole('textbox', { name: 'Заголовок страницы' }).fill('Новая страница');
+  await page.getByRole('region', { name: 'Холст' }).getByRole('button', { name: 'Добавить блок' }).press('Enter');
+  const preview = page.waitForRequest((request) => request.method() === 'POST'
+    && new URL(request.url()).pathname === '/api/cms/preview/page');
+  await page.getByRole('button', { name: 'Первый экран', exact: true }).press('Enter');
+  const draft = (await preview).postDataJSON();
+  assert.equal(draft.title, 'Новая страница');
+  assert.equal(draft.document.roots.length, 1);
+  assert.equal(draft.document.roots[0].type, 'cms/hero');
+  const canvas = page.frameLocator('iframe[title="Предпросмотр страницы"]');
+  await canvas.getByRole('button', { name: 'Первый экран', exact: true }).waitFor();
+  assert.deepEqual(creations, [], 'Opening the editor and previewing a draft must not create an entry');
+  await page.getByRole('button', { name: 'Сохранить', exact: true }).click();
+  await page.waitForURL(/\/admin\/cms\/pages\/1$/);
+  await checkCmsPageScreen(page);
+  await canvas.getByRole('button', { name: 'Первый экран', exact: true }).waitFor();
+  assert.equal(creations.length, 1);
+  assert.partialDeepStrictEqual(creations[0], {
+    title: 'Новая страница', slug: 'novaya-stranitsa', type: 'page', blocks: [{ type: 'hero', version: 1 }],
+  });
+  await page.getByRole('link', { name: /Страницы/ }).click();
+  await page.waitForURL(/\/admin\/cms\/pages$/);
+  await page.getByRole('link', { name: 'Новая страница', exact: true }).waitFor();
+}
+
 const widths = [320, 390, 1280, 1440] as const;
 const scenarios = [
   { mode: 'page', viewports: widths },
   { mode: 'template', viewports: [1280] },
-  { mode: 'cms', viewports: [390] },
+  { mode: 'cms', viewports: [390, 1440] },
 ] as const;
 
 for (const { mode, viewports } of scenarios) {
@@ -286,6 +329,9 @@ for (const { mode, viewports } of scenarios) {
       await reload.click();
       await canvas.getByText(/Квартира у моря/).waitFor();
     } else if (mode === 'cms') {
+      await checkCmsPageScreen(page);
+      await page.getByRole('button', { name: 'Опубликовать', exact: true }).waitFor();
+      await page.setViewportSize({ width: 390, height: 900 });
       await checkContext(page, mode);
       await canvas.getByRole('button').first().click();
       const properties = button('Свойства');
@@ -315,8 +361,6 @@ for (const { mode, viewports } of scenarios) {
       await page.keyboard.press('Escape');
       assert.equal(await properties.getAttribute('aria-expanded'), 'false');
 
-      const editorDialog = page.locator('dialog[aria-labelledby="visual-editor-title"]');
-      const visualEditor = button('Визуальный редактор');
       await page.setViewportSize({ width: 1280, height: 900 });
       const field = await button('Заменить').elementHandle();
       await actions.press('Enter');
@@ -326,10 +370,9 @@ for (const { mode, viewports } of scenarios) {
       await page.locator('[role="menu"]').waitFor({ state: 'detached' });
       assert.ok(await field.evaluate(el => el.isConnected), 'Hiding the inspector must keep its fields mounted');
       await page.keyboard.press('Escape');
-      await editorDialog.waitFor({ state: 'hidden' });
+      await checkCmsPageScreen(page);
 
       await page.setViewportSize({ width: 390, height: 900 });
-      await visualEditor.click();
       await canvas.getByRole('button').first().click();
       await properties.tap();
       const originalActions = await actions.getAttribute('id');
@@ -343,7 +386,7 @@ for (const { mode, viewports } of scenarios) {
       assert.ok(await actions.evaluate(el => el === document.activeElement), 'Duplicating must focus the new block actions');
       await page.keyboard.press('Escape');
       assert.equal(await properties.getAttribute('aria-expanded'), 'false');
-      assert.ok(await editorDialog.isVisible());
+      await checkCmsPageScreen(page);
 
       await properties.tap();
       for (const remaining of [1, 0]) {
@@ -359,10 +402,8 @@ for (const { mode, viewports } of scenarios) {
       }
       await page.keyboard.press('Escape');
       assert.equal(await properties.getAttribute('aria-expanded'), 'false');
-      assert.ok(await editorDialog.isVisible());
       await page.keyboard.press('Escape');
-      await editorDialog.waitFor({ state: 'hidden' });
-      assert.ok(await visualEditor.evaluate(el => el === document.activeElement));
+      await checkCmsPageScreen(page);
     } else {
       for (const width of ['390', '768', '1280', 'auto']) {
         await trigger.click();
@@ -378,6 +419,15 @@ for (const { mode, viewports } of scenarios) {
       await checkCommands(page);
       await checkContext(page, mode);
     }
+  } finally {
+    await close();
+  }
+}
+
+{
+  const { page, close } = await openEditor('cms-new', 390);
+  try {
+    await checkNewCmsPage(page);
   } finally {
     await close();
   }

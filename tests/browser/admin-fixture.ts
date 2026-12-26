@@ -6,14 +6,12 @@ import Fastify from 'fastify';
 import { chromium, type Browser, type Page, type Request } from 'playwright';
 import { build } from 'vite';
 import { properties } from '../../examples/real-estate/data.ts';
-import { realEstate } from '../../examples/real-estate/index.ts';
 import { registerPropertyPhotos } from '../../examples/real-estate/photos.ts';
 import { siteConfig } from '../../examples/real-estate/site.config.ts';
 import type { CatalogResponse } from '../../modules/builder/admin/pages.ts';
-import { withBuilder } from '../../modules/builder/src/index.ts';
 import type { DraftInput } from '../../modules/builder/admin/session.ts';
 import type { DocumentRecord } from '../../modules/builder/src/store.ts';
-import type { BlocksResponse, EntryDetails, TypesResponse } from '../../modules/cms/admin/lib/types.ts';
+import type { EntryDetails, TypesResponse } from '../../modules/cms/admin/lib/types.ts';
 import { createCmsModule } from '../../modules/cms/src/index.ts';
 import { adminViteConfig } from '../../packages/admin/src/build/config.ts';
 import type { MediaItem, MediaPageResult } from '../../packages/admin/src/lib/media.ts';
@@ -23,7 +21,7 @@ import type { BuilderDocument } from '../../packages/block-kit/src/document.ts';
 import { registerAdmin } from '../../packages/kernel/src/admin-static.ts';
 import type { ModuleDefinition } from '../../packages/module-kit/src/index.ts';
 
-type Mode = 'page' | 'template' | 'cms';
+type Mode = 'page' | 'template' | 'cms' | 'cms-new';
 
 const session: Session = {
   user: {
@@ -89,6 +87,7 @@ function preview(request: Request) {
       'builder/heading': `<h2>${text}</h2>`,
       'builder/text': `<p>${text}</p>`,
       'real-estate/price': property ? `<p>${property.title}: ${property.price.toLocaleString('ru-RU')} ₽</p>` : '',
+      'cms/hero': `<h2>${escapeHtml(String(props.title || 'Первый экран'))}</h2>`,
       'cms/image': `<img src="${media.url}" alt="${media.alt.ru}" width="240">`,
     }[type];
     return `<section data-builder-id="${escapeHtml(id)}">${content ?? ''}</section>`;
@@ -99,14 +98,9 @@ function preview(request: Request) {
 
 function apiResponses(mode: Mode, modules: readonly ModuleDefinition[]) {
   const responses = new Map<string, unknown>([['GET /api/auth/session', session]]);
-  if (mode === 'cms') {
+  if (mode === 'cms' || mode === 'cms-new') {
     const canvas = describeCatalog(collectBlocks(modules.filter(({ name }) => name === 'cms')));
     responses.set('GET /api/cms/canvas', { blocks: canvas });
-    responses.set('GET /api/cms/blocks', {
-      blocks: canvas.map(({ key, label, version, fields }) => ({
-        name: key.slice('cms/'.length), label, version, fields: [...fields],
-      })),
-    } satisfies BlocksResponse);
     responses.set('GET /api/cms/types', {
       ...locales, types: [{ name: 'page', label: 'Страница', fields: [] }], taxonomies: [],
     } satisfies TypesResponse);
@@ -196,14 +190,22 @@ export async function openAdmin(options: {
 }
 
 export async function openEditor(mode: Mode, width: number): Promise<{ page: Page; close: () => Promise<void> }> {
-  const modules = mode === 'cms' ? withBuilder([createCmsModule(), realEstate]) : siteConfig.modules;
+  const cms = mode === 'cms' || mode === 'cms-new';
+  const modules = cms ? [createCmsModule()] : siteConfig.modules;
   const responses = apiResponses(mode, modules);
-  const previewPath = (mode === 'cms' ? cmsPath : builderPath) + '/preview';
+  const previewPath = (cms ? cmsPath : builderPath) + '/preview';
   const admin = await openAdmin({
-    modules, width, hasTouch: mode === 'cms',
-    path: mode === 'cms' ? '/admin/cms/pages/1' : '/admin/builder/pages/1',
+    modules, width, hasTouch: cms,
+    path: cms ? `/admin/cms/pages/${mode === 'cms-new' ? 'new' : 1}` : '/admin/builder/pages/1',
     respond(request, key) {
       if (key === `POST ${previewPath}`) return { json: preview(request) };
+      if (mode === 'cms-new' && key === 'POST /api/cms/preview/page') return { json: preview(request) };
+      if (mode === 'cms-new' && key === 'POST /api/cms/entries') {
+        const entry = { ...cmsRecord, ...request.postDataJSON() } as EntryDetails;
+        responses.set(`GET ${cmsPath}`, entry);
+        responses.set('GET /api/cms/entries', { items: [entry], page: 1, perPage: 20, total: 1 });
+        return { status: 201, json: entry };
+      }
       if (mode === 'page' && key === `PUT ${builderPath}/draft`) {
         const { document, title, expectedRevision } = request.postDataJSON() as DraftInput;
         return { json: { ...pageRecord, document, title, revision: expectedRevision + 1 } };
@@ -212,8 +214,11 @@ export async function openEditor(mode: Mode, width: number): Promise<{ page: Pag
     },
   });
   try {
-    if (mode === 'cms') await admin.page.getByRole('button', { name: 'Визуальный редактор' }).click();
-    await admin.page.frameLocator('iframe[title="Предпросмотр страницы"]').getByRole('button').first().waitFor();
+    if (mode === 'cms-new') {
+      await admin.page.getByText('Начните с первого блока', { exact: true }).waitFor();
+    } else {
+      await admin.page.frameLocator('iframe[title="Предпросмотр страницы"]').getByRole('button').first().waitFor();
+    }
     return admin;
   } catch (error) {
     try {

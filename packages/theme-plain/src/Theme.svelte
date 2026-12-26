@@ -20,7 +20,7 @@
   $: journal = props.locale === props.site.defaultLocale ? '/blog' : `/${props.locale}/blog`;
   $: showJournal = props.site.archiveEnabled !== false && Object.hasOwn(templateComponents, 'cms/archive');
   $: activeTemplate = templateComponents[template];
-  $: editing = template === 'builder/page' && props.builderPage?.roots.some((node) => node.id);
+  $: editing = props.canvasPreview || (template === 'builder/page' && props.builderPage?.roots.some((node) => node.id));
   $: accent = typeof props.themeSettings?.accent === 'string' ? props.themeSettings.accent : '#7A4DE8';
   $: logo = typeof props.themeSettings?.logo === 'object' ? props.themeSettings.logo : { src: `${props.assetBase}/plain-logo.png`, width: 48, height: 48, alt: siteName };
 </script>

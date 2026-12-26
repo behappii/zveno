@@ -1,3 +1,4 @@
+import { canonicalJson } from './canonical-json.ts';
 import { z } from 'zod';
 import type { BlockDefinition } from './define.ts';
 import { normalizeProps, propsSchema } from './fields.ts';
@@ -53,15 +54,7 @@ export type ValidateResult = {
   skipped: Set<number>;
 };
 
-// Сравнение по содержимому без учёта порядка ключей.
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
-  if (value !== null && typeof value === 'object') {
-    const record = value as Record<string, unknown>;
-    return `{${Object.keys(record).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`).join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'null';
-}
+export { canonicalJson };
 
 export type BlockRegistry = {
   get(name: string): BlockDefinition | undefined;

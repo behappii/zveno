@@ -53,7 +53,7 @@ export function actor(request: FastifyRequest) {
 
 export function registerCmsApi(
   app: FastifyInstance,
-  deps: EntryRouteContext & { blocks: BlockRegistry; extension?: CmsEntryExtension },
+  deps: EntryRouteContext & { blocks: BlockRegistry; textEditor?: boolean; extension?: CmsEntryExtension },
 ) {
   const { service, auth, blocks, profile, invalidateHtmlCache } = deps;
   const entryFields = {
@@ -72,6 +72,7 @@ export function registerCmsApi(
   const canDelete = { onRequest: auth.requirePermission('entries.delete') };
 
   routes.get('/types', async () => ({
+    ...(deps.textEditor === false && { postEditor: 'canvas' }),
     locales: profile.locales,
     defaultLocale: profile.defaultLocale,
     types: profile.types,

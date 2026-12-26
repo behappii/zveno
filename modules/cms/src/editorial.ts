@@ -35,8 +35,8 @@ export const editorial: CmsEntryExtension = {
     ],
     pages: [
       { path: 'entries', component: fileURLToPath(new URL('../admin/EntriesPage.svelte', import.meta.url)) },
-      { path: 'entries/new', component: editorComponent },
-      { path: 'entries/:id', component: editorComponent },
+      { path: 'entries/new', component: editorComponent, standalone: true },
+      { path: 'entries/:id', component: editorComponent, standalone: true },
       { path: 'terms', component: fileURLToPath(new URL('../admin/TermsPage.svelte', import.meta.url)) },
       { path: 'terms/new', component: termPage },
       { path: 'terms/:id', component: termPage },

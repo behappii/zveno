@@ -14,15 +14,16 @@ function adminComponent(cms: ModuleDefinition, path: string) {
   return match.route.component;
 }
 
-test('CMS mounts the editorial UI for pages and posts, with the visual editor available after creation', () => {
-  const cms = createCmsModule();
-  const [withVisualEditor] = withBuilder([cms]);
-
-  for (const section of ['pages', 'entries']) {
-    assert.match(adminComponent(cms, `${section}/new`), /\/EditorialEntryPage\.svelte$/);
-    assert.match(adminComponent(cms, `${section}/1`), /\/EditorialEntryPage\.svelte$/);
-    assert.equal(adminComponent(withVisualEditor, `${section}/new`), adminComponent(cms, `${section}/new`));
-    assert.match(adminComponent(withVisualEditor, `${section}/1`), /\/VisualEntryPage\.svelte$/);
+test('CMS opens both editors directly, including new drafts without a builder module', () => {
+  const base = createCmsModule();
+  for (const cms of [base, withBuilder([base])[0]]) {
+    for (const section of ['pages', 'entries']) {
+      for (const id of ['new', '1']) {
+        assert.match(adminComponent(cms, `${section}/${id}`), /\/EditorialEntryPage\.svelte$/);
+        const path = `${section}/${id === '1' ? ':id' : id}`;
+        assert.equal(cms.admin?.pages.find(page => page.path === path)?.standalone, true, path);
+      }
+    }
   }
 });
 

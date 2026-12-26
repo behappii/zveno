@@ -13,12 +13,13 @@
 
   let {
     endpoint, document, title, slug, data, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock,
-    canAppend, inlineText, ontext, oninlinedirty, oncontext, oncontextclose,
+    canAppend, inlineText, ontext, oninlinedirty, oncontext, oncontextclose, previewLocale,
   }: {
     endpoint: string;
     document: BuilderDocument;
     title: string;
     slug?: string;
+    previewLocale?: string;
     data?: Record<string, unknown>;
     width: Width;
     selectedId: string | null;
@@ -79,11 +80,12 @@
 
   $effect(() => {
     retry;
+    endpoint;
     if (!document.roots.length) {
       html = '';
       return;
     }
-    const input = { document, title, slug, data };
+    const input = { document, title, slug, data, locale: previewLocale };
     pending = true;
     const timer = setTimeout(() => { void preview.request(input); }, 250);
     return () => {

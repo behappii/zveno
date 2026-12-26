@@ -7,6 +7,7 @@ import { publicPath } from '../paths.ts';
 const assets = new Map<string, { url: URL; type: string }>([
   ['zveno.css', { url: new URL('../../../../design/system/zveno.css', import.meta.url), type: 'text/css; charset=utf-8' }],
   ['contact.css', { url: new URL('../../templates/contact.css', import.meta.url), type: 'text/css; charset=utf-8' }],
+  ['canvas.css', { url: new URL('../../../../packages/block-kit/src/canvas.css', import.meta.url), type: 'text/css; charset=utf-8' }],
   ['tokens.css', { url: new URL('../../../../design/system/tokens.css', import.meta.url), type: 'text/css; charset=utf-8' }],
   ['search.css', { url: new URL('../../templates/search.css', import.meta.url), type: 'text/css; charset=utf-8' }],
   ['fallback.css', { url: new URL('./fallback.css', import.meta.url), type: 'text/css; charset=utf-8' }],

@@ -20,7 +20,10 @@
     "templateAssets": {
       "cms/search": { "search.css": "modules/cms/templates/search.css" },
       "cms/taxonomy": { "taxonomy.css": "modules/cms/templates/taxonomy.css" },
-      "builder/page": { "builder.css": "modules/builder/templates/builder.css" }
+      "builder/page": {
+        "builder.css": "modules/builder/templates/builder.css",
+        "builder-canvas.css": "packages/block-kit/src/canvas.css"
+      }
     }
   }
 }

@@ -127,6 +127,7 @@ export type ContactCopy = {
 
 export type TemplateProps = {
   builderPage?: BuilderPageData;
+  canvasPreview?: boolean;
   form?: ContactFormData;
   search?: {
     q: string; page: number; perPage: number; total: number;

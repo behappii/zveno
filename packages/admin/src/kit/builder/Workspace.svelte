@@ -18,7 +18,7 @@
 
   let {
     editor, history, catalog, endpoint, title, locale, view, disabled, errors, flat = false, slug, data, showPreview = true,
-    oninlinedirty,
+    oninlinedirty, previewLocale,
   }: {
     editor: EditorCommands;
     history: History;
@@ -33,6 +33,7 @@
     slug?: string;
     data?: Record<string, unknown>;
     showPreview?: boolean;
+    previewLocale?: string;
     oninlinedirty?: (dirty: boolean) => void;
   } = $props();
 
@@ -47,7 +48,7 @@
   const document = $derived(history.document);
   const roots = $derived(document.roots);
   const width = $derived($view.width);
-  const preview = $derived({ document, endpoint, slug, data, width });
+  const preview = $derived({ document, endpoint, slug, data, width, previewLocale });
   let context = $state.raw<{ target: ContextTarget; items: readonly MenuAction[]; preview: typeof preview } | null>(null);
   const activeContext = $derived(context?.preview === preview && showPreview && !drawer
     && context.target.id === history.selectedId ? context : null);
@@ -264,11 +265,12 @@
   </div>
   <div class="preview" inert={drawer}>
     {#if showPreview}
-      {#key slug}
+      {#key flat ? null : slug}
         <Canvas bind:this={canvas} {endpoint} {document} {title} {slug} {data} {width} {disabled}
           selectedId={history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor.select(id); }}
           onfirst={() => openLibrary()} ondropblock={dropBlock} canAppend={canAppendTo}
-          {inlineText} ontext={saveInlineText} {oninlinedirty} oncontext={openContext} oncontextclose={closeContext} />
+          {inlineText} ontext={saveInlineText} {oninlinedirty} oncontext={openContext} oncontextclose={closeContext}
+          {previewLocale} />
       {/key}
     {:else}
       <p class="adm-notice" role="status">Выберите объект в меню «Предпросмотр», чтобы увидеть шаблон.</p>

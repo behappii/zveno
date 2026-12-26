@@ -7,6 +7,7 @@ import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
 import { createTestApp, origin } from './helpers/app.ts';
 import { MemoryBuilderStore } from './helpers/builder.ts';
 import { fromCanvas, toCanvas } from '../modules/cms/src/builder-adapter.ts';
+import { editorial } from '../modules/cms/src/editorial.ts';
 import { cmsBlocks } from '../modules/cms/src/blocks/definitions.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { collectBlocks, createCatalogRegistry } from '../packages/block-kit/src/catalog.ts';
@@ -73,10 +74,10 @@ test('the common controls accept the same CMS image, group and rich text fields 
   assert.deepEqual(fromEditorDoc(toEditorDoc(doc)), doc);
 });
 
-test('the visual CMS editor is opt-in and does not replace a module’s own editor', () => {
+test('the CMS editor works standalone and does not replace a module’s own editor', () => {
   const cms = createCmsModule();
   const component = (owner: ModuleDefinition) => owner.admin?.pages.find(({ path }) => path === 'pages/:id')?.component;
-  assert.match(component(withBuilder([cms])[0])!, /VisualEntryPage\.svelte$/);
+  assert.equal(component(withBuilder([cms])[0]), component(cms));
   assert.match(component(cms)!, /\/EditorialEntryPage\.svelte$/);
   const extended = createCmsModule({ entryExtension: {
     editorComponent: '/module/Entry.svelte', admin: { menu: [], pages: [] },
@@ -86,12 +87,52 @@ test('the visual CMS editor is opt-in and does not replace a module’s own edit
   assert.equal(component(withBuilder([extended])[0]), '/module/Entry.svelte');
 });
 
+function previewModule(cms: ReturnType<typeof createCmsModule>): ModuleDefinition {
+  // The public hook checks for existing reserved page addresses at startup.
+  const db = { select: () => ({ from: () => ({ where: async () => [] }) }) };
+  return { ...cms, public: (app, context) => cms.public(app, { ...context, db }) };
+}
+
+test('an extension reusing the built-in editor retains standalone routes and the canvas API', async (t) => {
+  const post = editorial.contentTypes.find(type => type.name === 'post')!;
+  const cms = createCmsModule({ entryExtension: { ...editorial, taxonomies: [], contentTypes: [
+    { ...post, fields: [...post.fields, { name: 'rating', type: 'number', label: 'Рейтинг' }] },
+  ] } });
+  assert.equal(cms.admin?.pages.find(page => page.path === 'pages/new')?.standalone, true);
+  const { app, login } = await createTestApp({
+    modules: [previewModule(cms)],
+    public: { assetBase: '/theme', render: () => ({ head: '', body: 'preview' }) },
+  });
+  t.after(() => app.close());
+  const { headers } = await login('author@zveno.local');
+  assert.equal((await app.inject({ url: '/api/cms/canvas', headers })).statusCode, 200);
+  const preview = await app.inject({
+    method: 'POST', url: '/api/cms/preview/post', headers,
+    payload: { locale: 'ru', title: 'Отзыв', data: { rating: 5 }, document: toCanvas([]) },
+  });
+  assert.equal(preview.statusCode, 200, preview.body);
+});
+
+test('a restricted CMS catalog opens posts on the canvas and keeps custom fields editable', async (t) => {
+  const cms = createCmsModule({ blocks: [
+    { name: 'custom', version: 1, label: 'Карта', fields: [{ name: 'name', type: 'text', label: 'Поле' }] },
+  ] });
+  const { app, login } = await createTestApp({ modules: [cms] });
+  t.after(() => app.close());
+  const { headers } = await login('author@zveno.local');
+  const types = (await app.inject({ url: '/api/cms/types', headers })).json();
+  assert.equal(types.postEditor, 'canvas');
+  const catalog = (await app.inject({ url: '/api/cms/canvas', headers })).json();
+  assert.deepEqual(catalog.blocks.map((item: { key: string }) => item.key), ['cms/custom']);
+  assert.equal(catalog.blocks[0].fields[0].name, 'name');
+});
+
 test('the built-in CMS previews posts with their own fields, locale and template', async (t) => {
   const entries = new MemoryEntryStore();
   const cms = createCmsModule({ entryStore: entries });
   const rendered: TemplateProps[] = [];
   const { app, login } = await createTestApp({
-    modules: withBuilder([{ ...cms, public: undefined }], { store: new MemoryBuilderStore() }),
+    modules: [previewModule(cms)],
     public: {
       assetBase: '/theme',
       render(template, input) {
@@ -133,7 +174,7 @@ test('authors preview only their own drafts through CMS and never write a builde
   const cms = createCmsModule({ entryStore: entries });
   const rendered: TemplateProps[] = [];
   const { app, login } = await createTestApp({
-    modules: withBuilder([{ ...cms, public: undefined }], { store: documents }),
+    modules: withBuilder([previewModule(cms)], { store: documents }),
     public: {
       assetBase: '/theme',
       render(template, input) {
