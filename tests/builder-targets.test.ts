@@ -7,6 +7,8 @@ import { createRealEstateModule } from '../examples/real-estate/index.ts';
 import { properties } from '../examples/real-estate/data.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import type { NewDocument } from '../modules/builder/src/store.ts';
+import { createCmsModule } from '../modules/cms/src/index.ts';
+import type { ModuleDefinition } from '../packages/module-kit/src/index.ts';
 import { buildSiteTheme } from '../scripts/lib/build-site-assets.ts';
 import { createTestApp } from './helpers/app.ts';
 import { MemoryBuilderStore } from './helpers/builder.ts';
@@ -143,6 +145,39 @@ test('rejects duplicate target paths, duplicate names and ambiguous or reserved 
   for (const path of ['/pages/:slug', '/api/:slug', '/:prefix/:slug', '/houses', '/*']) {
     assert.throws(() => site('other', path), /path/i);
   }
+});
+
+test('a template cannot shadow a CMS wildcard route, a taxonomy or a configured locale', async (t) => {
+  const cms: ModuleDefinition = {
+    ...createCmsModule({ entryExtension: {
+      editorComponent: '/module/Entry.svelte', admin: { menu: [], pages: [] },
+      permissions: [], contentTypes: [], registerRoutes() {},
+      taxonomies: [{ name: 'topic', hierarchical: false, contentTypes: ['post'] }],
+      public: { registerRoutes() {}, archive: async () => ({ head: '', body: '' }), navigation: async () => undefined },
+    } }),
+    // Keep the CMS wildcard dispatch without requiring the public content database.
+    public(app) { app.get('/*', async request => 'CMS ' + request.url); },
+  };
+  async function start(prefix: string, modules: ModuleDefinition[] = [cms]) {
+    const provider = createRealEstateModule();
+    provider.builder.targets[0].path = '/' + prefix + '/:slug';
+    const { app } = await createTestApp({
+      modules: withBuilder([...modules, provider], { store: new MemoryBuilderStore() }),
+      locales: ['ru', 'en'],
+      public: { assetBase: '/', render: () => ({ head: '', body: '' }) },
+    });
+    t.after(() => app.close());
+    return app;
+  }
+  const site = await start('properties');
+  for (const url of ['/blog/story', '/en/about', '/topic/news']) {
+    assert.equal((await site.inject(url)).body, 'CMS ' + url);
+  }
+  for (const prefix of ['blog', 'en', 'topic', 'search']) {
+    await assert.rejects(start(prefix), new RegExp('/' + prefix + '/:slug'));
+  }
+  await assert.rejects(start('en', []), /\/en\/:slug/);
+  await start('blog', []);
 });
 
 test('template creation offers only missing locale and target pairs, default language first', async () => {

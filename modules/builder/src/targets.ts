@@ -29,6 +29,18 @@ export function collectTargets(modules: readonly ModuleDefinition[]): Targets {
   return targets;
 }
 
+// Fastify prefers a parameterized route over a wildcard even when no template has been published.
+export function assertTargetPathsAvailable(
+  targets: Targets, modules: readonly ModuleDefinition[], locales: readonly string[],
+) {
+  for (const [key, { path }] of targets) {
+    const prefix = path.split('/')[1];
+    const reservedBy = locales.includes(prefix) ? 'site locale'
+      : modules.find(owner => owner.builder?.reservesPath?.(prefix, locales))?.name;
+    if (reservedBy) throw new Error(`Builder target ${key}: path ${path} is reserved by ${reservedBy}`);
+  }
+}
+
 export function documentCatalog(catalog: Catalog, document?: Pick<DocumentSummary, 'kind' | 'key'>): Catalog {
   const key = document?.kind === 'template' ? document.key : undefined;
   return new Map([...catalog].filter(([, block]) => !block.target || block.target === key));

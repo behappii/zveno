@@ -31,6 +31,8 @@ export type BuilderBlock = BlockDefinition & {
 export type BuilderDefinition = {
   // Opt in to extra routes or editor pages only when composed with withBuilder.
   activate?: (owner: ModuleDefinition) => ModuleDefinition;
+  // Protect a wildcard handler's public paths. The prefix is the first segment without slashes.
+  reservesPath?: (prefix: string, locales: readonly string[]) => boolean;
   blocks?: readonly BuilderBlock[];
   targets?: readonly BuilderTarget[];
 };

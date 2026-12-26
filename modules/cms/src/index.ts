@@ -8,7 +8,7 @@ import type { ContactConsent, SubmissionAdminStore } from './forms/types.ts';
 import { registerSiteApi } from './site/api.ts';
 import { createSiteService } from './site/service.ts';
 import { PostgresSiteEntryReader } from './site/store-postgres.ts';
-import { adminEntryPath } from './paths.ts';
+import { adminEntryPath, isReservedPageSlug } from './paths.ts';
 import { fileURLToPath } from 'node:url';
 import type { Database } from '../../../packages/db/src/index.ts';
 import { defineModule, type ModuleContext, type SiteContext } from '../../../packages/module-kit/src/index.ts';
@@ -149,6 +149,10 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     },
     blocks: components,
     builder: {
+      reservesPath(prefix, locales) {
+        return isReservedPageSlug(prefix, locales)
+          || Boolean(extension?.taxonomies.some(taxonomy => taxonomy.name === prefix));
+      },
       activate(owner) {
         if (extension || !owner.admin) return owner;
         const visualEditor = fileURLToPath(new URL('../admin/VisualEntryPage.svelte', import.meta.url));
