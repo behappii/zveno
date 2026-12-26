@@ -203,7 +203,7 @@ export class PostgresEntryStore implements EntryStore {
   async findByMediaId(mediaId: number) {
     return this.db.select({ id: entries.id, type: entries.type, title: entries.title, locale: entries.locale })
       .from(entries)
-      .where(sql`jsonb_path_exists(jsonb_build_array(${entries.blocks}, ${entries.seo}), 'strict $.** ? (@.mediaId == $id || @.imageMediaId == $id)', jsonb_build_object('id', ${mediaId}::int)) OR EXISTS (SELECT 1 FROM revisions r WHERE r.entry_id = ${entries.id} AND jsonb_path_exists(r.snapshot, 'strict $.** ? (@.mediaId == $id || @.imageMediaId == $id)', jsonb_build_object('id', ${mediaId}::int)))`)
+      .where(sql`jsonb_path_exists(jsonb_build_array(${entries.blocks}, ${entries.data}, ${entries.seo}), 'strict $.** ? (@.mediaId == $id || @.imageMediaId == $id)', jsonb_build_object('id', ${mediaId}::int)) OR EXISTS (SELECT 1 FROM revisions r WHERE r.entry_id = ${entries.id} AND jsonb_path_exists(r.snapshot, 'strict $.** ? (@.mediaId == $id || @.imageMediaId == $id)', jsonb_build_object('id', ${mediaId}::int)))`)
       .orderBy(entries.id);
   }
 }

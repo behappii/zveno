@@ -63,6 +63,18 @@ test('renders hero, rich-text and image with its own markup', async () => {
   assert.doesNotMatch(body, /block-fallback|zveno-mark/);
 });
 
+test('both themes render the prepared post cover outside the editable body', async () => {
+  const { props } = await fixture();
+  props.entry!.type = 'post';
+  props.entry!.data.cover = { src: '/media/cover.jpg', width: 900, height: 600, alt: 'Обложка', sources: [] };
+  for (const [name, version] of [['plain', '0.1.0'], ['default', '1.0.0']]) {
+    const theme = await loadTheme(name, version, 'dist/themes');
+    const { body } = await theme.render('cms/post', props);
+    assert.match(body, /src="\/media\/cover.jpg"/);
+    assert.match(body, /alt="Обложка"/);
+  }
+});
+
 test('escapes entry titles', async () => {
   const { theme, props } = await fixture();
   props.entry!.title = '<script>alert(1)</script>';

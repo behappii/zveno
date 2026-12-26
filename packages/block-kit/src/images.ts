@@ -61,7 +61,7 @@ function sourceSet(media: ResolvedMedia, format: 'avif' | 'webp') {
     .join(', ');
 }
 
-function toImageData(value: { mediaId: number; alt?: unknown }, media: ResolvedMedia, locale: string): ImageData {
+export function toImageData(value: { mediaId: number; alt?: unknown }, media: ResolvedMedia, locale: string): ImageData {
   const sources: ImageData['sources'] = [];
   for (const [format, type] of [['avif', 'image/avif'], ['webp', 'image/webp']] as const) {
     const srcset = sourceSet(media, format);

@@ -5,6 +5,7 @@ import { snapshotOf, seoSchema, type RevisionAction, type SeoFields } from '../r
 import { randomUUID } from 'node:crypto';
 import {
   ApiError,
+  MAX_DB_INTEGER,
   roleAtLeast,
   type AuthUser,
 } from '../../../../packages/module-kit/src/index.ts';
@@ -107,6 +108,16 @@ export function createEntryOperations(deps: EntryDependencies) {
       if (!(key in fields)) fields[key] = issue.message;
     }
     return data;
+  }
+
+  async function checkCover(type: string, data: Record<string, unknown>, fields: Fields) {
+    const id = data.imageMediaId;
+    if (type !== 'post' || id === undefined || Object.keys(fields).length) return;
+    if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || id > MAX_DB_INTEGER) {
+      fields['data.imageMediaId'] = 'Недопустимый номер обложки.';
+      return;
+    }
+    if (!(await deps.media.exists([id])).has(id)) fields['data.imageMediaId'] = 'Обложка не найдена в медиатеке.';
   }
 
   // existing — блоки записи до правки: их неизменённые копии принимаются как есть,
@@ -248,6 +259,7 @@ export function createEntryOperations(deps: EntryDependencies) {
         const fields: Fields = {};
         if (!deps.locales.includes(input.locale)) fields.locale = 'Неизвестный язык.';
         const data = checkData(input.type, input.data, fields);
+        await checkCover(input.type, data, fields);
         checkSlug(input.type, input.slug, fields);
         const blocks = input.blocks === undefined ? [] : await checkBlocks(input.blocks, fields);
         const seo = await checkSeo(input.seo, fields);
@@ -297,7 +309,10 @@ export function createEntryOperations(deps: EntryDependencies) {
           checkSlug(entry.type, input.slug, fields);
           patch.slug = input.slug;
         }
-        if (input.data !== undefined) patch.data = checkData(entry.type, input.data, fields);
+        if (input.data !== undefined) {
+          patch.data = checkData(entry.type, input.data, fields);
+          await checkCover(entry.type, patch.data, fields);
+        }
         if (input.blocks !== undefined) patch.blocks = await checkBlocks(input.blocks, fields, entry.blocks);
         if (Object.keys(fields).length) throw invalid(fields);
 
@@ -318,6 +333,7 @@ export function createEntryOperations(deps: EntryDependencies) {
         ensureUpgradable(entry);
         const fields: Fields = {};
         await checkSeo(entry.seo, fields);
+        await checkCover(entry.type, entry.data, fields);
         if (Object.keys(fields).length) throw invalid(fields);
         const at = nextTimestamp(entry);
         return audit(store, await store.update(id, {

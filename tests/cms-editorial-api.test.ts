@@ -147,6 +147,29 @@ test('a stale token or a revision from another entry cannot overwrite newer cont
   assert.deepEqual(await history(entry.id), before);
 });
 
+test('a post cover is independent of SEO and must reference a real image', async (t) => {
+  const { app, call, create, editor, mutate, history } = await setup(t);
+  const body = multipart([{ name: 'file', filename: 'cover.png', type: 'image/png', data: await png(8, 8) }]);
+  const upload = await app.inject({
+    method: 'POST', url: '/api/media', headers: { ...editor.headers, 'content-type': body.contentType }, payload: body.payload,
+  });
+  const [image] = upload.json().created;
+  const post = await create('covered', { data: { imageMediaId: image.id } });
+  assert.equal(post.data.imageMediaId, image.id);
+  assert.equal(post.seo.imageMediaId, undefined);
+  for (const id of [-1, 1.75, 2147483648, image.id + 1]) {
+    const invalid = await call('PATCH', `/entries/${post.id}`, { expectedUpdatedAt: post.updatedAt, data: { imageMediaId: id } });
+    assert.equal(invalid.statusCode, 400, invalid.body);
+    assert.ok(invalid.json().error.fields['data.imageMediaId']);
+  }
+  await mutate(post, 'update', { data: {} });
+  const first = (await history(post.id)).items[1];
+  const previous = await call('GET', `/entries/${post.id}/revisions/${first.id}`);
+  assert.equal(previous.json().snapshot.data.imageMediaId, image.id);
+  const used = await app.inject({ method: 'DELETE', url: `/api/media/${image.id}`, headers: editor.headers });
+  assert.equal(used.statusCode, 409);
+});
+
 test('revision images remain in use and missing files prevent restoration', async (t) => {
   const { app, call, create, mutate, history, mediaStore, storage, editor } = await setup(t);
   const body = multipart(await Promise.all(['image.png', 'seo.png'].map(async (filename) => ({

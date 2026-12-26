@@ -1,7 +1,8 @@
 <script lang="ts">
   import Blocks from '../../../packages/theme-kit/src/Blocks.svelte';
   import { blockComponents } from 'virtual:zveno-registry';
-  import { formatDate, textValue, type TemplateProps } from '../../../packages/theme-kit/src/index';
+  import { formatDate, isImageData, textValue, type TemplateProps } from '../../../packages/theme-kit/src/index';
+  import Picture from '../../../packages/theme-kit/src/Picture.svelte';
   export let props: TemplateProps;
   $: prefix = props.locale === props.site.defaultLocale ? '' : `/${props.locale}`;
   $: alternate = props.translations?.find((item) => item.locale !== props.locale);
@@ -24,6 +25,9 @@
   {/if}
   </div>
   <div class="post-body">
+  {#if isImageData(props.entry?.data.cover)}
+    <figure class="content-image"><Picture image={props.entry.data.cover} loading="eager" /></figure>
+  {/if}
   <Blocks blocks={props.entry?.blocks ?? []} registry={blockComponents} locale={props.locale} assetBase={props.assetBase} versions={props.blockVersions ?? {}} />
   {#if props.navigation?.previous || props.navigation?.next}
     <nav class="post-neighbours" aria-label={props.locale === 'en' ? 'Adjacent posts' : 'Соседние записи'}>

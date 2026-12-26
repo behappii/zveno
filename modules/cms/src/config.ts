@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_DB_INTEGER } from '../../../packages/module-kit/src/index.ts';
 import { slugPattern } from './paths.ts';
 import type { TaxonomyDefinition } from './taxonomies/types.ts';
 import {
@@ -24,6 +25,7 @@ export const postTypes = [
     fields: [
       { name: 'excerpt', label: 'Анонс', type: 'textarea' },
       { name: 'kind', label: 'Метка', type: 'text' },
+      { name: 'imageMediaId', label: 'Обложка', type: 'number' },
     ],
   }),
 ] as const satisfies readonly ContentTypeDefinition[];
@@ -51,7 +53,9 @@ export const blockSchema = z.object({
 export function schemaForType(definition: ContentTypeDefinition) {
   const shape: Record<string, z.ZodType> = {};
   for (const field of definition.fields) {
-    const schema = fieldSchemas[field.type];
+    const schema = definition.name === 'post' && field.name === 'imageMediaId'
+      ? z.number().int().positive().max(MAX_DB_INTEGER)
+      : fieldSchemas[field.type];
     shape[field.name] = field.required ? schema : schema.optional();
   }
   return z.object(shape).strict();

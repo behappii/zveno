@@ -171,7 +171,7 @@ test('default CMS publishes posts, translations, category and tag archives with 
   const post = await f.post({
     slug: 'release',
     title: 'New release',
-    data: { excerpt: 'Release summary', kind: 'Changelog' },
+    data: { excerpt: 'Release summary', kind: 'Changelog', imageMediaId: image.id },
     seo: { title: 'Release SEO title', description: 'Release SEO description', imageMediaId: image.id, noindex: false },
     termIds: [category.id, tag.id],
   });
@@ -200,6 +200,7 @@ test('default CMS publishes posts, translations, category and tag archives with 
 
   const ruPost = await f.render('/blog/release', 'cms/post');
   assert.equal(ruPost.props?.entry?.title, post.title);
+  assert.equal((ruPost.props?.entry?.data.cover as { src?: string })?.src, image.url);
   assert.equal(ruPost.props?.navigation?.next?.href, '/blog/next-release');
   assert.ok(ruPost.html.includes('<title>Release SEO title</title>'));
   assert.ok(ruPost.html.includes('content="Release SEO description"'));

@@ -244,7 +244,7 @@ export class MemoryEntryStore implements EntryStore {
   }
   async findByMediaId(mediaId: number) {
     return this.rows
-      .filter((row) => hasMediaId([row.blocks, row.seo, ...this.revisions.filter((r) => r.entryId === row.id).map((r) => r.snapshot)], mediaId))
+      .filter((row) => hasMediaId([row.blocks, row.data, row.seo, ...this.revisions.filter((r) => r.entryId === row.id).map((r) => r.snapshot)], mediaId))
       .sort((a, b) => a.id - b.id)
       .map(({ id, type, title, locale }) => ({ id, type, title, locale }));
   }
