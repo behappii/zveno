@@ -7,11 +7,11 @@ import type { PostgresPublicContentStore } from './store-postgres.ts';
 export async function renderBlogArchive(
   props: TemplateProps,
   theme: PublicServices,
-  store: Pick<PostgresPublicContentStore, 'all' | 'translationLocales'>,
+  store: Pick<PostgresPublicContentStore, 'all' | 'archiveTranslations'>,
 ) {
   const { locales, defaultLocale } = props.site;
   const archive = await store.all(props.locale, 'post');
-  const publishedTranslations = await store.translationLocales(archive.map((entry) => entry.translationGroup));
+  const publishedTranslations = archive.length ? await store.archiveTranslations(props.locale, 'post') : [];
   const languages = new Map<string, Set<string>>();
   for (const { group, locale } of publishedTranslations) {
     const available = languages.get(group) ?? new Set<string>();
@@ -24,7 +24,7 @@ export async function renderBlogArchive(
       ...entry,
       data: {
         ...entry.data,
-        availableLocales: locales.filter((locale) => languages.get(entry.translationGroup)?.has(locale))
+        availableLocales: locales.filter((locale) => locale === entry.locale || languages.get(entry.translationGroup)?.has(locale))
           .map((locale) => locale.toUpperCase()),
       },
     })),
@@ -36,12 +36,11 @@ export async function renderBlogArchive(
   }, theme);
 }
 
-export async function postNavigation(entry: ContentEntry, store: Pick<PostgresPublicContentStore, 'all'>, defaultLocale: string) {
+export async function postNavigation(entry: ContentEntry, store: Pick<PostgresPublicContentStore, 'postNeighbours'>, defaultLocale: string) {
   if (entry.type !== 'post') return undefined;
-  const posts = await store.all(entry.locale, 'post');
-  const index = posts.findIndex((post) => post.slug === entry.slug);
-  if (index < 0) return undefined;
-  const neighbour = (post: ContentEntry | undefined) =>
-    post ? { title: post.title, href: publicPath(post, defaultLocale) } : undefined;
-  return { previous: neighbour(posts[index + 1]), next: neighbour(posts[index - 1]) };
+  const posts = await store.postNeighbours(entry);
+  if (!posts) return undefined;
+  const neighbour = (post?: Pick<ContentEntry, 'title' | 'slug'>) =>
+    post ? { title: post.title, href: publicPath({ type: 'post', locale: entry.locale, slug: post.slug }, defaultLocale) } : undefined;
+  return { previous: neighbour(posts.previous), next: neighbour(posts.next) };
 }

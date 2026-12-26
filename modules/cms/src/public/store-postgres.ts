@@ -4,14 +4,35 @@ import { createSiteService } from '../site/service.ts';
 import { PostgresSiteEntryReader } from '../site/store-postgres.ts';
 import { createSettingsService } from '../../../../packages/kernel/src/settings/service.ts';
 import { PostgresSettingsStore } from '../../../../packages/kernel/src/settings/store-postgres.ts';
-import { and, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { type Database } from '../../../../packages/db/src/index.ts';
 import type { ContentEntry, TranslationLink } from '../../../../packages/theme-kit/src/index.ts';
-import type { PublishedSeoEntry } from '../seo/types.ts';
-import type { EntryRecord } from '../entries/store.ts';
+import type { PublishedSeoEntry, SeoFields } from '../seo/types.ts';
+import type { RevisionSnapshot } from '../revisions/types.ts';
 import { entries, revisions, redirects } from '../schema.ts';
 import { parsePublicPath, publicPath } from '../paths.ts';
-import { assertPublicRouteAvailability, toPublicEntry, type PublicContentStore, type PublicStoreConfig } from './store.ts';
+import { assertPublicRouteAvailability, type PublicContentStore, type PublicStoreConfig } from './store.ts';
+
+const publishedRevision = and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId));
+const publishedFields = {
+  id: entries.id, type: entries.type, locale: entries.locale, translationGroup: entries.translationGroup,
+  publishedAt: entries.publishedAt, snapshot: revisions.snapshot, publishedRevisionAt: revisions.createdAt,
+};
+
+// Each query owns its decoded JSON. Never fetch the working copy or clone the full block tree.
+function publishedEntry(row: Pick<typeof entries.$inferSelect, 'id' | 'type' | 'locale' | 'translationGroup' | 'publishedAt'> & {
+  snapshot: RevisionSnapshot; publishedRevisionAt: Date;
+}): PublishedSeoEntry {
+  const { snapshot, ...entry } = row;
+  return {
+    ...entry, status: 'published', title: snapshot.title, slug: snapshot.slug,
+    data: snapshot.data, blocks: snapshot.blocks, seo: snapshot.seo ?? { noindex: false },
+    ...(snapshot.termIds === undefined ? {} : { termIds: snapshot.termIds }),
+  };
+}
+
+// Keep the predicate literal so PostgreSQL can use the partial indexes with generic plans.
+const published = and(sql`${entries.status} = 'published'`, isNotNull(entries.publishedRevisionId));
 
 export class PostgresPublicContentStore implements PublicContentStore {
   private readonly db: Database;
@@ -21,12 +42,11 @@ export class PostgresPublicContentStore implements PublicContentStore {
 
   async find(path: string): Promise<PublishedSeoEntry | null> {
     const route = parsePublicPath(path, this.config.locales, this.config.defaultLocale);
-    if ('reserved' in route || 'notFound' in route || 'archive' in route || !this.allowsType(route.type)) return null;
-    const [row] = await this.db.select({ entry: entries, snapshot: revisions.snapshot, publishedRevisionAt: revisions.createdAt }).from(entries).innerJoin(revisions, and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId))).where(and(
-      eq(entries.type, route.type), eq(entries.locale, route.locale),
-      sql`${revisions.snapshot}->>'slug' = ${route.slug}`, eq(entries.status, 'published'),
-    )).limit(1);
-    return row ? toPublicEntry({ ...row.entry, ...row.snapshot } as EntryRecord, this.config.locales, row.publishedRevisionAt) : null;
+    if ('reserved' in route || 'notFound' in route || 'archive' in route
+      || !this.config.locales.includes(route.locale) || !this.allowsType(route.type)) return null;
+    const [row] = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision)
+      .where(and(this.filter(route.locale, route.type), eq(entries.publishedSlug, route.slug))).limit(1);
+    return row?.snapshot.slug === route.slug ? publishedEntry(row) : null;
   }
 
   async resolveRedirect(path: string) {
@@ -51,7 +71,42 @@ export class PostgresPublicContentStore implements PublicContentStore {
   }
 
   private filter(locale: string, type: string) {
-    return and(isNotNull(entries.publishedRevisionId), eq(entries.status, 'published'), eq(entries.locale, locale), eq(entries.type, type));
+    return and(published, eq(entries.locale, locale), eq(entries.type, type));
+  }
+
+  async postNeighbours(entry: Pick<ContentEntry, 'id' | 'locale' | 'slug'>) {
+    if (!this.config.locales.includes(entry.locale) || !this.allowsType('post')) return undefined;
+    // Comparing against the stored timestamp preserves PostgreSQL's microsecond precision.
+    // The two scans traverse entries_public_order_idx in opposite directions.
+    const current = alias(entries, 'current_post');
+    const date = sql`coalesce(${entries.publishedAt}, 'infinity'::timestamptz)`;
+    const currentDate = sql`coalesce(${current.publishedAt}, 'infinity'::timestamptz)`;
+    const neighbour = (direction: 'previous' | 'next') => {
+      const order = direction === 'previous' ? desc : asc;
+      const compare = direction === 'previous' ? sql`<` : sql`>`;
+      return this.db.select({
+        title: sql<string | null>`${revisions.snapshot}->>'title'`.as(`${direction}_title`),
+        slug: sql<string | null>`${revisions.snapshot}->>'slug'`.as(`${direction}_slug`),
+      }).from(entries).innerJoin(revisions, publishedRevision)
+        .where(and(this.filter(entry.locale, 'post'),
+          sql`(${date}, ${entries.id}) ${compare} (${currentDate}, ${current.id})`))
+        .orderBy(order(date), order(entries.id)).limit(1).as(direction);
+    };
+    const previous = neighbour('previous');
+    const next = neighbour('next');
+    const [row] = await this.db.select({
+      previousTitle: previous.title, previousSlug: previous.slug,
+      nextTitle: next.title, nextSlug: next.slug,
+    }).from(current)
+      .leftJoinLateral(previous, sql`true`).leftJoinLateral(next, sql`true`)
+      .where(and(eq(current.id, entry.id), eq(current.publishedSlug, entry.slug),
+        eq(current.type, 'post'), eq(current.locale, entry.locale),
+        eq(current.status, 'published'), isNotNull(current.publishedRevisionId)));
+    if (!row) return undefined;
+    return {
+      previous: row.previousSlug === null || row.previousTitle === null ? undefined : { title: row.previousTitle, slug: row.previousSlug },
+      next: row.nextSlug === null || row.nextTitle === null ? undefined : { title: row.nextTitle, slug: row.nextSlug },
+    };
   }
 
   async list(query: { locale: string; type: string; page: number; perPage: number }) {
@@ -60,38 +115,42 @@ export class PostgresPublicContentStore implements PublicContentStore {
       || !Number.isSafeInteger((query.page - 1) * query.perPage)) throw new Error('Invalid public pagination');
     const filter = this.filter(query.locale, query.type);
     const [total] = await this.db.select({ value: count() }).from(entries).where(filter);
-    const rows = await this.db.select({ entry: entries, snapshot: revisions.snapshot, publishedRevisionAt: revisions.createdAt }).from(entries).innerJoin(revisions, and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId))).where(filter)
+    const rows = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision).where(filter)
       .orderBy(desc(entries.publishedAt), desc(entries.id)).limit(query.perPage).offset((query.page - 1) * query.perPage);
-    return { items: rows.map((row) => toPublicEntry({ ...row.entry, ...row.snapshot } as EntryRecord, this.config.locales, row.publishedRevisionAt)!), total: total.value };
+    return { items: rows.map(publishedEntry), total: total.value };
   }
 
-  // Archives and adjacent-post navigation must retain the complete published set.
+  // Custom archive themes can read every field, including blocks, on every published entry.
   async all(locale: string, type: string): Promise<PublishedSeoEntry[]> {
     if (!this.config.locales.includes(locale) || !this.allowsType(type)) return [];
-    const rows = await this.db.select({ entry: entries, snapshot: revisions.snapshot, publishedRevisionAt: revisions.createdAt }).from(entries).innerJoin(revisions, and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId))).where(this.filter(locale, type))
+    const rows = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision).where(this.filter(locale, type))
       .orderBy(desc(entries.publishedAt), desc(entries.id));
-    return rows.map((row) => toPublicEntry({ ...row.entry, ...row.snapshot } as EntryRecord, this.config.locales, row.publishedRevisionAt)!);
+    return rows.map(publishedEntry);
+  }
+
+  async archiveTranslations(locale: string, type: string) {
+    const others = this.config.locales.filter((code) => code !== locale);
+    if (!others.length || !this.config.locales.includes(locale) || !this.allowsType(type)) return [];
+    // Join in PostgreSQL instead of binding a parameter per archive entry.
+    const source = alias(entries, 'archive_entry');
+    return this.db.select({ group: entries.translationGroup, locale: entries.locale }).from(entries)
+      .innerJoin(source, and(eq(source.translationGroup, entries.translationGroup), eq(source.type, entries.type),
+        eq(source.locale, locale), eq(source.status, 'published'), isNotNull(source.publishedRevisionId)))
+      .where(and(published, eq(entries.type, type), inArray(entries.locale, others)));
   }
 
   async seoTranslations(group: string): Promise<PublishedSeoEntry[]> {
-    const rows = await this.db.select({
-      entry: entries,
-      snapshot: revisions.snapshot,
-      publishedRevisionAt: revisions.createdAt,
-    }).from(entries)
-      .innerJoin(revisions, and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId)))
-      .where(and(
-        eq(entries.translationGroup, group), eq(entries.status, 'published'),
-        inArray(entries.locale, [...this.config.locales]),
-      ));
-    return rows
-      .map((row) => toPublicEntry({ ...row.entry, ...row.snapshot } as EntryRecord, this.config.locales, row.publishedRevisionAt)!)
+    const rows = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision)
+      .where(and(published, eq(entries.translationGroup, group), inArray(entries.locale, [...this.config.locales])));
+    return rows.map(publishedEntry)
       .sort((a, b) => this.config.locales.indexOf(a.locale) - this.config.locales.indexOf(b.locale));
   }
 
   async feedEntries(): Promise<PublishedSeoEntry[]> {
-    const rows = await this.db.select({ entry: entries, snapshot: revisions.snapshot, publishedRevisionAt: revisions.createdAt }).from(entries).innerJoin(revisions, and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId))).where(and(eq(entries.status, 'published'), inArray(entries.locale, [...this.config.locales]), inArray(entries.type, [...(this.config.types ?? ['page', 'post'])]))).orderBy(entries.id);
-    return rows.map(row => toPublicEntry({ ...row.entry, ...row.snapshot } as EntryRecord, this.config.locales, row.publishedRevisionAt)!);
+    const rows = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision)
+      .where(and(published, inArray(entries.locale, [...this.config.locales]), inArray(entries.type, [...(this.config.types ?? ['page', 'post'])])))
+      .orderBy(entries.id);
+    return rows.map(publishedEntry);
   }
 
   async translationLocales(groups: readonly string[]) {
@@ -101,11 +160,23 @@ export class PostgresPublicContentStore implements PublicContentStore {
     ));
   }
 
+  async translationData(group: string) {
+    const rows = await this.db.select({
+      type: entries.type, locale: entries.locale, status: entries.status,
+      slug: sql<string>`${revisions.snapshot}->>'slug'`,
+      seo: sql<SeoFields>`${revisions.snapshot}->'seo'`,
+    }).from(entries).innerJoin(revisions, publishedRevision)
+      .where(and(published, eq(entries.translationGroup, group), inArray(entries.locale, [...this.config.locales])));
+    // Index changes must not change the first translation selected by a theme.
+    rows.sort((a, b) => this.config.locales.indexOf(a.locale) - this.config.locales.indexOf(b.locale));
+    const translations = rows.map((row) => ({
+      locale: row.locale, label: row.locale.toUpperCase(), href: publicPath(row, this.config.defaultLocale),
+    }));
+    return { translations, seoEntries: rows };
+  }
+
   async translations(group: string): Promise<TranslationLink[]> {
-    const rows = await this.db.select({ type: entries.type, slug: sql<string>`${revisions.snapshot}->>'slug'`, locale: entries.locale }).from(entries).innerJoin(revisions, and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId))).where(and(
-      eq(entries.translationGroup, group), eq(entries.status, 'published'), isNotNull(entries.publishedRevisionId), inArray(entries.locale, [...this.config.locales]),
-    ));
-    return rows.map((row) => ({ locale: row.locale, label: row.locale.toUpperCase(), href: publicPath({ ...row, slug: row.slug! }, this.config.defaultLocale) }));
+    return (await this.translationData(group)).translations;
   }
 
   async siteData(locale: string) {

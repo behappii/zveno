@@ -43,6 +43,11 @@ export const entries = pgTable('entries', {
   uniqueIndex('entries_published_slug_idx').on(table.type, table.locale, table.publishedSlug),
   foreignKey({ name: 'entries_own_published_revision_fk', columns: [table.id, table.publishedRevisionId], foreignColumns: [revisions.entryId, revisions.id] }),
   index('entries_status_published_at_idx').on(table.status, table.publishedAt),
+  index('entries_public_order_idx')
+    .on(table.type, table.locale, sql`coalesce(${table.publishedAt}, 'infinity'::timestamptz)`, table.id)
+    .where(sql`${table.status} = 'published' and ${table.publishedRevisionId} is not null`),
+  index('entries_public_group_idx').on(table.translationGroup, table.locale)
+    .where(sql`${table.status} = 'published' and ${table.publishedRevisionId} is not null`),
 ]);
 
 export const terms = pgTable('terms', {

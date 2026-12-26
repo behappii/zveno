@@ -2,18 +2,20 @@ import { publicPath } from '../paths.ts';
 import type { PublishedSeoEntry } from './types.ts';
 import type { SeoMetadata } from '../../../../packages/theme-kit/src/head.ts';
 
-export function canonical(entry: PublishedSeoEntry, origin: string, defaultLocale: string) {
+type SeoTranslation = Pick<PublishedSeoEntry, 'type' | 'locale' | 'slug' | 'status' | 'seo'>;
+
+export function canonical(entry: Pick<SeoTranslation, 'type' | 'locale' | 'slug'>, origin: string, defaultLocale: string) {
   return new URL(publicPath(entry, defaultLocale), origin).href;
 }
 
-export function alternates(entries: readonly PublishedSeoEntry[], origin: string, defaultLocale: string) {
+export function alternates(entries: readonly SeoTranslation[], origin: string, defaultLocale: string) {
   return entries.filter((entry) => entry.status === 'published' && !entry.seo?.noindex)
     .map((entry) => ({ locale: entry.locale, href: canonical(entry, origin, defaultLocale) }));
 }
 
 export function buildMetadata(
   entry: PublishedSeoEntry,
-  settings: { name: string; description: string; defaultLocale: string; translations: readonly PublishedSeoEntry[]; image?: string },
+  settings: { name: string; description: string; defaultLocale: string; translations: readonly SeoTranslation[]; image?: string },
   origin: string,
 ): SeoMetadata {
   const seo = entry.seo ?? { noindex: false };

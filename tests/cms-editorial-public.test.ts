@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { drizzle } from 'drizzle-orm/pg-proxy';
 import { postNavigation, renderBlogArchive } from '../modules/cms/src/public/blog.ts';
+import { PostgresPublicContentStore } from '../modules/cms/src/public/store-postgres.ts';
+import { alternates } from '../modules/cms/src/seo/metadata.ts';
 import type { PublishedSeoEntry } from '../modules/cms/src/seo/types.ts';
+import type { Database } from '../packages/db/src/index.ts';
 import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
 
 const posts: PublishedSeoEntry[] = ['new', 'middle', 'old'].map((slug, id) => ({
@@ -12,11 +16,9 @@ const store = {
   async all(locale: string, type: string) {
     return posts.filter((post) => post.locale === locale && post.type === type);
   },
-  async translationLocales() {
-    return [
-      { group: 'old', locale: 'fr' }, { group: 'middle', locale: 'fr' },
-      { group: 'new', locale: 'fr' }, { group: 'middle', locale: 'en' },
-    ];
+  async archiveTranslations(locale: string, type: string) {
+    assert.deepEqual([locale, type], ['fr', 'post']);
+    return [{ group: 'middle', locale: 'en' }];
   },
 };
 
@@ -42,7 +44,14 @@ test('the blog archive uses the requested locale and shows the published languag
   assert.equal(result.body, 'Archive');
 });
 
-test('neighbours use the published order and localized URLs, without linking pages or missing posts', async () => {
+test('neighbours use bounded lookups and localized URLs, without linking pages or missing posts', async () => {
+  const store = {
+    async postNeighbours(entry: Pick<PublishedSeoEntry, 'id' | 'locale' | 'slug'>) {
+      const index = posts.findIndex((post) => post.id === entry.id && post.locale === entry.locale && post.slug === entry.slug);
+      if (index < 0) return undefined;
+      return { previous: posts[index + 1], next: posts[index - 1] };
+    },
+  };
   assert.deepEqual(await postNavigation(posts[1], store, 'en'), {
     previous: { title: 'OLD', href: '/fr/blog/old' },
     next: { title: 'NEW', href: '/fr/blog/new' },
@@ -52,4 +61,45 @@ test('neighbours use the published order and localized URLs, without linking pag
   assert.equal((await postNavigation(posts[2], store, 'en'))?.previous, undefined);
   assert.equal(await postNavigation({ ...posts[1], type: 'page' }, store, 'en'), undefined);
   assert.equal(await postNavigation({ ...posts[1], slug: 'removed' }, store, 'en'), undefined);
+});
+
+test('public SQL looks up a published slug and never selects working copies or the full archive for navigation', async () => {
+  const queries: string[] = [];
+  const db = drizzle(async (query) => {
+    queries.push(query);
+    return { rows: [] };
+  });
+  const store = new PostgresPublicContentStore(db as unknown as Database, { locales: ['en', 'fr'], defaultLocale: 'en' });
+  await store.find('/fr/blog/middle');
+  assert.match(queries[0], /"published_slug"\s*=/);
+  assert.doesNotMatch(queries[0], /"entries"\."(data|blocks|title|seo)"/);
+  await postNavigation(posts[1], store, 'en');
+  assert.equal(queries.length, 2);
+  assert.equal(queries[1].match(/\blimit\b/gi)?.length, 2);
+  assert.doesNotMatch(queries[1], /"entries"\."(data|blocks|title|seo)"/);
+  await store.all('fr', 'post');
+  assert.doesNotMatch(queries[2], /"entries"\."(data|blocks|title|seo)"|\blimit\b/i);
+  const restricted = new PostgresPublicContentStore(db as unknown as Database, { locales: ['en'], defaultLocale: 'fr' });
+  assert.equal(await restricted.find('/blog/middle'), null);
+  assert.equal(await restricted.postNeighbours(posts[1]), undefined);
+  assert.deepEqual(await restricted.archiveTranslations('en', 'post'), []);
+  assert.equal(queries.length, 3);
+});
+
+test('one lightweight translation query supplies both language links and indexable alternates', async () => {
+  const queries: string[] = [];
+  const db = drizzle(async (query) => {
+    queries.push(query);
+    return { rows: [
+      ['post', 'fr', 'published', 'bonjour', { noindex: false }],
+      ['post', 'es', 'published', 'hola', { noindex: true }],
+      ['post', 'en', 'published', 'hello', { noindex: false }],
+    ] };
+  });
+  const store = new PostgresPublicContentStore(db as unknown as Database, { locales: ['en', 'fr', 'es'], defaultLocale: 'en' });
+  const { translations, seoEntries } = await store.translationData('group');
+  assert.equal(queries.length, 1);
+  assert.doesNotMatch(queries[0], /"entries"\."(data|blocks|title|seo)"|"snapshot"\s*(,|from)/i);
+  assert.deepEqual(translations.map(({ href }) => href), ['/blog/hello', '/fr/blog/bonjour', '/es/blog/hola']);
+  assert.deepEqual(alternates(seoEntries, 'https://example.test', 'en').map(({ locale }) => locale), ['en', 'fr']);
 });

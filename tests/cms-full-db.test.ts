@@ -232,6 +232,50 @@ test('default CMS publishes posts, translations, category and tag archives with 
   assert.equal(usedTerm.statusCode, 409, usedTerm.body);
 });
 
+test('archive and adjacent posts use published snapshots, PostgreSQL date precision, nulls and id ties', postgresOnly, async (t) => {
+  const f = await setup(t);
+  const blocks = [{ type: 'rich-text', version: 1, props: { doc: { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Published body' }] },
+  ] } } }];
+  const post = async (slug: string) => f.publish(await f.post({ slug, title: slug.toUpperCase(), blocks, data: { excerpt: slug } }));
+  await post('later');
+  await post('first');
+  const second = await post('second');
+  await post('undated-a');
+  await post('undated-b');
+  await f.publish(await f.post({ type: 'page', slug: 'other-page', title: 'Page' }));
+  await f.write<Entry>('PATCH', `/entries/${second.id}`, {
+    expectedUpdatedAt: second.updatedAt, slug: 'draft', title: 'Draft title', blocks: [], data: { excerpt: 'Draft excerpt' },
+  });
+  const en = await f.write<Entry>('POST', `/entries/${second.id}/translations`, { locale: 'en', slug: 'translated' });
+  await f.publish(await f.write<Entry>('PATCH', `/entries/${en.id}`, {
+    expectedUpdatedAt: en.updatedAt, seo: { noindex: true },
+  }));
+  await f.post({ slug: 'unpublished', title: 'Unpublished' });
+  await f.client`UPDATE entries SET published_at = CASE
+    WHEN published_slug IN ('undated-a', 'undated-b') THEN NULL
+    WHEN published_slug = 'later' THEN '2026-01-01 00:00:00.000002+00'::timestamptz
+    ELSE '2026-01-01 00:00:00.000001+00'::timestamptz END`;
+
+  const order = ['undated-b', 'undated-a', 'later', 'second', 'first'];
+  const archive = (await f.render('/blog', 'cms/archive')).props?.entries;
+  assert.deepEqual(archive?.map(({ slug }) => slug), order);
+  assert.deepEqual(archive?.[3].data, { excerpt: 'second', availableLocales: ['RU', 'EN'] });
+  assert.deepEqual(archive?.[3].blocks, second.blocks);
+  assert.deepEqual(archive?.[3].termIds, second.termIds);
+  assert.equal((await f.app.inject('/blog/draft')).statusCode, 404);
+  for (const [index, slug] of order.entries()) {
+    const { props } = await f.render(`/blog/${slug}`, 'cms/post');
+    const link = (name?: string) => name ? { title: name.toUpperCase(), href: `/blog/${name}` } : undefined;
+    assert.equal(props?.entry?.title, slug.toUpperCase());
+    assert.deepEqual(props?.navigation, { previous: link(order[index + 1]), next: link(order[index - 1]) });
+    if (slug === 'second') {
+      assert.equal(props?.translations?.find(({ locale }) => locale === 'en')?.href, '/en/blog/translated');
+      assert.deepEqual(props?.seo?.alternates?.map(({ locale }) => locale), ['ru']);
+    }
+  }
+});
+
 test('restore rejects stale tokens and restores versioned terms and SEO in the working entry', postgresOnly, async (t) => {
   const f = await setup(t);
   const original = await f.write<Term>('POST', '/terms', { taxonomy: 'tag', locale: 'ru', name: 'Original', slug: 'original' });

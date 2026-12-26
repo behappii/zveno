@@ -109,8 +109,7 @@ export async function registerPublicRoutes(
       return sendCmsHtml(reply, route.locale, rendered, 404);
     }
 
-    const translations = await store.translations(entry.translationGroup);
-    const seoEntries = await store.seoTranslations(entry.translationGroup);
+    const { translations, seoEntries } = await store.translationData(entry.translationGroup);
     let image: string | undefined;
     if (entry.seo?.imageMediaId) {
       const media = (await context.media.resolve([entry.seo.imageMediaId])).get(entry.seo.imageMediaId);

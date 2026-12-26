@@ -86,6 +86,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       { id: 'cms-0006-search', path: fileURLToPath(new URL('../migrations/0006_search.sql', import.meta.url)) },
       { id: 'cms-0007-form-submissions', path: fileURLToPath(new URL('../migrations/0007_form_submissions.sql', import.meta.url)) },
       { id: 'cms-0008-form-submission-nonces', path: fileURLToPath(new URL('../migrations/0008_form_submission_nonces.sql', import.meta.url)) },
+      { id: 'cms-0009-public-queries', path: fileURLToPath(new URL('../migrations/0009_public_queries.sql', import.meta.url)) },
     ],
     register: async (app, context) => {
       const profile = profileFor(context.site);
