@@ -258,6 +258,7 @@ export function editorCommands(
   }
 
   return {
+    getHistory: read,
     canChangeSubtree,
     canApply: (command: Command) => permits(command) && apply(read().document, command, blocks, flat) !== read().document,
     command(command: Command, group?: string) {

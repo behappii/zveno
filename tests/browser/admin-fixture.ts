@@ -11,6 +11,7 @@ import { registerPropertyPhotos } from '../../examples/real-estate/photos.ts';
 import { siteConfig } from '../../examples/real-estate/site.config.ts';
 import type { CatalogResponse } from '../../modules/builder/admin/pages.ts';
 import { withBuilder } from '../../modules/builder/src/index.ts';
+import type { DraftInput } from '../../modules/builder/admin/session.ts';
 import type { DocumentRecord } from '../../modules/builder/src/store.ts';
 import type { BlocksResponse, EntryDetails, TypesResponse } from '../../modules/cms/admin/lib/types.ts';
 import { createCmsModule } from '../../modules/cms/src/index.ts';
@@ -144,7 +145,7 @@ export async function openEditor(mode: Mode, width: number): Promise<{ page: Pag
     registerPropertyPhotos(server);
     const origin = await server.listen({ host: '127.0.0.1', port: 0 });
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: mode === 'cms' });
     page.setDefaultTimeout(5000);
 
     page.on('pageerror', error => errors.push(error.message));
@@ -163,6 +164,10 @@ export async function openEditor(mode: Mode, width: number): Promise<{ page: Pag
       const path = new URL(request.url()).pathname;
       const key = `${request.method()} ${path}`;
       if (key === `POST ${previewPath}`) return route.fulfill({ json: preview(request) });
+      if (mode === 'page' && key === `PUT ${builderPath}/draft`) {
+        const { document, title, expectedRevision } = request.postDataJSON() as DraftInput;
+        return route.fulfill({ json: { ...pageRecord, document, title, revision: expectedRevision + 1 } });
+      }
       if (responses.has(key)) return route.fulfill({ json: responses.get(key) });
       errors.push(`Unexpected API request: ${key}`);
       return route.fulfill({ status: 501, json: { error: { code: 'fixture', message: key } } });

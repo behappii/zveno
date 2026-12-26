@@ -1,5 +1,46 @@
 import assert from 'node:assert/strict';
+import type { Page } from 'playwright';
 import { openEditor } from './admin-fixture.ts';
+
+async function checkCommands(page: Page) {
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const canvas = page.frameLocator('iframe');
+  const properties = button('Свойства');
+  await properties.hover();
+  const tip = page.getByRole('tooltip');
+  await tip.waitFor();
+  assert.equal((await tip.textContent())?.trim(), 'Свойства');
+  await page.mouse.move(0, 0);
+  await tip.waitFor({ state: 'hidden' });
+  await button('Предпросмотр').focus();
+  await page.keyboard.press('Shift+Tab');
+  await tip.waitFor();
+  assert.ok(await properties.evaluate(el => el === document.activeElement));
+  await button('Блоки').hover();
+  await tip.filter({ hasText: 'Блоки' }).waitFor();
+  assert.equal(await tip.count(), 1, 'Moving the pointer must replace the keyboard tooltip');
+  await page.keyboard.press('Escape');
+  await tip.waitFor({ state: 'hidden' });
+
+  await canvas.getByText('Первый блок').click();
+  const actions = button('Действия блока');
+  await actions.press('Enter');
+  const menu = page.getByRole('menu');
+  await menu.waitFor();
+  const duplicate = menu.getByRole('menuitem', { name: 'Дублировать', exact: true });
+  for (let i = 0; i < 4 && !(await duplicate.evaluate(el => el === document.activeElement)); i++) {
+    await page.keyboard.press('ArrowDown');
+  }
+  assert.ok(await duplicate.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Enter');
+  await menu.waitFor({ state: 'hidden' });
+  await canvas.getByText('Первый блок', { exact: true }).nth(1).waitFor();
+  await button('Отменить').click();
+  await canvas.getByText('Первый блок', { exact: true }).nth(1).waitFor({ state: 'detached' });
+  assert.equal(await canvas.getByText('Первый блок', { exact: true }).count(), 1);
+  assert.ok(await button('Отменить').isDisabled());
+  assert.ok(await button('Повторить').isEnabled());
+}
 
 const widths = [320, 390, 1280, 1440] as const;
 const scenarios = [
@@ -75,7 +116,23 @@ for (const { mode, viewports } of scenarios) {
     } else if (mode === 'cms') {
       await canvas.getByRole('button').first().click();
       const properties = button('Свойства');
-      await properties.click();
+      await properties.tap();
+      assert.equal(await properties.getAttribute('aria-expanded'), 'true');
+      const actions = button('Действия блока');
+      const menu = page.getByRole('menu');
+      for (const [width, height] of [[320, 740], [720, 320], [390, 900]]) {
+        await page.setViewportSize({ width, height });
+        await actions.tap();
+        await menu.waitFor();
+        const bounds = await menu.boundingBox();
+        const inspector = await page.locator('#builder-inspector').boundingBox();
+        assert.ok(bounds && inspector && bounds.x >= inspector.x && bounds.x + bounds.width <= width
+          && bounds.y >= inspector.y && bounds.y + bounds.height <= height + 1,
+          `Menu clipped in the CMS inspector at ${width}×${height}`);
+        await page.keyboard.press('Escape');
+        await menu.waitFor({ state: 'hidden' });
+        assert.equal(await properties.getAttribute('aria-expanded'), 'true');
+      }
       await button('Заменить').click();
       const picker = page.getByRole('dialog', { name: 'Выбрать картинку' });
       await picker.waitFor();
@@ -85,7 +142,8 @@ for (const { mode, viewports } of scenarios) {
       await page.keyboard.press('Escape');
       assert.equal(await properties.getAttribute('aria-expanded'), 'false');
       await page.keyboard.press('Escape');
-      await button('Визуальный редактор').waitFor();
+      await page.locator('dialog[aria-labelledby="visual-editor-title"]').waitFor({ state: 'hidden' });
+      assert.ok(await button('Визуальный редактор').evaluate(el => el === document.activeElement));
     } else {
       for (const width of ['390', '768', '1280', 'auto']) {
         await trigger.click();
@@ -98,6 +156,7 @@ for (const { mode, viewports } of scenarios) {
       await block.click();
       await canvas.locator('[data-builder-selected]').filter({ hasText: 'Первый блок' }).waitFor();
       assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
+      await checkCommands(page);
     }
   } finally {
     await close();

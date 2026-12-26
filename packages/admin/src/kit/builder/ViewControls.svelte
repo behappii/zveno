@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
   import Popover from '../primitives/Popover.svelte';
+  import Tooltip from '../primitives/Tooltip.svelte';
+  import TooltipProvider from '../primitives/TooltipProvider.svelte';
   import type { EditorView } from './view.ts';
 
   let { view, canUndo, canRedo, onundo, onredo, preview }: {
@@ -16,6 +18,8 @@
   let expanded = $state(false);
   let left: HTMLButtonElement;
   let right: HTMLButtonElement;
+  let leftTip: ReturnType<typeof Tooltip>;
+  let rightTip: ReturnType<typeof Tooltip>;
 
   onMount(() => {
     const narrow = window.matchMedia('(max-width: 900px)');
@@ -32,6 +36,8 @@
     if ($view.compact && ($view.left || $view.right)) {
       event.preventDefault();
       ($view.left ? left : right).focus();
+      // Restoring focus after Escape should not open another layer.
+      ($view.left ? leftTip : rightTip).dismiss();
       view.closeDrawer();
     }
   }
@@ -47,22 +53,40 @@
 {/snippet}
 
 <div class="controls">
-  <div class="history" role="group" aria-label="История изменений">
-    <button class="zv-icon-btn" type="button" aria-label="Отменить" title="Отменить"
-      disabled={!canUndo} onclick={onundo}>{@render historyArrow()}</button>
-    <button class="zv-icon-btn right" type="button" aria-label="Повторить" title="Повторить"
-      disabled={!canRedo} onclick={onredo}>{@render historyArrow()}</button>
-  </div>
-  <div class="panels" role="group" aria-label="Боковые панели">
-    <button class="zv-icon-btn" type="button" bind:this={left} aria-label="Блоки" title="Блоки"
-      aria-expanded={$view.left} aria-controls="builder-tools" onclick={() => view.toggle('left')}>
-      <span class="panel-icon" aria-hidden="true"></span>
-    </button>
-    <button class="zv-icon-btn" type="button" bind:this={right} aria-label="Свойства" title="Свойства"
-      aria-expanded={$view.right} aria-controls="builder-inspector" onclick={() => view.toggle('right')}>
-      <span class="panel-icon right" aria-hidden="true"></span>
-    </button>
-  </div>
+  <TooltipProvider>
+    <div class="history" role="group" aria-label="История изменений">
+      <Tooltip text="Отменить" onclick={onundo}>
+        {#snippet trigger(props)}
+          <button {...props} class="zv-icon-btn" type="button" aria-label="Отменить"
+            disabled={!canUndo}>{@render historyArrow()}</button>
+        {/snippet}
+      </Tooltip>
+      <Tooltip text="Повторить" onclick={onredo}>
+        {#snippet trigger(props)}
+          <button {...props} class="zv-icon-btn right" type="button" aria-label="Повторить"
+            disabled={!canRedo}>{@render historyArrow()}</button>
+        {/snippet}
+      </Tooltip>
+    </div>
+    <div class="panels" role="group" aria-label="Боковые панели">
+      <Tooltip text="Блоки" bind:this={leftTip} onclick={() => view.toggle('left')}>
+        {#snippet trigger(props)}
+          <button {...props} class="zv-icon-btn" type="button" bind:this={left} aria-label="Блоки"
+            aria-expanded={$view.left} aria-controls="builder-tools">
+            <span class="panel-icon" aria-hidden="true"></span>
+          </button>
+        {/snippet}
+      </Tooltip>
+      <Tooltip text="Свойства" bind:this={rightTip} onclick={() => view.toggle('right')}>
+        {#snippet trigger(props)}
+          <button {...props} class="zv-icon-btn" type="button" bind:this={right} aria-label="Свойства"
+            aria-expanded={$view.right} aria-controls="builder-inspector">
+            <span class="panel-icon right" aria-hidden="true"></span>
+          </button>
+        {/snippet}
+      </Tooltip>
+    </div>
+  </TooltipProvider>
   <Popover label="Предпросмотр" bind:open={expanded} onopen={view.closeDrawer}>
     <div class="t-admin-label">Ширина холста</div>
     <div class="widths" role="group" aria-label="Ширина предпросмотра">

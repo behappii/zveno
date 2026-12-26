@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { get } from 'svelte/store';
+import { blockActions } from '../packages/admin/src/kit/builder/block-actions.ts';
 import { createView } from '../packages/admin/src/kit/builder/view.ts';
 import { validateDocument, type BuilderDocument, type BuilderNode } from '../packages/block-kit/src/document.ts';
 import type { Catalog } from '../packages/block-kit/src/catalog.ts';
 import { ApiFailure } from '../packages/admin/src/lib/api.ts';
 import {
-  apply, createHistory, runCommand, undo, redo, endEdit,
+  apply, createHistory, editorCommands, runCommand, undo, redo, endEdit,
 } from '../modules/builder/admin/commands.ts';
 import { createEditorSession, type DraftInput, type EditorTransport } from '../modules/builder/admin/session.ts';
 import { createPreviewRequester } from '../modules/builder/admin/preview.ts';
@@ -44,6 +45,105 @@ test('commands move, duplicate, and remove by id without changing neighboring da
   assert.deepEqual(apply(duplicate, { kind: 'remove', id: id(3) }), initial);
   assert.equal(apply(initial, { kind: 'duplicate', id: unknown.id, ids: [heading.id] }), initial);
   assert.equal(apply(initial, update('Новый текст')).roots[1], unknown);
+});
+
+function actionEditor(document: BuilderDocument, blocks: Catalog = catalog) {
+  let history = createHistory(document, original.title);
+  let disabled = false;
+  const editor = editorCommands(() => history, (next) => { history = next; }, blocks, () => disabled);
+  const focused: (string | undefined)[] = [];
+  return {
+    editor,
+    history: () => history,
+    lock: () => { disabled = true; },
+    undo: () => { history = undo(history); },
+    actionsFor(blockId: string) {
+      const actions = blockActions(blockId, { history, editor, disabled: () => disabled, focus: (id) => focused.push(id) });
+      return new Map(actions.map((action) => [action.id, action]));
+    },
+    focused,
+  };
+}
+
+test('block actions cannot act on a different selection or on a block removed while its menu is open', () => {
+  const fixture = actionEditor(initial);
+  fixture.editor.select(heading.id);
+  const actions = fixture.actionsFor(heading.id);
+  const duplicate = actions.get('duplicate')!;
+  const remove = actions.get('remove')!;
+  assert.equal(duplicate.disabled, false);
+  assert.equal(remove.disabled, false);
+  fixture.editor.select(unknown.id);
+  remove.run();
+  assert.equal(fixture.history().document, initial);
+  assert.equal(fixture.history().past.length, 0);
+
+  fixture.editor.select(heading.id);
+  assert.equal(fixture.editor.command({ kind: 'remove', id: heading.id }), true);
+  duplicate.run();
+  assert.deepEqual(fixture.history().document.roots, [unknown]);
+  assert.equal(fixture.history().past.length, 1);
+
+  fixture.undo();
+  assert.equal(fixture.history().selectedId, heading.id);
+  fixture.actionsFor(heading.id).get('duplicate')!.run();
+  assert.equal(fixture.history().past.length, 1);
+  assert.deepEqual(fixture.history().document.roots.map(({ props }) => props), [heading.props, heading.props, unknown.props]);
+  assert.deepEqual(fixture.focused, [fixture.history().selectedId]);
+  fixture.undo();
+  assert.equal(fixture.history().document, initial);
+});
+
+test('block actions recheck the selected block and saving state before executing', () => {
+  const fixture = actionEditor(initial);
+  fixture.editor.select(heading.id);
+  const stale = fixture.actionsFor(heading.id).get('remove')!;
+  fixture.editor.command(update('Изменение после открытия меню'));
+  stale.run();
+  assert.equal(fixture.history().past.length, 1);
+
+  const actions = fixture.actionsFor(heading.id);
+  fixture.lock();
+  for (const action of actions.values()) action.run();
+  assert.equal(fixture.history().past.length, 1);
+  assert.ok([...fixture.actionsFor(heading.id).values()].every(({ disabled }) => disabled));
+});
+
+test('block actions protect opaque subtrees and required columns', () => {
+  const first: BuilderNode = { id: id(3), type: 'builder/column', version: 1, props: {} };
+  const second: BuilderNode = { ...first, id: id(4), children: [unknown] };
+  const columns: BuilderNode = { id: id(5), type: 'builder/columns', version: 1, props: {}, children: [first, second] };
+  const layoutCatalog = new Map(catalog);
+  for (const name of ['column', 'columns']) {
+    layoutCatalog.set(`builder/${name}`, { name, label: name, category: 'Макет', version: 1, fields: [], container: true });
+  }
+  const document = { ...initial, roots: [columns] };
+  const fixture = actionEditor(document, layoutCatalog);
+  for (const column of [first, second]) {
+    fixture.editor.select(column.id);
+    const actions = fixture.actionsFor(column.id);
+    assert.equal(actions.get('remove')!.disabled, true);
+    assert.equal(actions.get('duplicate')!.disabled, column === second);
+    actions.get('remove')!.run();
+    assert.equal(fixture.history().document, document);
+  }
+  const opaqueActions = fixture.actionsFor(second.id);
+  opaqueActions.get('duplicate')!.run();
+  assert.equal(fixture.history().document, document);
+  assert.equal(opaqueActions.get('move-up')!.disabled, false);
+  opaqueActions.get('move-up')!.run();
+  assert.deepEqual(fixture.history().document.roots[0].children, [second, first]);
+  assert.equal(fixture.history().past.length, 1);
+
+  const unavailable = { ...document, roots: [{ ...columns, version: 2 }] };
+  const readOnly = actionEditor(unavailable, layoutCatalog);
+  readOnly.editor.select(first.id);
+  for (const action of readOnly.actionsFor(first.id).values()) {
+    assert.equal(action.disabled, true);
+    action.run();
+  }
+  assert.equal(readOnly.history().document, unavailable);
+  assert.equal(readOnly.history().past.length, 0);
 });
 
 test('moving an ancestor into its own subtree is a no-op', () => {

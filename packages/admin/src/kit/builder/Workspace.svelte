@@ -1,6 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { editableField } from '../block-fields/fields.ts';
+  import type { MenuAction } from '../primitives/menu-action.ts';
+  import { blockActions, columnLimits } from './block-actions.ts';
   import type { EditorView } from './view.ts';
   import type { EditorCommands, History } from './commands.ts';
   import type { BuilderNode } from '../../../../block-kit/src/document.ts';
@@ -10,7 +12,7 @@
   import Inspector from './Inspector.svelte';
   import Layers from './Layers.svelte';
   import Library from './Library.svelte';
-  import { isContainer, locate, subtreeIds, type Destination } from './commands.ts';
+  import { isContainer, locate, type Destination } from './commands.ts';
   import type { DraggedBlock, DropPlacement } from './drag.ts';
 
   let {
@@ -41,15 +43,10 @@
   const blocks = $derived(new Map(catalog.map((item) => [item.key, item])));
   const roots = $derived(history.document.roots);
   const selected = $derived(history.selectedId ? locate(roots, history.selectedId) : undefined);
-  const position = $derived(selected ? selected.siblings.indexOf(selected.node) : -1);
   const cannotEditSelection = $derived(blockedByAncestor(selected?.parentId));
   const canChangeSelection = $derived(Boolean(selected && editor.canChangeSubtree(selected.node.id)));
-  const selectionInColumns = $derived(selected?.parentId
-    ? locate(roots, selected.parentId)?.node.type === 'builder/columns' : false);
-  const canRemoveSelection = $derived(Boolean(selected && canChangeSelection
-    && (!selectionInColumns || selected.siblings.length > 2)));
-  const canDuplicateSelection = $derived(Boolean(selected && canChangeSelection
-    && (!selectionInColumns || selected.siblings.length < 4)));
+  const selectedLimits = $derived(selected && columnLimits(roots, selected));
+  const selectedActions = $derived(selected ? actionsFor(selected.node.id) : []);
   const selectedErrors = $derived(selected ? errorsAt(selected.path, errors) : {});
   const insertionNode = $derived(insertion?.beforeId ? locate(roots, insertion.beforeId)?.node : undefined);
   const insertionParent = $derived(insertion?.parentId ? locate(roots, insertion.parentId)?.node : undefined);
@@ -173,15 +170,6 @@
     else moveTo(block.id, destination);
   }
 
-  function move(delta: -1 | 1) {
-    if (!selected || disabled || cannotEditSelection) return;
-    const to = position + delta;
-    if (to < 0 || to >= selected.siblings.length) return;
-    const id = selected.node.id;
-    const beforeId = selected.siblings[delta < 0 ? to : to + 1]?.id;
-    moveTo(id, { parentId: selected.parentId, beforeId });
-  }
-
   function editField(props: Record<string, unknown>, group?: string) {
     if (!selected || disabled || cannotEditSelection) return;
     const id = selected.node.id;
@@ -218,23 +206,11 @@
     editor.command({ kind: 'style', id: selected.node.id, style });
   }
 
-  function duplicate() {
-    if (!selected || disabled || !canDuplicateSelection) return;
-    const ids = subtreeIds(selected.node).map(() => crypto.randomUUID());
-    if (editor.command({ kind: 'duplicate', id: selected.node.id, ids })) void focusNode(ids[0]);
-  }
-
-  function remove() {
-    if (!selected || disabled || !canRemoveSelection) return;
-    const parent = selected.parentId ? locate(roots, selected.parentId)?.node : undefined;
-    const next = selected.siblings[position + 1] ?? selected.siblings[position - 1] ?? parent;
-    if (!editor.command({ kind: 'remove', id: selected.node.id })) return;
-    if (next) {
-      editor.select(next.id);
-      void focusNode(next.id);
-    } else {
-      library?.focusSearch();
-    }
+  function actionsFor(id: string): MenuAction[] {
+    return blockActions(id, { history, editor, disabled: () => disabled, focus: (next) => {
+      if (next) void focusNode(next);
+      else library?.focusSearch();
+    } });
   }
 </script>
 
@@ -263,11 +239,9 @@
   </div>
   <div class="properties" id="builder-inspector" hidden={!$view.right}>
     <Inspector {locale} {flat} node={selected?.node} block={selected && blocks.get(selected.node.type)} errors={selectedErrors}
-      disabled={disabled || cannotEditSelection} canMoveUp={position > 0}
-      canMoveDown={Boolean(selected && position < selected.siblings.length - 1)}
-      canChangeSubtree={canChangeSelection} canRemove={canRemoveSelection} canDuplicate={canDuplicateSelection}
-      onfield={editField} onstyle={editStyle}
-      onblur={() => editor.endEdit()} onmove={move} onduplicate={duplicate} onremove={remove} />
+      disabled={disabled || cannotEditSelection} actions={selectedActions} canChangeSubtree={canChangeSelection}
+      columnsLimited={Boolean(selectedLimits?.remove || selectedLimits?.duplicate)}
+      onfield={editField} onstyle={editStyle} onblur={() => editor.endEdit()} />
   </div>
 </div>
 

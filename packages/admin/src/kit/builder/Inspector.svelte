@@ -1,14 +1,13 @@
 <script lang="ts">
   import BlockFields from '../block-fields/BlockFields.svelte';
+  import DropdownMenu from '../primitives/DropdownMenu.svelte';
+  import type { MenuAction } from '../primitives/menu-action.ts';
   import type { CatalogItem } from '../../../../block-kit/src/catalog.ts';
   import type { BuilderNode } from '../../../../block-kit/src/document.ts';
   import type { BuilderStyle } from '../../../../block-kit/src/layout.ts';
-  import up from '../../../../../design/icons/chevron-up.svg';
-  import down from '../../../../../design/icons/chevron-down.svg';
 
   let {
-    node, block, locale, flat, disabled, errors, canMoveUp, canMoveDown, canChangeSubtree, canRemove, canDuplicate,
-    onfield, onstyle, onblur, onmove, onduplicate, onremove,
+    node, block, locale, flat, disabled, errors, actions, canChangeSubtree, columnsLimited, onfield, onstyle, onblur,
   }: {
     node: BuilderNode | undefined;
     block: CatalogItem | undefined;
@@ -16,17 +15,12 @@
     flat: boolean;
     disabled: boolean;
     errors: Record<string, string>;
-    canMoveUp: boolean;
-    canMoveDown: boolean;
+    actions: readonly MenuAction[];
     canChangeSubtree: boolean;
-    canRemove: boolean;
-    canDuplicate: boolean;
+    columnsLimited: boolean;
     onfield: (props: Record<string, unknown>, group?: string) => void;
     onstyle: (style: BuilderStyle) => void;
     onblur: () => void;
-    onmove: (delta: -1 | 1) => void;
-    onduplicate: () => void;
-    onremove: () => void;
   } = $props();
 
   const editable = $derived(Boolean(node && block?.version === node.version));
@@ -51,11 +45,8 @@
     {#key node.id}
       <div class="block-title">
         <h3>{block?.label ?? node.type}</h3>
-        <div class="zv-block__tools" role="group" aria-label="Перемещение блока">
-          <button type="button" class="zv-icon-btn" aria-label="Переместить блок выше" disabled={disabled || !canMoveUp}
-            onclick={() => onmove(-1)}><img src={up} alt="" width="18" height="18" /></button>
-          <button type="button" class="zv-icon-btn" aria-label="Переместить блок ниже" disabled={disabled || !canMoveDown}
-            onclick={() => onmove(1)}><img src={down} alt="" width="18" height="18" /></button>
+        <div class="block-menu">
+          <DropdownMenu label="Действия блока" items={actions} />
         </div>
       </div>
       {#if !editable}
@@ -89,19 +80,11 @@
       {#if errors['']}
         <p class="adm-error" role="alert">{errors['']}</p>
       {/if}
-      <div class="actions">
-        {#if canChangeSubtree}
-          <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" disabled={disabled || !canDuplicate}
-            onclick={onduplicate}>Дублировать</button>
-        {/if}
-        <button class="zv-btn zv-btn--admin zv-btn--danger" type="button" disabled={disabled || !canRemove}
-          aria-describedby={!canChangeSubtree ? 'builder-remove-unavailable' : undefined} onclick={onremove}>Удалить</button>
-        {#if !canChangeSubtree}
-          <p class="adm-notice" id="builder-remove-unavailable">Для удаления нужны модули, которые поддерживают все блоки в этой части страницы.</p>
-        {:else if !canRemove || !canDuplicate}
-          <p class="adm-notice">Группа колонок должна содержать от двух до четырёх столбцов.</p>
-        {/if}
-      </div>
+      {#if !canChangeSubtree}
+        <p class="adm-notice">Для удаления нужны модули, которые поддерживают все блоки в этой части страницы.</p>
+      {:else if columnsLimited}
+        <p class="adm-notice">Группа колонок должна содержать от двух до четырёх столбцов.</p>
+      {/if}
     {/key}
   {:else}
     <p class="adm-notice">Выберите блок на холсте или в списке.</p>
@@ -126,10 +109,10 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     gap: var(--space-4);
     border-block: 1px solid var(--line-faint);
   }
+  .block-menu { margin-inline-start: auto; }
 
   .fields :global(.zv-block__grid) {
     grid-template-columns: minmax(0, 1fr);
@@ -157,13 +140,4 @@
     border: 0;
   }
 
-  .actions p { flex-basis: 100%; }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-4);
-    border-top: 1px solid var(--line-faint);
-    padding-top: var(--space-12);
-  }
 </style>

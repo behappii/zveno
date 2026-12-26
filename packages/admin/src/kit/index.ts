@@ -31,4 +31,8 @@ export { default as MediaGrid } from './MediaGrid.svelte';
 export { default as MediaPicker } from './MediaPicker.svelte';
 export { default as MediaUpload } from './MediaUpload.svelte';
 export { default as Popover } from './primitives/Popover.svelte';
+export { default as Tooltip } from './primitives/Tooltip.svelte';
+export { default as TooltipProvider } from './primitives/TooltipProvider.svelte';
+export { default as DropdownMenu } from './primitives/DropdownMenu.svelte';
+export type { MenuAction } from './primitives/menu-action.ts';
 export { defaultAlt, formatSize, mediaCaption, thumbnailUrl, type MediaItem } from '../lib/media.ts';
