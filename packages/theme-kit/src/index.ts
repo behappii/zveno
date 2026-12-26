@@ -68,6 +68,7 @@ export type BuilderRenderNode = Pick<BuilderBlockProps, 'props' | 'data'> & {
   type: string;
   // The server provides IDs only for the editor preview.
   id?: string;
+  diagnostic?: 'missing-provider' | 'unsupported-version';
   children?: readonly BuilderRenderNode[];
 };
 

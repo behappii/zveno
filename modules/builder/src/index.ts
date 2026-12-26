@@ -4,6 +4,7 @@ import type { Database } from '../../../packages/db/src/index.ts';
 import { defineModule, type ModuleContext, type ModuleDefinition } from '../../../packages/module-kit/src/index.ts';
 import { registerBuilderApi } from './api.ts';
 import { builderBlocks, builderComponents } from './blocks.ts';
+import { registerBuilderPublic } from './public.ts';
 import { builderMigrations } from './schema.ts';
 import { PostgresBuilderStore } from './store-postgres.ts';
 import type { BuilderStore } from './store.ts';
@@ -27,6 +28,9 @@ export function withBuilder(
     builder: { blocks: builderBlocks },
     register(app, context) {
       registerBuilderApi(app, context, storeFor(context), catalog);
+    },
+    public(app, context) {
+      return registerBuilderPublic(app, context, storeFor(context), catalog);
     },
   });
   const siteModules = [...modules, module];
