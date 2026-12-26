@@ -112,7 +112,7 @@ export async function registerMediaRoutes(
     });
 
     routes.get('/:id', { schema: { params: idParams } }, async (request) => {
-      return service.get(request.params.id);
+      return service.get(request.params.id, actor(request));
     });
 
     routes.patch('/:id', {
@@ -127,7 +127,7 @@ export async function registerMediaRoutes(
       onRequest: auth.requirePermission('media.delete'),
       schema: { params: idParams },
     }, async (request, reply) => {
-      await service.remove(request.params.id);
+      await service.remove(request.params.id, actor(request));
       return reply.code(204).send();
     });
   }, { prefix: '/api/media' });

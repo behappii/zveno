@@ -36,7 +36,7 @@ export function createMediaService(deps: {
   store: MediaStore;
   storage: Storage;
   locales: readonly string[];
-  usage: (mediaId: number) => Promise<MediaUsage[]>;
+  usage: (mediaId: number, permissions?: readonly string[]) => Promise<MediaUsage[]>;
   now?: () => Date;
   invalidateHtmlCache?: () => void;
 }) {
@@ -107,9 +107,9 @@ export function createMediaService(deps: {
     return { items: items.map((item) => view(item)), total, page: query.page, perPage: query.perPage, locales };
   }
 
-  async function get(id: number) {
+  async function get(id: number, actor?: Actor) {
     const record = await load(id);
-    return view(record, await deps.usage(id));
+    return view(record, await deps.usage(id, actor?.permissions));
   }
 
   async function updateAlt(actor: Actor, id: number, input: Record<string, string>) {
@@ -144,9 +144,9 @@ export function createMediaService(deps: {
   // Сначала удаляются файлы, потом строка: если удаление файлов прервётся, строка
   // останется и повтор завершит работу (удаление отсутствующего файла не ошибка).
   // Обратный порядок оставил бы файлы без записи, которые уже нельзя найти.
-  async function remove(id: number) {
+  async function remove(id: number, actor?: Actor) {
     const record = await load(id);
-    const usage = await deps.usage(id);
+    const usage = await deps.usage(id, actor?.permissions);
     if (usage.length) {
       throw new ApiError(
         409,

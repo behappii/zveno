@@ -217,7 +217,7 @@ export type ModuleDefinition = {
   blocks?: Record<string, string>;
   builder?: BuilderDefinition;
   permissions?: readonly PermissionDefinition[];
-  mediaUsage?: (mediaId: number, context: ModuleContext) => Promise<MediaUsage[]>;
+  mediaUsage?: (mediaId: number, context: ModuleContext, permissions?: readonly string[]) => Promise<MediaUsage[]>;
 };
 
 export function defineModule<T extends ModuleDefinition>(definition: T): T {

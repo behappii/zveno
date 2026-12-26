@@ -9,7 +9,7 @@ import { registerBuilderPublic } from './public.ts';
 import { builderMigrations } from './schema.ts';
 import { PostgresBuilderStore } from './store-postgres.ts';
 import type { BuilderStore } from './store.ts';
-import { collectTargets } from './targets.ts';
+import { assertTargetPathsAvailable, collectTargets } from './targets.ts';
 
 export function withBuilder(
   modules: readonly ModuleDefinition[],
@@ -22,9 +22,10 @@ export function withBuilder(
     version: '1.0.0',
     migrations: builderMigrations,
     admin: builderAdmin,
-    async mediaUsage(mediaId, context) {
+    async mediaUsage(mediaId, context, permissions) {
       const entries = await storeFor(context).findByMediaId(mediaId);
-      return entries.map(({ id, title, locale }) => context.site.locales.includes(locale)
+      return entries.map(({ id, title, locale, kind, key }) => permissions?.includes('builder.edit')
+        && context.site.locales.includes(locale) && (kind === 'page' || targets.has(key))
         ? { label: `${title} (${locale.toUpperCase()})`, href: `/admin/builder/pages/${id}` }
         : { label: 'Используется в недоступном документе конструктора' });
     },
@@ -36,6 +37,7 @@ export function withBuilder(
     blocks: builderComponents,
     builder: { blocks: builderBlocks },
     register(app, context) {
+      assertTargetPathsAvailable(targets, siteModules, context.site.locales);
       registerBuilderApi(app, context, storeFor(context), catalog, targets);
     },
     public(app, context) {

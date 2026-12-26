@@ -26,7 +26,7 @@ export class MemoryBuilderStore implements BuilderStore {
     }
     return [...this.records.values()].filter(({ draft, published }) =>
       includes(draft.document) || includes(published?.document))
-      .map(({ draft: { id, title, locale } }) => ({ id, title, locale }));
+      .map(({ draft: { id, title, locale, kind, key } }) => ({ id, title, locale, kind, key }));
   }
 
   async get(id: number) {

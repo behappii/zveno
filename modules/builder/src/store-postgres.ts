@@ -23,7 +23,7 @@ export class PostgresBuilderStore implements BuilderStore {
 
   async findByMediaId(mediaId: number) {
     // Учитываем и блоки отключённых модулей, для которых нет схемы полей.
-    return this.db.select({ id: docs.id, title: revisions.title, locale: docs.locale })
+    return this.db.select({ id: docs.id, title: revisions.title, locale: docs.locale, kind: docs.kind, key: docs.key })
       .from(docs).innerJoin(revisions, current)
       .where(sql`EXISTS (
         SELECT 1 FROM ${revisions} AS r

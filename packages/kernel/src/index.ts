@@ -164,10 +164,10 @@ export async function createApp(
     store: options.mediaStore ?? new PostgresMediaStore(database.db),
     storage,
     locales: site.locales,
-    usage: async (mediaId) => {
+    usage: async (mediaId, permissions) => {
       const places = themeHost ? await themeHost.mediaUsage(mediaId) : [];
       for (const module of registry.modules) {
-        if (module.mediaUsage) places.push(...await module.mediaUsage(mediaId, contextFor(module.name)));
+        if (module.mediaUsage) places.push(...await module.mediaUsage(mediaId, contextFor(module.name), permissions));
       }
       return places;
     },
