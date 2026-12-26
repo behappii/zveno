@@ -377,7 +377,8 @@
   </div>
   {#if visual && entry && canEdit && visualEditor}
     {@render visualEditor({
-      entry, title, blocks: fromEditorBlocks(blocks), errors, busy, dirty, failure, notice,
+      entry, title, slug, data: toData(definition?.fields ?? [], values).data,
+      blocks: fromEditorBlocks(blocks), errors, busy, dirty, failure, notice,
       onchange: (next) => {
         blocks = toEditorBlocks(next, blockInfos);
         errors = clearBlockErrors(errors);

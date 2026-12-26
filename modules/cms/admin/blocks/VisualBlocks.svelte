@@ -7,7 +7,7 @@
   import { createCanvasSession } from '../lib/canvas.ts';
   import type { VisualEntryContext } from '../lib/types.ts';
 
-  let { entry, title, blocks, errors, busy, dirty, failure, notice, onchange, onclose, onsave, onpublish }: VisualEntryContext = $props();
+  let { entry, title, slug, data, blocks, errors, busy, dirty, failure, notice, onchange, onclose, onsave, onpublish }: VisualEntryContext = $props();
   let dialog: HTMLDialogElement;
   let editor = $state.raw<ReturnType<typeof createCanvasSession>>();
   let catalog = $state.raw<CatalogItem[]>();
@@ -84,7 +84,7 @@
         onclick={() => editor?.redo()}>Повторить</button>
     </div>
     {#key editor}
-      <Workspace {editor} history={$editor} {catalog} {title} {width} locale={entry.locale} disabled={busy}
+      <Workspace {editor} history={$editor} {catalog} {title} {slug} {data} {width} locale={entry.locale} disabled={busy}
         endpoint={`/api/cms/entries/${entry.id}/preview`} errors={fieldErrors} flat />
     {/key}
   {:else}

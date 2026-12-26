@@ -69,6 +69,8 @@ export type EntryTermsContext = {
 export type VisualEntryContext = {
   entry: EntryDetails;
   title: string;
+  slug: string;
+  data: Record<string, unknown>;
   blocks: StoredBlock[];
   errors: Record<string, string>;
   busy: boolean;

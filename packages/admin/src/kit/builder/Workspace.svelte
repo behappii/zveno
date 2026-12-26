@@ -13,7 +13,7 @@
   import type { DraggedBlock, DropPlacement } from './drag.ts';
 
   let {
-    editor, history, catalog, endpoint, title, locale, width, disabled, errors, flat = false, slug, samples, showPreview = true,
+    editor, history, catalog, endpoint, title, locale, width, disabled, errors, flat = false, slug, data, samples, showPreview = true,
   }: {
     editor: EditorCommands;
     history: History;
@@ -26,6 +26,7 @@
     errors?: Record<string, string>;
     flat?: boolean;
     slug?: string;
+    data?: Record<string, unknown>;
     samples?: Snippet;
     showPreview?: boolean;
   } = $props();
@@ -242,7 +243,7 @@
       {@render samples?.()}
       {#if showPreview}
         {#key slug}
-          <Canvas {endpoint} document={history.document} {title} {slug} {width} {disabled}
+          <Canvas {endpoint} document={history.document} {title} {slug} {data} {width} {disabled}
             selectedId={history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor.select(id); }}
             onfirst={() => openLibrary()} ondropblock={dropBlock} canAppend={canAppendTo}
             {inlineText} ontext={saveInlineText} />

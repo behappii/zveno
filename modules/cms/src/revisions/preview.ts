@@ -8,12 +8,12 @@ import { escapeHtml } from '../../../../packages/theme-kit/src/index.ts';
 import type { BlockRegistry } from '../blocks/registry.ts';
 import type { PublicStoreConfig } from '../public/store.ts';
 import type { EntryRecord, EntryStore } from '../entries/store.ts';
-import { adminEntryPath } from '../paths.ts';
+import { adminEntryPath, isReservedPageSlug, slugPattern } from '../paths.ts';
 import { cmsDocument, renderCms, sendCmsHtml } from '../public/render.ts';
 import { createSiteService } from '../site/service.ts';
 import { PostgresSiteEntryReader } from '../site/store-postgres.ts';
 import { fromCanvas } from '../builder-adapter.ts';
-import { blockSchema } from '../config.ts';
+import { blockSchema, pageTypes, schemaForType } from '../config.ts';
 import { prepareEntryForRender } from '../render-entry.ts';
 
 // Themes may emit discovery links outside the head. Keep anchor text while
@@ -129,7 +129,9 @@ export function registerDraftPreview(
 }
 
 const previewBody = z.strictObject({
-  title: z.string().max(300),
+  title: z.string().trim().max(300),
+  slug: z.string().max(200).regex(slugPattern).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
   document: z.strictObject({
     schemaVersion: z.literal(1),
     roots: z.array(blockSchema.extend({ id: z.uuid(), type: z.string().startsWith('cms/').min(5) }).strict()),
@@ -149,7 +151,13 @@ export function registerCanvasPreview(
   }, async (request) => {
     const entry = await accessibleEntry(request.user, store, config, request.params.id);
     if (!entry) throw new ApiError(404, 'not_found', 'Запись не найдена.');
-    const { document, title } = request.body;
+    const { document, title, slug = entry.slug } = request.body;
+    if (entry.type === 'page' && isReservedPageSlug(slug, config.locales)) {
+      throw new ApiError(400, 'validation_failed', 'Этот адрес занят разделом сайта.');
+    }
+    const definition = pageTypes.find(({ name }) => name === entry.type);
+    const checkedData = definition && schemaForType(definition).safeParse(request.body.data ?? entry.data);
+    if (!checkedData?.success) throw new ApiError(400, 'validation_failed', 'Проверьте поля записи.');
     const ids = document.roots.map(({ id }) => id);
     if (new Set(ids).size !== ids.length) throw new ApiError(400, 'validation_failed', 'Идентификаторы блоков повторяются.');
     const checked = blocks.validate(fromCanvas(document), { unchanged: entry.blocks });
@@ -162,7 +170,9 @@ export function registerCanvasPreview(
         throw new ApiError(400, 'validation_failed', 'Неизвестный блок изменён.');
       }
     }
-    const rendered = await renderPreview(request, context, blocks, config, { ...entry, title, blocks: checked.blocks }, ids);
+    const rendered = await renderPreview(request, context, blocks, config, {
+      ...entry, title, slug, data: checkedData.data, blocks: checked.blocks,
+    }, ids);
     return { html: cmsDocument(entry.locale, rendered) };
   });
 }

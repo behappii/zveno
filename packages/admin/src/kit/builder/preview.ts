@@ -1,7 +1,7 @@
 import type { BuilderDocument } from '../../../../block-kit/src/document.ts';
 import { ApiFailure } from '../../lib/api.ts';
 
-type PreviewInput = { document: BuilderDocument; title: string; slug?: string };
+type PreviewInput = { document: BuilderDocument; title: string; slug?: string; data?: Record<string, unknown> };
 type PreviewState = { html?: string; error?: string; pending: boolean };
 
 export function createPreviewRequester(

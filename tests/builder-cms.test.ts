@@ -108,7 +108,7 @@ test('authors preview only their own drafts through CMS and never write a builde
   const editor = await login('editor@zveno.local');
   const create = await app.inject({
     method: 'POST', url: '/api/cms/entries', headers: author.headers,
-    payload: { type: 'page', title: 'Страница', slug: 'article', locale: 'ru', blocks: [original[0], original[7]] },
+    payload: { type: 'page', title: 'Страница', slug: 'home', data: { subtitle: 'Сохранено' }, locale: 'ru', blocks: [original[0], original[7]] },
   });
   assert.equal(create.statusCode, 201, create.body);
   const entry = create.json();
@@ -116,8 +116,8 @@ test('authors preview only their own drafts through CMS and never write a builde
   const document = toCanvas(entry.blocks);
   document.roots[0].props.title = 'Новое название';
   const url = '/api/cms/entries/' + entry.id;
-  const preview = (headers: Record<string, string>, doc: unknown = document) => app.inject({
-    method: 'POST', url: url + '/preview', headers, payload: { title: 'Изменено', document: doc },
+  const preview = (headers: Record<string, string>, doc: unknown = document, fields: Record<string, unknown> = {}) => app.inject({
+    method: 'POST', url: url + '/preview', headers, payload: { title: 'Изменено', document: doc, ...fields },
   });
   const catalog = await app.inject({ url: '/api/cms/canvas', headers: author.headers });
   assert.equal(catalog.statusCode, 200, catalog.body);
@@ -131,8 +131,19 @@ test('authors preview only their own drafts through CMS and never write a builde
     assert.equal((await preview(author.headers, invalid(patch))).statusCode, 400);
   }
   assert.equal(rendered.length, 0);
-  const result = await preview(author.headers);
+  const result = await preview(author.headers, document, { slug: 'about', data: { subtitle: ' Новый текст ' } });
   assert.equal(result.statusCode, 200, result.body);
+  assert.equal(rendered[0].entry?.slug, 'about');
+  assert.deepEqual(rendered[0].entry?.data, { subtitle: 'Новый текст' });
+  for (const fields of [
+    { slug: 'admin' }, { slug: 'a/b' }, { data: { subtitle: 123 } }, { data: { html: '<script>' } },
+  ]) {
+    assert.equal((await preview(author.headers, document, fields)).statusCode, 400);
+  }
+  assert.equal(rendered.length, 1);
+  assert.equal((await preview(author.headers, document, { data: {} })).statusCode, 200);
+  assert.deepEqual(rendered[1].entry?.data, {});
+  assert.equal(rendered[1].entry?.slug, 'home');
   assert.match(result.headers['cache-control']!, /private, no-store/);
   assert.match(result.json().html, /preview/);
   assert.equal(rendered[0].entry?.title, 'Изменено');

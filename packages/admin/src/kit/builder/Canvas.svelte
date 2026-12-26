@@ -11,13 +11,14 @@
   import type { Width } from './commands.ts';
 
   let {
-    endpoint, document, title, slug, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock,
+    endpoint, document, title, slug, data, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock,
     canAppend, inlineText, ontext,
   }: {
     endpoint: string;
     document: BuilderDocument;
     title: string;
     slug?: string;
+    data?: Record<string, unknown>;
     width: Width;
     selectedId: string | null;
     disabled: boolean;
@@ -75,7 +76,7 @@
       html = '';
       return;
     }
-    const input = { document, title, slug };
+    const input = { document, title, slug, data };
     pending = true;
     const timer = setTimeout(() => { void preview.request(input); }, 250);
     return () => {
