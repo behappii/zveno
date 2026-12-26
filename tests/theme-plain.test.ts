@@ -110,6 +110,20 @@ test('Default and Plain 404 pages omit the journal when the site has no archive'
   }
 });
 
+test('ordinary CMS pages keep their hero block on the canvas and published page', async () => {
+  const { theme: plain, props } = await fixture();
+  const defaultTheme = await loadTheme('default', '1.0.0', 'dist/themes');
+  for (const theme of [defaultTheme, plain]) {
+    const page = await theme.render('cms/page', {
+      ...props, assetBase: theme.assetBase,
+      entry: { ...props.entry!, slug: 'ordinary', blocks: [
+        { type: 'hero', version: 1, props: { title: 'Ordinary hero' } },
+      ] },
+    });
+    assert.match(page.body, /Ordinary hero/);
+  }
+});
+
 test('Default and Plain do not invent a URL for a hero secondary action', async () => {
   const { theme: plain, props } = await fixture();
   const defaultTheme = await loadTheme('default', '1.0.0', 'dist/themes');

@@ -4,11 +4,11 @@
   import { textValue, type TemplateProps } from '../../../theme-kit/src/index';
   export let props: TemplateProps;
   $: allBlocks = props.entry?.blocks ?? [];
-  $: hero = allBlocks.find((block) => block.type === 'hero');
+  $: hero = props.entry?.slug === 'home' ? allBlocks.find((block) => block.type === 'hero') : undefined;
   $: contentBlocks = hero ? allBlocks.filter((block) => block !== hero) : allBlocks;
 </script>
 
-{#if props.entry?.slug === 'home' && hero}
+{#if hero}
   <Blocks blocks={[hero]} registry={blockComponents} locale={props.locale} assetBase={props.assetBase} versions={props.blockVersions ?? {}} />
   <Blocks blocks={contentBlocks} registry={blockComponents} locale={props.locale} assetBase={props.assetBase} versions={props.blockVersions ?? {}} />
 {:else}
