@@ -34,7 +34,7 @@ function clean(node: JSONContent): Record<string, unknown> {
   if (node.content?.length) out.content = cleanAll(node.content);
   if (node.type === 'heading' && node.attrs?.level != null) out.attrs = { level: node.attrs.level };
   if (typeof node.text === 'string') out.text = node.text;
-  if (node.marks?.length) {
+  if (node.type === 'text' && node.marks?.length) {
     out.marks = node.marks.map((mark) => (mark.type === 'link'
       ? { type: 'link', attrs: { href: mark.attrs?.href } }
       : { type: mark.type }));
