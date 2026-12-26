@@ -7,10 +7,12 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-const [cli, server] = process.argv.slice(2);
+const [cli, server, flag] = process.argv.slice(2);
+assert(flag === undefined || flag === '--long');
+const long = flag === '--long';
 assert(cli && server && process.env.BENCH_DATABASE_URL, 'Set BENCH_DATABASE_URL and pass the AOT CLI and server paths');
 const requests = 1000;
-const rounds = 10;
+const rounds = long ? 3 : 10;
 const dir = await mkdtemp(join(tmpdir(), 'zveno-bench-'));
 const env = {
   PATH: process.env.PATH, DATABASE_URL: process.env.BENCH_DATABASE_URL,
@@ -30,7 +32,38 @@ async function get(path) {
   return response.text();
 }
 
-async function measure(mode) {
+function percentile(sorted, p) {
+  return sorted[Math.ceil(sorted.length * p / 100) - 1];
+}
+
+async function sustained(mode, round) {
+  const latencies = [];
+  const windows = [];
+  let measuredMs = 0;
+  for (let window = 0; window < 12; window++) {
+    const start = performance.now();
+    let now = start;
+    let count = 0;
+    do {
+      const before = performance.now();
+      assert.equal(await get('/blog'), reference);
+      now = performance.now();
+      if (window >= 3) latencies.push(now - before);
+      count++;
+    } while (now - start < 10000);
+    if (window >= 3) measuredMs += now - start;
+    windows.push(Math.round(count * 1000 / (now - start)));
+  }
+  latencies.sort((a, b) => a - b);
+  const metrics = {
+    blogRps: latencies.length * 1000 / measuredMs,
+    p50: percentile(latencies, 50), p95: percentile(latencies, 95), p99: percentile(latencies, 99),
+  };
+  console.log(JSON.stringify({ mode, round, windows, count: latencies.length, measuredMs, ...metrics }));
+  return metrics;
+}
+
+async function measure(mode, round) {
   let start = performance.now();
   const result = spawnSync(mode.cli[0], [...mode.cli.slice(1), 'migrate'], { env, encoding: 'utf8', timeout: 30000 });
   const migrateMs = performance.now() - start;
@@ -54,6 +87,7 @@ async function measure(mode) {
     const readyMs = performance.now() - start;
     assert.equal(JSON.parse(health).service, 'zveno-kernel');
     reference ??= await get('/blog');
+    if (long) return await sustained(mode.name, round);
     for (let i = 0; i < 500; i++) assert.equal(await get('/blog'), reference);
     start = performance.now();
     for (let i = 0; i < requests; i++) assert.equal(await get('/blog'), reference);
@@ -71,16 +105,16 @@ try {
   await new Promise((resolve, reject) => probe.on('error', reject).listen(39751, env.HOST, resolve));
   await new Promise(resolve => probe.close(resolve));
   await cp(env.BUILTIN_THEME_DIR, join(env.THEMES_DIR, 'default', '1.0.0'), { recursive: true });
-  for (let round = 0; round <= rounds; round++) {
+  for (let round = long ? 1 : 0; round <= rounds; round++) {
     for (const mode of round % 2 ? modes.toReversed() : modes) {
-      const row = await measure(mode);
+      const row = await measure(mode, round);
       if (round) samples[mode.name].push(row);
     }
   }
   for (const [mode, rows] of Object.entries(samples)) {
     for (const metric of Object.keys(rows[0])) {
       const values = rows.map(row => row[metric]).sort((a, b) => a - b);
-      const median = (values[rounds / 2 - 1] + values[rounds / 2]) / 2;
+      const median = (values[Math.floor((rounds - 1) / 2)] + values[Math.floor(rounds / 2)]) / 2;
       console.log(mode, metric, { median, min: values[0], max: values.at(-1) });
     }
   }
