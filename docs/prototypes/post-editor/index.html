@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Редактор записи · Макет Zveno</title>
+  <link rel="icon" href="/mark.svg">
+  <link rel="stylesheet" href="/fonts.css">
+  <link rel="stylesheet" href="/tokens.css">
+  <link rel="stylesheet" href="/system.css">
+  <link rel="stylesheet" href="/editor.css">
+  <script type="module" src="/editor.js"></script>
+</head>
+<body class="zv-admin">
+  <header class="zv-toolbar">
+    <picture><source media="(max-width: 700px)" srcset="/mark.svg"><img src="/logo.svg" alt="Zveno"></picture>
+    <i class="divider"></i>
+    <a class="back" href="http://localhost:3141/admin/cms/entries" aria-label="Все записи в локальной CMS">
+      <i data-icon="back"></i><span>Записи</span>
+    </a>
+    <span class="zv-tag zv-tag--sm zv-tag--md zv-tag--gray">Черновик</span>
+    <div class="zv-toolbar__actions">
+      <span class="save t-admin-caption"><i data-icon="check"></i><span id="saved" role="status">Сохранено локально</span></span>
+      <button id="preview" aria-label="Предпросмотр" title="Предпросмотр"><i data-icon="eye"></i><span>Предпросмотр</span></button>
+      <button id="publish" class="zv-btn zv-btn--admin zv-btn--primary">Опубликовать</button>
+      <i class="divider"></i>
+      <button id="settings" class="zv-icon-btn" title="Настройки записи" aria-label="Настройки записи" aria-controls="panel"><i data-icon="panel"></i></button>
+    </div>
+  </header>
+  <main>
+    <article class="zv-block">
+      <div class="heading">
+        <textarea id="title" rows="1" class="zv-input zv-input--title" aria-label="Заголовок записи" placeholder="Заголовок записи">Три сценария света для гостиной</textarea>
+        <div class="url t-small">
+          <i data-icon="link"></i>
+          <label>/blog/<input id="slug" aria-label="Адрес записи" value="svet-v-gostinoy" readonly></label>
+          <button id="editSlug" class="zv-icon-btn" aria-label="Изменить адрес" title="Изменить адрес"><i data-icon="pen"></i></button>
+        </div>
+      </div>
+      <div class="tools">
+        <div class="zv-block__format" role="group" aria-label="Форматирование">
+          <label class="type">
+            <select id="type" aria-label="Стиль текста">
+              <option value="0">Абзац</option><option value="2">Заголовок 2</option><option value="3">Заголовок 3</option>
+            </select>
+            <i data-icon="down"></i>
+          </label>
+          <i class="divider"></i>
+          <button data-command="bold" aria-label="Полужирный" title="Полужирный (⌘/Ctrl+B)"><i data-icon="bold"></i></button>
+          <button data-command="italic" aria-label="Курсив" title="Курсив (⌘/Ctrl+I)"><i data-icon="italic"></i></button>
+          <button id="link" aria-label="Ссылка" title="Ссылка (⌘/Ctrl+K)"><i data-icon="link"></i></button>
+          <i class="divider"></i>
+          <button data-command="bulletList" aria-label="Маркированный список" title="Маркированный список"><i data-icon="list"></i></button>
+          <button data-command="orderedList" aria-label="Нумерованный список" title="Нумерованный список"><i data-icon="ordered"></i></button>
+          <button data-command="blockquote" aria-label="Цитата" title="Цитата"><i data-icon="quote"></i></button>
+          <i class="divider"></i>
+          <button id="media" title="Вставить изображение" aria-label="Вставить изображение"><i data-icon="image"></i><span>Медиа</span></button>
+          <span class="spacer"></span>
+          <button data-command="undo" aria-label="Отменить" title="Отменить"><i data-icon="undo"></i></button>
+          <button data-command="redo" aria-label="Повторить" title="Повторить"><i data-icon="redo"></i></button>
+        </div>
+        <button id="focus" class="zv-icon-btn" aria-label="Режим фокуса" title="Режим фокуса" aria-pressed="false"><i data-icon="focus"></i></button>
+      </div>
+      <div id="body"></div>
+    </article>
+    <footer class="t-admin-caption">
+      <span id="count"></span><span id="reading"></span>
+      <button id="reset" title="Вернуть исходный текст и параметры"><i data-icon="reset"></i>Сбросить макет</button>
+    </footer>
+  </main>
+
+  <button id="shade" hidden tabindex="-1" aria-label="Скрыть панель"></button>
+  <aside id="panel" aria-label="Настройки записи" hidden>
+    <nav class="zv-tabs" aria-label="Параметры">
+      <button aria-pressed="true" aria-controls="post">Запись</button>
+      <button aria-pressed="false" aria-controls="seo">SEO</button>
+      <button id="close" class="zv-icon-btn" aria-label="Закрыть настройки"><i data-icon="close"></i></button>
+    </nav>
+    <div id="post">
+      <section>
+        <h2>Публикация</h2>
+        <dl class="zv-kv">
+          <dt><i data-icon="user"></i>Автор</dt><dd>Анна Белова</dd>
+          <dt><i data-icon="world"></i>Язык</dt><dd>Русский</dd>
+          <dt><i data-icon="calendar"></i>Дата</dt>
+          <dd><button id="schedule" aria-expanded="false" aria-controls="date">Сразу<i data-icon="down"></i></button></dd>
+        </dl>
+        <input class="zv-input" type="datetime-local" id="date" aria-label="Запланировать публикацию" hidden>
+      </section>
+      <section>
+        <div class="line"><h2>Обложка</h2><button class="textAction" id="changeCover">Заменить</button></div>
+        <div class="cover">
+          <img id="cover" src="/park.jpg" alt="Светлая студия с обеденным столом">
+          <button class="zv-icon-btn" id="removeCover" aria-label="Убрать обложку" title="Убрать обложку"><i data-icon="close"></i></button>
+        </div>
+      </section>
+      <section id="categories">
+        <div class="line"><h2>Категории</h2><button class="textAction" id="addCategory">Добавить</button></div>
+        <form id="newCategory" hidden><input class="zv-input" aria-label="Новая категория" placeholder="Название" required maxlength="45"><button class="zv-icon-btn" aria-label="Создать категорию"><i data-icon="ok"></i></button></form>
+        <div id="checks"></div>
+      </section>
+      <section>
+        <h2>Теги</h2>
+        <div id="tags"><input id="tag" aria-label="Добавить тег" placeholder="Новый тег" maxlength="32"></div>
+      </section>
+      <details>
+        <summary>Анонс<i data-icon="down"></i></summary>
+        <textarea class="zv-input" id="excerpt" aria-label="Анонс" rows="4">Как подобрать освещение для чтения, ужина и тихого вечера на диване.</textarea>
+      </details>
+    </div>
+    <div id="seo" hidden>
+      <section class="zv-stack">
+        <h2>Поиск</h2>
+        <label class="zv-field">Заголовок для поиска<input class="zv-input" id="seoTitle" placeholder="Как у записи"></label>
+        <label class="zv-field">Описание для поиска<textarea class="zv-input" id="description" rows="5">Где поставить торшер, на какой высоте повесить светильник и зачем разделять источники света в гостиной.</textarea></label>
+        <label class="zv-check"><input type="checkbox" id="noindex">Не индексировать</label>
+      </section>
+      <section>
+        <h2>Вид в поиске</h2>
+        <div id="searchTitle"></div><small id="searchPath"></small><p class="t-small" id="searchText"></p>
+      </section>
+    </div>
+  </aside>
+
+  <dialog id="picker" aria-labelledby="pickerTitle">
+    <div class="line"><h2 id="pickerTitle">Медиатека</h2><button class="zv-icon-btn" aria-label="Закрыть" data-close><i data-icon="close"></i></button></div>
+    <div class="choices">
+      <button data-image="sea"><img src="/sea.jpg" alt="">Гостиная с лестницей</button>
+      <button data-image="park"><img src="/park.jpg" alt="">Студия у парка</button>
+    </div>
+  </dialog>
+  <dialog id="links" aria-labelledby="linkTitle">
+    <form class="zv-stack">
+      <h2 id="linkTitle">Ссылка</h2>
+      <input id="href" aria-label="Адрес ссылки" class="zv-input" placeholder="https:// или /blog">
+      <div class="zv-row"><button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" data-close>Отмена</button><button class="zv-btn zv-btn--admin zv-btn--primary">Применить</button></div>
+    </form>
+  </dialog>
+  <dialog id="reader" aria-label="Предпросмотр">
+    <div class="line"><h2>Предпросмотр</h2><button class="zv-icon-btn" aria-label="Закрыть" data-close><i data-icon="close"></i></button></div>
+    <article class="prose"><h1></h1><div id="copy"></div></article>
+  </dialog>
+  <dialog id="confirmation" aria-labelledby="question">
+    <h2 id="question"></h2><p></p>
+    <div class="zv-row"><button class="zv-btn zv-btn--admin zv-btn--secondary" data-close>Отмена</button><button id="confirm" class="zv-btn zv-btn--admin zv-btn--primary"></button></div>
+  </dialog>
+</body>
+</html>
