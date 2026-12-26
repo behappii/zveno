@@ -1,0 +1,204 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { get } from 'svelte/store';
+import type { BuilderDocument, BuilderNode } from '../packages/block-kit/src/document.ts';
+import { ApiFailure } from '../packages/admin/src/lib/api.ts';
+import {
+  apply, createHistory, runCommand, undo, redo, endEdit,
+} from '../modules/builder/admin/commands.ts';
+import { createEditorSession, type DraftInput, type EditorTransport } from '../modules/builder/admin/session.ts';
+import { createPreviewRequester } from '../modules/builder/admin/preview.ts';
+import type { DocumentRecord } from '../modules/builder/src/store.ts';
+
+const id = (n: number) => `f89ba83d-f83a-4f20-9f8c-${String(n).padStart(12, '0')}`;
+const heading: BuilderNode = { id: id(1), type: 'builder/heading', version: 1, props: { text: 'Привет' } };
+const unknown: BuilderNode = {
+  id: id(2), type: 'unavailable/card', version: 3, props: { data: { values: ['A', 1, false] } },
+};
+const initial: BuilderDocument = { schemaVersion: 1, roots: [heading, unknown] };
+const original: DocumentRecord = {
+  id: 1, kind: 'page', key: 'hello', locale: 'ru', title: 'Привет',
+  revision: 1, publishedRevision: null, document: initial,
+};
+const update = (text: string) => ({ kind: 'update', id: heading.id, props: { text } } as const);
+
+test('commands move, duplicate, and remove by id without changing neighboring data', () => {
+  const moveResult = runCommand(createHistory(initial, original.title), {
+    kind: 'move', id: unknown.id, beforeId: heading.id,
+  });
+  assert.deepEqual(moveResult.document.roots, [unknown, heading]);
+  assert.deepEqual(undo(moveResult).document, initial);
+  const duplicate = apply(initial, { kind: 'duplicate', id: heading.id, ids: [id(3)] });
+  assert.deepEqual(duplicate.roots, [heading, { ...heading, id: id(3) }, unknown]);
+  assert.deepEqual(apply(duplicate, { kind: 'remove', id: id(3) }), initial);
+  assert.equal(apply(initial, { kind: 'duplicate', id: unknown.id, ids: [heading.id] }), initial);
+  assert.equal(apply(initial, update('Новый текст')).roots[1], unknown);
+});
+
+test('moving an ancestor into its own subtree is a no-op', () => {
+  const document = { ...initial, roots: [{ ...heading, children: [unknown] }] };
+  assert.equal(apply(document, { kind: 'move', id: heading.id, parentId: unknown.id }), document);
+});
+
+test('undo groups text input in one field and clears redo after a new command', () => {
+  const start = createHistory(initial, original.title);
+  const first = runCommand(start, update('A'), `${heading.id}:text`);
+  const second = runCommand(first, update('AB'), `${heading.id}:text`);
+  assert.equal(undo(second).document, initial);
+  assert.equal(redo(undo(second)).document, second.document);
+  const afterBlur = runCommand(endEdit(second), update('ABC'), `${heading.id}:text`);
+  assert.equal(undo(afterBlur).document, second.document);
+  assert.equal(redo(runCommand(undo(second), update('Ветка'))).document.roots[0].props.text, 'Ветка');
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+const saved = (input: DraftInput): DocumentRecord => ({
+  ...original, document: input.document, title: input.title, revision: input.expectedRevision + 1,
+});
+
+const noPublish = async () => { throw new Error('Unexpected publish'); };
+
+test('only the most recent preview response is accepted, even when the previous one finishes last', async () => {
+  const previous = deferred<{ html: string }>();
+  const newest = deferred<{ html: string }>();
+  const displayed: string[] = [];
+  const preview = createPreviewRequester(({ title }) => title === 'Старая' ? previous.promise : newest.promise,
+    ({ html }) => { if (html !== undefined) displayed.push(html); });
+  const slow = preview.request({ title: 'Старая', document: initial });
+  const fast = preview.request({ title: 'Новая', document: initial });
+  newest.resolve({ html: 'new' });
+  await fast;
+  previous.resolve({ html: 'old' });
+  await slow;
+  assert.deepEqual(displayed, ['new']);
+});
+
+test('autosave serializes edits during a save, and publication uses the last saved revision', async () => {
+  const started = deferred<DraftInput>();
+  const complete = deferred<DocumentRecord>();
+  const drafts: DraftInput[] = [];
+  const publications: number[] = [];
+  const session = createEditorSession(original, {
+    async save(input) {
+      drafts.push(input);
+      if (drafts.length === 1) {
+        started.resolve(input);
+        return complete.promise;
+      }
+      return saved(input);
+    },
+    async publish(revision) {
+      publications.push(revision);
+      return { ...saved(drafts.at(-1)!), publishedRevision: revision };
+    },
+  }, 0);
+  try {
+    session.command(update('Первый'));
+    const first = await started.promise;
+    session.command(update('Второй'));
+    const publish = session.publish();
+    assert.equal(drafts.length, 1);
+    assert.deepEqual(publications, []);
+    complete.resolve(saved(first));
+    assert.equal(await publish, true);
+    assert.deepEqual(drafts.map(({ expectedRevision }) => expectedRevision), [1, 2]);
+    assert.deepEqual(publications, [3]);
+    assert.equal(get(session).history.document.roots[0].props.text, 'Второй');
+    assert.equal(get(session).state, 'saved');
+  } finally {
+    session.dispose();
+  }
+});
+
+test('an edit undone to the original snapshot during autosave is saved again after the first response', async () => {
+  const complete = deferred<DocumentRecord>();
+  const started = deferred<DraftInput>();
+  const drafts: DraftInput[] = [];
+  const session = createEditorSession(original, {
+    async save(input) {
+      drafts.push(input);
+      if (drafts.length === 1) {
+        started.resolve(input);
+        return complete.promise;
+      }
+      return saved(input);
+    }, publish: noPublish,
+  });
+  try {
+    session.command(update('Новый текст'));
+    const saving = session.flush();
+    const first = await started.promise;
+    session.undo();
+    assert.equal(get(session).dirty, true);
+    complete.resolve(saved(first));
+    assert.equal(await saving, true);
+    assert.deepEqual(drafts.map(({ document }) => document.roots[0].props.text), ['Новый текст', 'Привет']);
+  } finally {
+    session.dispose();
+  }
+});
+
+test('a concurrent tab keeps local changes on conflict until an explicit reload', async () => {
+  let server = original;
+  let saveCalls = 0;
+  const transport: EditorTransport = {
+    async save(input) {
+      saveCalls++;
+      if (input.expectedRevision !== server.revision) throw new ApiFailure(409, 'conflict', 'Конфликт');
+      server = saved(input);
+      return server;
+    },
+    publish: noPublish,
+  };
+  const editor = createEditorSession(original, transport);
+  const otherTab = createEditorSession(original, transport);
+  try {
+    editor.command(update('Сервер'));
+    assert.equal(await editor.flush(), true);
+    otherTab.command(update('Локальный'));
+    assert.equal(await otherTab.flush(), false);
+    assert.equal(get(otherTab).state, 'conflict');
+    otherTab.command(update('Ещё локальный'));
+    assert.equal(await otherTab.flush(), false);
+    assert.equal(saveCalls, 2);
+    assert.equal(get(otherTab).history.document.roots[0].props.text, 'Ещё локальный');
+    otherTab.reload(server);
+    assert.equal(get(otherTab).history.document.roots[0].props.text, 'Сервер');
+    assert.equal(get(otherTab).revision, 2);
+    assert.equal(get(otherTab).state, 'saved');
+  } finally {
+    editor.dispose();
+    otherTab.dispose();
+  }
+});
+
+test('network failure leaves a dirty draft available for retry and blocks publication', async () => {
+  let offline = true;
+  let published = false;
+  const session = createEditorSession(original, {
+    async save(input) {
+      if (offline) throw new ApiFailure(0, 'network', 'Сеть недоступна');
+      return saved(input);
+    },
+    async publish() { published = true; return original; },
+  });
+  try {
+    session.command(update('Локальный текст'));
+    assert.equal(await session.publish(), false);
+    assert.equal(published, false);
+    assert.equal(get(session).state, 'error');
+    assert.equal(get(session).dirty, true);
+    assert.equal(get(session).error?.message, 'Сеть недоступна');
+    assert.equal(get(session).history.document.roots[0].props.text, 'Локальный текст');
+    offline = false;
+    assert.equal(await session.flush(), true);
+    assert.equal(get(session).state, 'saved');
+  } finally {
+    session.dispose();
+  }
+});

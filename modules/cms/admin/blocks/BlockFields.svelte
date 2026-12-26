@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { Field } from '../../../../packages/admin/src/kit/index';
+  import ScalarField from '../../../../packages/admin/src/kit/block-fields/ScalarField.svelte';
   import { tick } from 'svelte';
   import { focusControl } from '../lib/focus';
   import { errorForField, errorsFor, moveItem, reconcileKeys, removeItem, type BlockFieldInfo } from '../lib/blocks';
@@ -21,7 +21,6 @@
     onchange: (values: Record<string, unknown>) => void;
   } = $props();
 
-  const text = (name: string) => (typeof values[name] === 'string' ? (values[name] as string) : '');
   const items = (name: string) =>
     (Array.isArray(values[name]) ? (values[name] as Record<string, unknown>[]) : []);
   const setValue = (name: string, value: unknown) => onchange({ ...values, [name]: value });
@@ -54,10 +53,6 @@
     groupKeys[name] = [...keysOf(name), reconcileKeys([], 1)[0]];
     setValue(name, [...items(name), {}]);
   }
-  const options = (field: BlockFieldInfo) => [
-    ...(field.required ? [] : [{ value: '', label: 'Не выбрано' }]),
-    ...(field.options ?? []),
-  ];
 </script>
 
 <div class="zv-block__grid" bind:this={root}>
@@ -93,15 +88,6 @@
             onclick={() => addGroupItem(field.name)}>Добавить элемент</button>
         {/if}
       </fieldset>
-    {:else if field.type === 'boolean'}
-      <Field label={field.label} type="boolean" value={values[field.name] === true} {disabled}
-        error={errors[field.name] ?? null} onvalue={(next) => setValue(field.name, next)} />
-    {:else if field.type === 'select'}
-      <Field label={field.label} type="select" value={text(field.name)} options={options(field)} {disabled}
-        error={errors[field.name] ?? null} onvalue={(next) => setValue(field.name, next)} />
-    {:else if field.type === 'textarea'}
-      <Field label={field.label} type="textarea" value={text(field.name)} {disabled}
-        error={errors[field.name] ?? null} onvalue={(next) => setValue(field.name, next)} />
     {:else if field.type === 'richText'}
       <RichTextField label={field.label} value={values[field.name]} {disabled}
         error={errorForField(errors, field.name)} onchange={(next) => setValue(field.name, next)} />
@@ -113,7 +99,7 @@
           onchange(next === undefined ? rest : { ...rest, [field.name]: next });
         }} />
     {:else}
-      <Field label={field.label} value={text(field.name)} {disabled}
+      <ScalarField {field} value={values[field.name]} {disabled}
         error={errors[field.name] ?? null} onvalue={(next) => setValue(field.name, next)} />
     {/if}
   {/each}

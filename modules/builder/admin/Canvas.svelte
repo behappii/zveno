@@ -1,0 +1,283 @@
+<script lang="ts">
+  import { onDestroy } from 'svelte';
+  import { EmptyState, api } from '../../../packages/admin/src/kit/index';
+  import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
+  import { acceptsDrag, droppedBlock, startDrag, type DraggedBlock } from './drag.ts';
+  import { createPreviewRequester } from './preview.ts';
+  import type { Width } from './Toolbar.svelte';
+
+  let { endpoint, document, title, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock }: {
+    endpoint: string;
+    document: BuilderDocument;
+    title: string;
+    width: Width;
+    selectedId: string | null;
+    disabled: boolean;
+    labelFor: (id: string) => string;
+    onselect: (id: string) => void;
+    onfirst: () => void;
+    ondropblock: (block: DraggedBlock, targetId: string, after: boolean) => void;
+  } = $props();
+
+  const selector = '[data-builder-id]';
+  let html = $state('');
+  let error = $state('');
+  let pending = $state(false);
+  let retry = $state(0);
+  let frame = $state<HTMLIFrameElement>();
+  let cleanFrame: (() => void) | undefined;
+  let scroll = { x: 0, y: 0 };
+  let savedFocus: string | null = null;
+
+  const preview = createPreviewRequester((input) => api.post<{ html: string }>(endpoint, input), (result) => {
+    pending = result.pending;
+    error = result.error ?? '';
+    if (result.html !== undefined && result.html !== html) {
+      const currentWindow = frame?.contentWindow;
+      if (currentWindow && frame?.contentDocument?.URL === 'about:srcdoc') {
+        scroll = { x: currentWindow.scrollX, y: currentWindow.scrollY };
+        savedFocus = frame.ownerDocument.activeElement === frame
+          ? frame.contentDocument.activeElement?.getAttribute('data-builder-id') ?? null : null;
+      }
+      html = result.html;
+    }
+  });
+
+  $effect(() => {
+    retry;
+    if (!document.roots.length) {
+      html = '';
+      return;
+    }
+    const input = { document, title };
+    pending = true;
+    const timer = setTimeout(() => { void preview.request(input); }, 250);
+    return () => {
+      clearTimeout(timer);
+      preview.invalidate();
+    };
+  });
+
+  function selectInFrame(inner: Document, id: string | null) {
+    for (const element of inner.querySelectorAll(selector)) {
+      const selected = id === element.getAttribute('data-builder-id');
+      element.toggleAttribute('data-builder-selected', selected);
+      element.setAttribute('aria-pressed', String(selected));
+    }
+  }
+
+  function nodeAt(event: Event) {
+    // Events come from the iframe's realm.
+    const element = event.target as Element | null;
+    return element?.closest?.<HTMLElement>(selector) ?? null;
+  }
+
+  function attachFrame() {
+    cleanFrame?.();
+    const inner = frame?.contentDocument;
+    if (!inner || inner.URL !== 'about:srcdoc') return;
+
+    for (const control of inner.querySelectorAll('a, button, input, select, textarea, [tabindex], [contenteditable]')) {
+      control.setAttribute('tabindex', '-1');
+    }
+    let focus: HTMLElement | undefined;
+    for (const node of inner.querySelectorAll<HTMLElement>(selector)) {
+      const id = node.dataset.builderId ?? '';
+      node.tabIndex = 0;
+      node.setAttribute('role', 'button');
+      node.setAttribute('aria-label', labelFor(id));
+      if (id === savedFocus) focus = node;
+    }
+    selectInFrame(inner, selectedId);
+
+    const events = new AbortController();
+    const capture = { capture: true, signal: events.signal };
+    cleanFrame = () => events.abort();
+    const stop = (event: Event) => event.preventDefault();
+
+    inner.addEventListener('click', (event) => {
+      stop(event);
+      const target = nodeAt(event);
+      const id = target?.dataset.builderId;
+      if (id) {
+        target.focus({ preventScroll: true });
+        onselect(id);
+      }
+    }, capture);
+    inner.addEventListener('auxclick', stop, capture);
+    inner.addEventListener('contextmenu', stop, capture);
+    inner.addEventListener('submit', stop, capture);
+    inner.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      const id = nodeAt(event)?.dataset.builderId;
+      if (id) {
+        stop(event);
+        onselect(id);
+      }
+    }, capture);
+
+    let dropTarget: HTMLElement | null = null;
+    function clearDrop() {
+      dropTarget?.removeAttribute('data-builder-drop');
+      dropTarget = null;
+    }
+
+    inner.addEventListener('dragstart', (event) => {
+      const id = nodeAt(event)?.dataset.builderId;
+      if (disabled || !id) { stop(event); return; }
+      startDrag(event, { id });
+    }, capture);
+    inner.addEventListener('pointerdown', (event) => {
+      const node = nodeAt(event);
+      if (node) node.draggable = !disabled;
+    }, capture);
+    inner.addEventListener('dragover', (event) => {
+      const target = nodeAt(event);
+      if (!target || disabled || !acceptsDrag(event)) return;
+      const rect = target.getBoundingClientRect();
+      if (target !== dropTarget) clearDrop();
+      dropTarget = target;
+      target.dataset.builderDrop = event.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+    }, capture);
+    inner.addEventListener('dragleave', clearDrop, capture);
+    inner.addEventListener('dragend', clearDrop, capture);
+    inner.addEventListener('drop', (event) => {
+      // Dropping an external file or link must not navigate the preview.
+      stop(event);
+      const block = !disabled && droppedBlock(event);
+      const id = dropTarget?.dataset.builderId;
+      if (block && id) ondropblock(block, id, dropTarget?.dataset.builderDrop === 'after');
+      clearDrop();
+    }, capture);
+
+    frame?.contentWindow?.scrollTo(scroll.x, scroll.y);
+    focus?.focus({ preventScroll: true });
+    savedFocus = null;
+  }
+
+  $effect(() => {
+    const inner = frame?.contentDocument;
+    if (inner?.URL === 'about:srcdoc') selectInFrame(inner, selectedId);
+  });
+
+  onDestroy(() => {
+    cleanFrame?.();
+    preview.invalidate();
+  });
+</script>
+
+<section class="canvas" aria-labelledby="builder-canvas">
+  <div class="canvas-heading">
+    <h2 class="t-admin-h2" id="builder-canvas">Холст</h2>
+    <span class="canvas-status" role="status">{pending && document.roots.length ? 'Обновляем предпросмотр…' : `${width} px`}</span>
+  </div>
+  {#if error && document.roots.length}
+    <div class="preview-error">
+      <p class="adm-error" role="alert">{error}</p>
+      <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" onclick={() => retry++}>Обновить предпросмотр</button>
+    </div>
+  {/if}
+  {#if !document.roots.length}
+    <div class="empty">
+      <EmptyState title="Начните с первого блока" text="Выберите блок из библиотеки, чтобы увидеть его в теме сайта.">
+        <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" disabled={disabled} onclick={onfirst}>Добавить блок</button>
+      </EmptyState>
+    </div>
+  {:else}
+    <div class="canvas-scroll">
+      {#if html}
+        <iframe bind:this={frame} data-width={width} title="Предпросмотр страницы"
+          srcdoc={html} sandbox="allow-same-origin" onload={attachFrame}></iframe>
+      {/if}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .canvas {
+    min-width: 0;
+    border-radius: var(--radius-button);
+    border: 1px solid var(--line);
+    background: var(--bg);
+  }
+
+  .canvas-heading, .preview-error {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+    align-items: center;
+    justify-content: space-between;
+    padding: var(--space-12);
+    border-bottom: 1px solid var(--line);
+  }
+
+  h2 { margin: 0; }
+
+  .canvas-status {
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .empty {
+    display: grid;
+    align-content: center;
+    min-height: 360px;
+    padding: var(--space-12);
+  }
+
+  .canvas-scroll {
+    display: grid;
+    justify-content: safe center;
+    align-items: start;
+    overflow-x: auto;
+    min-height: 480px;
+    container: preview / inline-size;
+    background: var(--line-soft);
+    border-radius: 0 0 var(--radius-button) var(--radius-button);
+  }
+
+  iframe {
+    --preview-zoom: 1;
+    display: block;
+    box-sizing: content-box;
+    border: 0;
+    height: calc(clamp(480px, 67vh, 760px) / var(--preview-zoom));
+    zoom: var(--preview-zoom);
+    background: var(--bg);
+  }
+
+  iframe[data-width="390"] { width: 390px; }
+  iframe[data-width="768"] { width: 768px; }
+  iframe[data-width="1280"] { width: 1280px; }
+
+  @container preview (width < 1280px) {
+    iframe[data-width="1280"] { --preview-zoom: 0.8; }
+  }
+
+  @container preview (width < 1024px) {
+    iframe[data-width="1280"] { --preview-zoom: 0.6; }
+  }
+
+  @container preview (width < 768px) {
+    iframe[data-width="1280"] { --preview-zoom: 0.5; }
+    iframe[data-width="768"] { --preview-zoom: 0.8; }
+  }
+
+  @container preview (width < 640px) {
+    iframe[data-width="1280"] { --preview-zoom: 0.4; }
+    iframe[data-width="768"] { --preview-zoom: 0.65; }
+  }
+
+  @container preview (width < 510px) {
+    iframe[data-width="1280"] { --preview-zoom: 0.35; }
+    iframe[data-width="768"] { --preview-zoom: 0.58; }
+  }
+
+  @container preview (width < 390px) {
+    iframe[data-width="390"] { --preview-zoom: 0.8; }
+  }
+
+  @container preview (width < 312px) {
+    iframe[data-width="390"] { --preview-zoom: 0.6; }
+  }
+</style>
