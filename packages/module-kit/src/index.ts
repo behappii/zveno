@@ -1,4 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { BuilderDefinition } from './builder.ts';
+
+export type { BuilderBlock, BuilderDefinition, Props } from './builder.ts';
 
 export const roles = ['author', 'editor', 'admin'] as const;
 export type Role = (typeof roles)[number];
@@ -208,6 +211,7 @@ export type ModuleDefinition = {
   templates?: Record<string, string>;
   optionalTemplates?: Record<string, string>;
   blocks?: Record<string, string>;
+  builder?: BuilderDefinition;
   permissions?: readonly PermissionDefinition[];
   mediaUsage?: (mediaId: number, context: ModuleContext) => Promise<MediaUsage[]>;
 };
