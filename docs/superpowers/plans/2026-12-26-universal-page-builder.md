@@ -8,7 +8,17 @@
 
 **Стек.** Bun 1.4.4, TypeScript, Svelte, Fastify, Zod, PostgreSQL, существующая сборка тем через Vite.
 
-**Спецификация.** [Пользовательские сценарии и границы релизов](#spec). Имена новых API и значения лимитов ниже предложены для реализации. Они не описывают уже доступные функции.
+**Спецификация.** [Пользовательские сценарии и границы релизов](#spec). Для незавершённых этапов имена API и значения лимитов остаются предварительными.
+
+## Первая рабочая версия от 26 декабря 2026 года
+
+Задачи 1–6 завершены. В [примере с модулем недвижимости](../../../examples/real-estate/README.md) можно без CMS собрать страницу из блоков, изменить их порядок и настройки, проверить предпросмотр и опубликовать результат. Черновик сохраняется автоматически. Изменения попадают на публичную страницу после публикации.
+
+В браузере проверены обе темы, мобильная ширина, отмена и повтор действий, конфликт двух вкладок и публичная страница без JavaScript. После ревью исправлены сохранность недоступных блоков при отмене и автосохранение исправленного черновика после ошибки валидации.
+
+`bun run check` прошёл, 314 тестов успешны, 10 интеграционных тестов пропущены. Отдельный прогон с PostgreSQL прошёл все 6 тестов в файлах builder, auth и media. S3 не проверялся.
+
+Разработка приостановлена для оценки редактора. Пока блоки располагаются в один уровень. Следующий этап — динамические шаблоны самописного модуля (задача 7).
 
 ## Общие ограничения
 
@@ -81,25 +91,25 @@ type BuilderBlock = BlockDefinition & {
 type Catalog = ReadonlyMap<string, BuilderBlock>
 ```
 
-- [ ] В `tests/builder-catalog.test.ts` добавить `expect([...catalog.keys()].sort()).toEqual(['news/card', 'shop/card'])`. Повтор в одном модуле и схема без компонента должны приводить к ошибке с именем владельца.
-- [ ] Запустить `bun test tests/builder-catalog.test.ts`. Ожидается отсутствие `collectBlocks`.
-- [ ] Вынести общие файлы по карте выше. Оставить реэкспорты в `modules/cms/src/blocks/`, определения конкретных блоков и политику rich text оставить в CMS. Исключить циклическую зависимость типов между пакетами через отдельный файл базовых типов без импортов из Module Kit.
-- [ ] Реализовать `collectBlocks(modules: readonly ModuleDefinition[]): Catalog` в `catalog.ts`. Валидацию и миграции выполнять через реестр локальных имён владельца. В DTO библиотеки передавать только ключ, версию, категорию, подпись и поля. Серверные функции и пути исключить.
-- [ ] Создать `examples/real-estate/index.ts`, `data.ts` и `blocks/Catalog.svelte`. Блок `real-estate/catalog` принимает `limit` типа `select` со значениями `'3'` и `'6'`. Загрузчик возвращает только публичные карточки. Проверить, что изменение источника меняет выдачу при неизменных настройках.
-- [ ] Выполнить `bun test tests/builder-catalog.test.ts tests/cms-block-registry.test.ts tests/cms-block-fields.test.ts` и `bun run typecheck`. Зафиксировать зелёный результат коммитом `feat: expose module block definitions`.
+- [x] В `tests/builder-catalog.test.ts` добавить `expect([...catalog.keys()].sort()).toEqual(['news/card', 'shop/card'])`. Повтор в одном модуле и схема без компонента должны приводить к ошибке с именем владельца.
+- [x] Запустить `bun test tests/builder-catalog.test.ts`. Ожидается отсутствие `collectBlocks`.
+- [x] Вынести общие файлы по карте выше. Оставить реэкспорты в `modules/cms/src/blocks/`, определения конкретных блоков и политику rich text оставить в CMS. Исключить циклическую зависимость типов между пакетами через отдельный файл базовых типов без импортов из Module Kit.
+- [x] Реализовать `collectBlocks(modules: readonly ModuleDefinition[]): Catalog` в `catalog.ts`. Валидацию и миграции выполнять через реестр локальных имён владельца. В DTO библиотеки передавать только ключ, версию, категорию, подпись и поля. Серверные функции и пути исключить.
+- [x] Создать `examples/real-estate/index.ts`, `data.ts` и `blocks/Catalog.svelte`. Блок `real-estate/catalog` принимает `limit` типа `select` со значениями `'3'` и `'6'`. Загрузчик возвращает только публичные карточки. Проверить, что изменение источника меняет выдачу при неизменных настройках.
+- [x] Выполнить `bun test tests/builder-catalog.test.ts tests/cms-block-registry.test.ts tests/cms-block-fields.test.ts` и `bun run typecheck`. Зафиксировать зелёный результат коммитом `feat: expose module block definitions`.
 
 ### 2. Собрать тему с блоками сторонних модулей
 
 **Контракт.** Дополнить `BuildModule` в `packages/theme-kit/src/build.ts` данными о блоках конструктора. Экспортировать `builderComponents` из `virtual:zveno-registry` и описать в `types/svelte.d.ts`. Сохранить старый `blockComponents` для текущих шаблонов.
 
-- [ ] В `tests/builder-theme.test.ts` собрать две темы с `news/card` и `shop/card`. Проверить `expect(html).toContain('news override')` и `expect(html).toContain('shop default')` для тестовой темы с одним переопределением. Вторая тема выводит оба исходных компонента.
-- [ ] Выполнить `bun test tests/builder-theme.test.ts`. Ожидается отсутствие нового экспорта либо конфликт коротких имён.
-- [ ] Включать зарегистрированные компоненты конструктора в отдельный реестр независимо от старого списка коротких имён. Переопределение искать в `blocks/<module>/<name>.svelte`. Не добавлять блоки сторонних модулей в старый реестр только из-за совпадения имени с CMS. Явно сохранить прежний путь для CMS.
-- [ ] Добавить `modules/builder/templates/Page.svelte` и `packages/theme-kit/src/BuilderTree.svelte`. Лист получает `{ props, data, locale, assetBase }`. Содержимое `data` формирует сервер. Для отсутствующего компонента показывать безопасную заглушку. Проверить обработку `builder/page` в `packages/theme-{default,plain}/src/Theme.svelte`, корректный заголовок и отсутствие ссылки на выключенный блог.
-- [ ] Вынести параметризуемую сборку из `scripts/build-theme.ts` и `packages/admin/vite.config.ts` в `scripts/lib/build-site-assets.ts` и `packages/admin/src/build/config.ts`. Принимать список модулей и каталог вывода явно. Текущие CLI передают корневую конфигурацию. При сборке с builder добавлять `builder/page` в выходной манифест только при наличии шаблона. Проверить совпадение манифеста и реестра, так как `packages/kernel/src/themes/host.ts` проверяет обязательные шаблоны по манифесту.
-- [ ] В `examples/real-estate/build.ts` вызывать эти функции для двух тем и админки. Команда `bun examples/real-estate/build.ts` пишет в `dist/examples/real-estate/`. В этой задаче использовать тестовый модуль с шаблоном и блоками. В задаче 4 заменить его на рабочий `withBuilder` в `examples/real-estate/site.config.ts`. Корневой `site.config.ts` и установленные темы не менять.
-- [ ] Проверить загрузку ранее собранной темы без `builder/page`. При подключённом конструкторе требовать совместимую пересборку перед активацией. В тесте ранее активная рабочая тема остаётся доступной при неудачной замене.
-- [ ] Выполнить `bun test tests/builder-theme.test.ts tests/theme-build.test.ts tests/theme-plain.test.ts tests/theme-host.test.ts`. Зафиксировать `feat: resolve builder components by module and name`.
+- [x] В `tests/builder-theme.test.ts` собрать две темы с `news/card` и `shop/card`. Проверить `expect(html).toContain('news override')` и `expect(html).toContain('shop default')` для тестовой темы с одним переопределением. Вторая тема выводит оба исходных компонента.
+- [x] Выполнить `bun test tests/builder-theme.test.ts`. Ожидается отсутствие нового экспорта либо конфликт коротких имён.
+- [x] Включать зарегистрированные компоненты конструктора в отдельный реестр независимо от старого списка коротких имён. Переопределение искать в `blocks/<module>/<name>.svelte`. Не добавлять блоки сторонних модулей в старый реестр только из-за совпадения имени с CMS. Явно сохранить прежний путь для CMS.
+- [x] Добавить `modules/builder/templates/Page.svelte` и `packages/theme-kit/src/BuilderTree.svelte`. Лист получает `{ props, data, locale, assetBase }`. Содержимое `data` формирует сервер. Для отсутствующего компонента показывать безопасную заглушку. Проверить обработку `builder/page` в `packages/theme-{default,plain}/src/Theme.svelte`, корректный заголовок и отсутствие ссылки на выключенный блог.
+- [x] Вынести параметризуемую сборку из `scripts/build-theme.ts` и `packages/admin/vite.config.ts` в `scripts/lib/build-site-assets.ts` и `packages/admin/src/build/config.ts`. Принимать список модулей и каталог вывода явно. Текущие CLI передают корневую конфигурацию. При сборке с builder добавлять `builder/page` в выходной манифест только при наличии шаблона. Проверить совпадение манифеста и реестра, так как `packages/kernel/src/themes/host.ts` проверяет обязательные шаблоны по манифесту.
+- [x] В `examples/real-estate/build.ts` вызывать эти функции для двух тем и админки. Команда `bun examples/real-estate/build.ts` пишет в `dist/examples/real-estate/`. В этой задаче использовать тестовый модуль с шаблоном и блоками. В задаче 4 заменить его на рабочий `withBuilder` в `examples/real-estate/site.config.ts`. Корневой `site.config.ts` и установленные темы не менять.
+- [x] Проверить загрузку ранее собранной темы без `builder/page`. При подключённом конструкторе требовать совместимую пересборку перед активацией. В тесте ранее активная рабочая тема остаётся доступной при неудачной замене.
+- [x] Выполнить `bun test tests/builder-theme.test.ts tests/theme-build.test.ts tests/theme-plain.test.ts tests/theme-host.test.ts`. Зафиксировать `feat: resolve builder components by module and name`.
 
 ### 3. Определить формат документа и защитить содержимое
 
@@ -117,50 +127,50 @@ type BuilderDocument = { schemaVersion: 1; roots: BuilderNode[] }
 type Issue = { nodeId?: string; path: string; code: string }
 ```
 
-- [ ] В `tests/builder-document.test.ts` проверить `expect(validateDocument(copy, catalog, original)).toEqual([])` для неизменённого отключённого блока и код `unknown_block` для подмены его свойств или нового неизвестного узла.
-- [ ] Запустить `bun test tests/builder-document.test.ts`. Ожидается отсутствие валидатора.
-- [ ] Реализовать `validateDocument(next: unknown, catalog: Catalog, previous?: BuilderDocument): Issue[]`. Для проверки структуры с первого дня использовать тестовый контейнер с флагом `BuilderBlock.container?: boolean`. Уникальные UUID, максимум 200 узлов, 8 уровней с корнем на первом, тело запроса до 512 КиБ. Лимиты проверить до рекурсивных преобразований. Запретить дочерние элементы у листьев. Сравнивать неизменяемые поддеревья с серверной копией по ID и содержимому.
-- [ ] Реализовать `prepareDocument(doc: BuilderDocument, catalog: Catalog): BuilderDocument` на копии. Проверить идемпотентность миграций, сохранение неизвестной версии, отказ при неизвестной версии документа и ошибке миграции без записи в БД. Добавить тесты на границы 200/201 и 8/9.
-- [ ] Выполнить `bun test tests/builder-document.test.ts tests/cms-block-registry.test.ts`. Зафиксировать `feat: validate versioned builder documents`.
+- [x] В `tests/builder-document.test.ts` проверить `expect(validateDocument(copy, catalog, original)).toEqual([])` для неизменённого отключённого блока и код `unknown_block` для подмены его свойств или нового неизвестного узла.
+- [x] Запустить `bun test tests/builder-document.test.ts`. Ожидается отсутствие валидатора.
+- [x] Реализовать `validateDocument(next: unknown, catalog: Catalog, previous?: BuilderDocument): Issue[]`. Для проверки структуры с первого дня использовать тестовый контейнер с флагом `BuilderBlock.container?: boolean`. Уникальные UUID, максимум 200 узлов, 8 уровней с корнем на первом, тело запроса до 512 КиБ. Лимиты проверить до рекурсивных преобразований. Запретить дочерние элементы у листьев. Сравнивать неизменяемые поддеревья с серверной копией по ID и содержимому.
+- [x] Реализовать `prepareDocument(doc: BuilderDocument, catalog: Catalog): BuilderDocument` на копии. Проверить идемпотентность миграций, сохранение неизвестной версии, отказ при неизвестной версии документа и ошибке миграции без записи в БД. Добавить тесты на границы 200/201 и 8/9.
+- [x] Выполнить `bun test tests/builder-document.test.ts tests/cms-block-registry.test.ts`. Зафиксировать `feat: validate versioned builder documents`.
 
 ### 4. Сохранить черновик и опубликовать конкретную редакцию
 
 **Контракт.** `withBuilder(modules: readonly ModuleDefinition[]): ModuleDefinition[]` в `modules/builder/src/index.ts` добавляет один модуль `builder`, собирает каталог подключённых модулей и встроенных блоков. Реестр и хранилище принадлежат конкретному сайту. Встроенные `builder/heading`, `builder/text`, `builder/button` объявить через тот же API с компонентами в `modules/builder/blocks/`.
 
-- [ ] Создать `tests/builder-api.test.ts` на базе `tests/helpers/app.ts`. Проверить `expect(staleSave.statusCode).toBe(409)`, неизменность опубликованной версии после сохранения черновика и запрет публикации для редактора без соответствующего права.
-- [ ] Запустить `bun test tests/builder-api.test.ts`. Ожидается отсутствие модуля или ответ 404 на создание страницы.
-- [ ] Добавить `modules/builder/migrations/0000_documents.sql` и `src/schema.ts`. Документ содержит ID, вид `page | template`, ключ (slug страницы или полное имя шаблона), локаль, указатели на текущую и опубликованную редакции. Уникальность по виду, ключу и локали. Неизменяемая редакция содержит номер, заголовок, JSON документа, автора и дату.
-- [ ] В `store.ts` и `store-postgres.ts` реализовать одинаковые операции чтения, создания, `save(id, expectedRevision, document, title, actorId)` и `publish(id, expectedRevision, actorId)`. Проверять номер и обновлять указатели в транзакции. Публикация устаревшей версии возвращает 409. После успешной публикации сбрасывать HTML-кэш.
-- [ ] В `api.ts` зарегистрировать под префиксом `/api/builder` маршруты `GET /catalog`, `GET|POST /documents`, `GET /documents/:id`, `PUT /documents/:id/draft`, `POST /documents/:id/publish`. Проверять права `builder.edit` (editor) и `builder.publish` (admin), локаль, slug и схему на сервере. Покрыть ответы 401, 403, 409, 413 и ошибки отдельных полей.
-- [ ] Собрать `examples/real-estate/site.config.ts` через `defineSiteConfig` с собственным списком локалей, `coreMigrations` и `withBuilder([realEstate])`. В модуле builder объявить обязательный шаблон `page`. Добавить `examples/real-estate/dev.ts` с запуском через `createApp` на отдельном порту и с тестовой БД. Для браузерной проверки использовать `bun examples/real-estate/build.ts` и `bun examples/real-estate/dev.ts`. В README примера указать команды миграции и создания тестового редактора и администратора с этой же конфигурацией.
-- [ ] В `tests/builder-db.test.ts` на изолированной тестовой БД проверить повторное применение миграций через штатный мигратор, чтение после перезапуска и два конкурентных сохранения с одним номером. Ожидается один успех и один конфликт.
-- [ ] Выполнить `bun test tests/builder-api.test.ts` и `TEST_BUILDER_DB=1 bun test --isolate tests/builder-db.test.ts` с тестовой БД. Пропущенный тест не засчитывать. Зафиксировать `feat: persist and publish builder revisions`.
+- [x] Создать `tests/builder-api.test.ts` на базе `tests/helpers/app.ts`. Проверить `expect(staleSave.statusCode).toBe(409)`, неизменность опубликованной версии после сохранения черновика и запрет публикации для редактора без соответствующего права.
+- [x] Запустить `bun test tests/builder-api.test.ts`. Ожидается отсутствие модуля или ответ 404 на создание страницы.
+- [x] Добавить `modules/builder/migrations/0000_documents.sql` и `src/schema.ts`. Документ содержит ID, вид `page | template`, ключ (slug страницы или полное имя шаблона), локаль, указатели на текущую и опубликованную редакции. Уникальность по виду, ключу и локали. Неизменяемая редакция содержит номер, заголовок, JSON документа, автора и дату.
+- [x] В `store.ts` и `store-postgres.ts` реализовать одинаковые операции чтения, создания, `save(id, expectedRevision, document, title, actorId)` и `publish(id, expectedRevision, actorId)`. Проверять номер и обновлять указатели в транзакции. Публикация устаревшей версии возвращает 409. После успешной публикации сбрасывать HTML-кэш.
+- [x] В `api.ts` зарегистрировать под префиксом `/api/builder` маршруты `GET /catalog`, `GET|POST /documents`, `GET /documents/:id`, `PUT /documents/:id/draft`, `POST /documents/:id/publish`. Проверять права `builder.edit` (editor) и `builder.publish` (admin), локаль, slug и схему на сервере. Покрыть ответы 401, 403, 409, 413 и ошибки отдельных полей.
+- [x] Собрать `examples/real-estate/site.config.ts` через `defineSiteConfig` с собственным списком локалей, `coreMigrations` и `withBuilder([realEstate])`. В модуле builder объявить обязательный шаблон `page`. Добавить `examples/real-estate/dev.ts` с запуском через `createApp` на отдельном порту и с тестовой БД. Для браузерной проверки использовать `bun examples/real-estate/build.ts` и `bun examples/real-estate/dev.ts`. В README примера указать команды миграции и создания тестового редактора и администратора с этой же конфигурацией.
+- [x] В `tests/builder-db.test.ts` на изолированной тестовой БД проверить повторное применение миграций через штатный мигратор, чтение после перезапуска и два конкурентных сохранения с одним номером. Ожидается один успех и один конфликт.
+- [x] Выполнить `bun test tests/builder-api.test.ts` и `TEST_BUILDER_DB=1 bun test --isolate tests/builder-db.test.ts` с тестовой БД. Пропущенный тест не засчитывать. Зафиксировать `feat: persist and publish builder revisions`.
 
 ### 5. Отобразить одну страницу в предпросмотре и на сайте
 
 **Контракт.** `modules/builder/src/render.ts` экспортирует `renderDocument(input: RenderInput): Promise<PublicRenderResult>`. Вход включает проверенный документ, заголовок, локаль, каталог, тему текущего запроса, медиа и режим `preview | public`. В обоих режимах используется `builder/page`.
 
-- [ ] В `tests/builder-render.test.ts` проверить одинаковую разметку содержимого после удаления служебных атрибутов предпросмотра, `expect(publicHtml).not.toContain('data-builder-id')` и отсутствие секретных полей из тестового источника.
-- [ ] Запустить `bun test tests/builder-render.test.ts`. Ожидается отсутствие публичного маршрута.
-- [ ] В `public.ts` зарегистрировать `GET /pages/:locale/:slug` только для опубликованной редакции. До первой публикации и для чужой локали возвращать 404. Использовать `context.public.forRequest(request)`, включить вывод CSS темы. Для динамических страниц на первом этапе отключить общий HTML-кэш.
-- [ ] В том же хуке `public` зарегистрировать защищённый `POST /api/builder/documents/:id/preview` с правом `builder.edit`. Принимать текущую несохранённую структуру, сверять с серверной версией, вернуть JSON с HTML и `Cache-Control: private, no-store`. Не записывать редакцию при просмотре. Проверить защиту изменяющих запросов по существующим правилам приложения.
-- [ ] В `render.ts` собрать медиа за один проход, вызвать загрузчики с проверенными props, отделить данные от настроек. При отключении поставщика показать в редакторе ключ и причину, на сайте пропустить недоступный блок без внутренних сообщений. Проверить восстановление после повторного подключения и отсутствие выполнения загрузчика неизвестной версии.
-- [ ] Добавить в `tests/builder-render.test.ts` сценарий с двумя запросами до и после изменения `real-estate/data.ts` в памяти. Проверить 404 для черновика, неизменность опубликованного HTML после preview и отказ анонимному посетителю в доступе к preview.
-- [ ] Выполнить `bun test tests/builder-render.test.ts tests/html-cache.test.ts tests/public-routing.test.ts`. Зафиксировать `feat: share builder rendering between preview and public pages`.
+- [x] В `tests/builder-render.test.ts` проверить одинаковую разметку содержимого после удаления служебных атрибутов предпросмотра, `expect(publicHtml).not.toContain('data-builder-id')` и отсутствие секретных полей из тестового источника.
+- [x] Запустить `bun test tests/builder-render.test.ts`. Ожидается отсутствие публичного маршрута.
+- [x] В `public.ts` зарегистрировать `GET /pages/:locale/:slug` только для опубликованной редакции. До первой публикации и для чужой локали возвращать 404. Использовать `context.public.forRequest(request)`, включить вывод CSS темы. Для динамических страниц на первом этапе отключить общий HTML-кэш.
+- [x] В том же хуке `public` зарегистрировать защищённый `POST /api/builder/documents/:id/preview` с правом `builder.edit`. Принимать текущую несохранённую структуру, сверять с серверной версией, вернуть JSON с HTML и `Cache-Control: private, no-store`. Не записывать редакцию при просмотре. Проверить защиту изменяющих запросов по существующим правилам приложения.
+- [x] В `render.ts` собрать медиа за один проход, вызвать загрузчики с проверенными props, отделить данные от настроек. При отключении поставщика показать в редакторе ключ и причину, на сайте пропустить недоступный блок без внутренних сообщений. Проверить восстановление после повторного подключения и отсутствие выполнения загрузчика неизвестной версии.
+- [x] Добавить в `tests/builder-render.test.ts` сценарий с двумя запросами до и после изменения `real-estate/data.ts` в памяти. Проверить 404 для черновика, неизменность опубликованного HTML после preview и отказ анонимному посетителю в доступе к preview.
+- [x] Выполнить `bun test tests/builder-render.test.ts tests/html-cache.test.ts tests/public-routing.test.ts`. Зафиксировать `feat: share builder rendering between preview and public pages`.
 
 ### 6. Собрать первый рабочий визуальный редактор
 
 **Контракт.** В `modules/builder/admin/commands.ts` реализовать чистую функцию `apply(doc: BuilderDocument, command: Command): BuilderDocument`. Команды `insert`, `update`, `move`, `duplicate`, `remove` адресуют узлы по UUID. В `session.ts` хранить выделение, документ, номер серверной редакции, состояние сохранения и историю. Эти данные UI не входят в опубликованный JSON.
 
-- [ ] В `tests/builder-editor.test.ts` проверить `expect(undo(moveResult).document).toEqual(initial)`, новый ID у копии, сброс redo после нового действия и сохранение неизвестного блока при редактировании соседнего.
-- [ ] Запустить `bun test tests/builder-editor.test.ts`. Ожидается отсутствие команд.
-- [ ] Добавить пункт «Страницы» через `ModuleDefinition.admin`, список и создание в `Pages.svelte`. В `Editor.svelte` расположить библиотеку с поиском слева, холст по центру, свойства выделенного блока справа и панель действий сверху. Пустая страница предлагает вставить первый блок.
-- [ ] Реализовать `Library.svelte` и `Inspector.svelte` для полей text, textarea, select, boolean и url. Выделить общие контролы из `modules/cms/admin/blocks/BlockFields.svelte` в `packages/admin/src/kit/block-fields/`. Не импортировать компонент CMS целиком. Неподдерживаемые типы помечать до вставки, реализовать оставшиеся поля в задаче 10.
-- [ ] В `Canvas.svelte` загрузить ответ preview в `iframe` через `srcdoc` с `sandbox="allow-same-origin"` без выполнения скриптов, отправки форм и открытия окон. Из родительского документа обрабатывать выбор узла, блокировать переходы, восстанавливать прокрутку. Сохранять CSP админки. Устаревший ответ отбрасывать по монотонному номеру запроса.
-- [ ] Поддержать вставку между блоками, перетаскивание, кнопки перемещения, удаление, дублирование, отмену и повтор. Текстовый ввод объединять в один шаг до смены поля. После перемещения вернуть фокус к тому же узлу.
-- [ ] В `Toolbar.svelte` добавить режимы ширины 390, 768 и 1280 px, статус черновика, сохранение и публикацию. В `session.ts` сериализовать автосохранения после секунды без правок. Публикация ждёт успешного сохранения последнего состояния. При 409 остановить автосохранение, позволить скачать локальный JSON и загрузить актуальную версию по явному действию.
-- [ ] Проверить тестами запоздалый preview, ввод во время сохранения, конфликт двух вкладок и сетевую ошибку. В браузере пройти первую демонстрацию в обеих темах, проверить отсутствие навигации по клику в холсте, доступность с клавиатуры и сохранение после перезагрузки.
-- [ ] Выполнить `bun test tests/builder-editor.test.ts tests/admin-build.test.ts`, `bun run svelte:check` и сборку примера из задачи 2. Зафиксировать `feat: edit and publish module pages on a visual canvas`.
+- [x] В `tests/builder-editor.test.ts` проверить `expect(undo(moveResult).document).toEqual(initial)`, новый ID у копии, сброс redo после нового действия и сохранение неизвестного блока при редактировании соседнего.
+- [x] Запустить `bun test tests/builder-editor.test.ts`. Ожидается отсутствие команд.
+- [x] Добавить пункт «Страницы» через `ModuleDefinition.admin`, список и создание в `Pages.svelte`. В `Editor.svelte` расположить библиотеку с поиском слева, холст по центру, свойства выделенного блока справа и панель действий сверху. Пустая страница предлагает вставить первый блок.
+- [x] Реализовать `Library.svelte` и `Inspector.svelte` для полей text, textarea, select, boolean и url. Выделить общие контролы из `modules/cms/admin/blocks/BlockFields.svelte` в `packages/admin/src/kit/block-fields/`. Не импортировать компонент CMS целиком. Неподдерживаемые типы помечать до вставки, реализовать оставшиеся поля в задаче 10.
+- [x] В `Canvas.svelte` загрузить ответ preview в `iframe` через `srcdoc` с `sandbox="allow-same-origin"` без выполнения скриптов, отправки форм и открытия окон. Из родительского документа обрабатывать выбор узла, блокировать переходы, восстанавливать прокрутку. Сохранять CSP админки. Устаревший ответ отбрасывать по монотонному номеру запроса.
+- [x] Поддержать вставку между блоками, перетаскивание, кнопки перемещения, удаление, дублирование, отмену и повтор. Текстовый ввод объединять в один шаг до смены поля. После перемещения вернуть фокус к тому же узлу.
+- [x] В `Toolbar.svelte` добавить режимы ширины 390, 768 и 1280 px, статус черновика, сохранение и публикацию. В `session.ts` сериализовать автосохранения после секунды без правок. Публикация ждёт успешного сохранения последнего состояния. При 409 остановить автосохранение, позволить скачать локальный JSON и загрузить актуальную версию по явному действию.
+- [x] Проверить тестами запоздалый preview, ввод во время сохранения, конфликт двух вкладок и сетевую ошибку. В браузере пройти первую демонстрацию в обеих темах, проверить отсутствие навигации по клику в холсте, доступность с клавиатуры и сохранение после перезагрузки.
+- [x] Выполнить `bun test tests/builder-editor.test.ts tests/admin-build.test.ts`, `bun run svelte:check` и сборку примера из задачи 2. Зафиксировать `feat: edit and publish module pages on a visual canvas`.
 
 **Условие перехода.** Если для нового блока потребовалась правка кода редактора или установка CMS, устранить эту зависимость до начала работы над шаблонами.
 
