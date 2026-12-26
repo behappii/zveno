@@ -9,6 +9,7 @@ RUN bun install --frozen-lockfile
 COPY cms.config.ts site.config.ts svelte.config.js tsconfig.json tsconfig.svelte.json ./
 COPY LICENSE TRADEMARKS.md TRADEMARKS.ru.md THIRD_PARTY_NOTICES ./
 COPY design/ ./design/
+COPY examples/real-estate/ ./examples/real-estate/
 COPY scripts/ ./scripts/
 RUN bun run theme:build packages/theme-default \
     && bun run admin:build \
@@ -37,17 +38,8 @@ COPY packages/block-kit/ ./packages/block-kit/
 COPY packages/kernel/ ./packages/kernel/
 COPY packages/module-kit/ ./packages/module-kit/
 COPY packages/theme-kit/ ./packages/theme-kit/
-COPY modules/builder/package.json ./modules/builder/
-COPY modules/builder/src/ ./modules/builder/src/
-COPY modules/builder/migrations/ ./modules/builder/migrations/
-COPY modules/cms/package.json ./modules/cms/
-COPY modules/cms/src/ ./modules/cms/src/
-COPY modules/cms/migrations/ ./modules/cms/migrations/
-COPY modules/cms/templates/contact.css modules/cms/templates/search.css ./modules/cms/templates/
-COPY modules/site-users/package.json ./modules/site-users/
-COPY modules/site-users/src/ ./modules/site-users/src/
-COPY modules/site-users/migrations/ ./modules/site-users/migrations/
-COPY modules/site-users/templates/auth.css ./modules/site-users/templates/
+COPY modules/ ./modules/
+COPY examples/real-estate/ ./examples/real-estate/
 COPY design/system/tokens.css design/system/zveno.css ./design/system/
 COPY design/fonts.css ./design/
 COPY design/fonts/ ./design/fonts/

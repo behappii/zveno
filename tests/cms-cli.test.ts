@@ -33,7 +33,8 @@ test('create-site builds an independent source tree at a relative path with spac
     'tsconfig.svelte.json', 'scripts/cms.mjs', 'packages/db/migrations/0000_core.sql',
     'LICENSE', 'TRADEMARKS.md', 'THIRD_PARTY_NOTICES', 'design/fonts/OFL.txt',
     'modules/cms/migrations/0000_content.sql', 'design/system/tokens.css', 'docs/DEPLOYMENT.md',
-    'packages/block-kit/src/catalog.ts', 'examples/real-estate/index.ts',
+    'packages/block-kit/src/catalog.ts', 'examples/real-estate/index.ts', 'examples/real-estate/images/sea.jpg',
+    'docs/page-builder.ru.md', 'docs/page-builder-acceptance.ru.md',
   ]) await access(join(target, required));
   for (const suffix of ['.md', '.ru.md']) {
     const readme = await readFile(join(target, 'README' + suffix), 'utf8');

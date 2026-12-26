@@ -15,6 +15,8 @@
 !packages/**
 !modules/
 !modules/**
+!examples/real-estate/
+!examples/real-estate/**
 !design/
 !design/**
 !scripts/

@@ -13,7 +13,8 @@ const sourceDirectories = ['design', 'examples', 'scripts', 'tests', 'types'];
 const workspaceDirectories = ['modules', 'packages'];
 const templateDirectories = [...sourceDirectories, ...workspaceDirectories];
 const templateDocs = ['DEPLOYMENT', 'DESIGN', 'SITE_TRANSFER', 'THEME_AUTHORING']
-  .flatMap(name => [name + '.md', name + '.ru.md']);
+  .flatMap(name => [name + '.md', name + '.ru.md'])
+  .concat('page-builder.ru.md', 'page-builder-acceptance.ru.md');
 const generatedDirectories = new Set(['coverage', 'dist', 'node_modules', 'playwright-report', 'test-results']);
 
 function containsPath(directory: string, path: string) {

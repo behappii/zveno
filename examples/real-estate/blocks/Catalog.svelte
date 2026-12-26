@@ -21,12 +21,12 @@
   }
 </script>
 
-<div class="zv-grid zv-grid--wide cards-grid plain-archive">
+<div class="zv-grid zv-grid--wide">
   {#each data.cards as card (card.slug)}
-    <article class="zv-card info-card">
+    <article class="zv-card">
       <h2 class="zv-h3">
         {#if props.details}
-          <a href={`${locale === navigation.defaultLocale ? '' : '/' + locale}/properties/${encodeURIComponent(card.slug)}`}>{card.title}</a>
+          <a class="zv-link" href={`${locale === navigation.defaultLocale ? '' : '/' + locale}/properties/${encodeURIComponent(card.slug)}`}>{card.title}</a>
         {:else}
           {card.title}
         {/if}

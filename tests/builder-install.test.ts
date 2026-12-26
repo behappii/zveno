@@ -8,6 +8,7 @@ import { build, type InlineConfig } from 'vite';
 import { realEstate } from '../examples/real-estate/index.ts';
 import { siteConfig } from '../examples/real-estate/site.config.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
+import { buildSiteTheme } from '../scripts/lib/build-site-assets.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { adminViteConfig } from '../packages/admin/src/build/config.ts';
 import { buildAdminRegistrySource } from '../packages/admin/src/build/registry-source.ts';
@@ -57,7 +58,10 @@ test('each site builds only the admin pages and public components it uses', { ti
     assert.equal(admin.includes('modules/cms/admin/EntryPage.svelte'), hasCms);
     assert.equal(admin.includes('modules/builder/admin/Editor.svelte'), hasBuilder);
     assert.equal(theme.includes('modules/builder/templates/Page.svelte'), hasBuilder);
-    assert.equal(theme.includes('examples/real-estate/blocks/Catalog.svelte'), hasBuilder);
+    for (const component of ['Catalog', 'Gallery', 'Price', 'Filter']) {
+      const file = 'examples/real-estate/blocks/' + component + '.svelte';
+      assert.equal(theme.includes(file), hasBuilder, file);
+    }
     assert.doesNotMatch(theme, /(?:packages|modules\/[^/]+)\/admin\//);
     if (!hasCms) assert.doesNotMatch(admin + '\n' + theme, /modules\/cms\//);
   }
@@ -75,4 +79,15 @@ test('builder activation can augment a module without changing its standalone in
   };
   assert.equal(withBuilder([module])[0].admin?.pages[0].component, component);
   assert.equal(module.admin, undefined);
+});
+
+test('theme:check verifies an installed builder theme without CMS', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'zveno-builder-check-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await buildSiteTheme({
+    directory: resolve('packages/theme-default'), modules: siteConfig.modules,
+    outDir: join(root, 'dist'), installRoot: join(root, 'themes'),
+  });
+  const result = spawnSync(process.execPath, [resolve('scripts/check-theme.ts')], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stderr);
 });

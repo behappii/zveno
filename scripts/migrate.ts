@@ -1,5 +1,3 @@
-import { backfillSearchIndex } from '../modules/cms/src/search/backfill.ts';
-import { backfillLocalizedSettings } from '../modules/cms/src/site/backfill.ts';
 import { runMigrations } from '../packages/db/src/migrate.ts';
 import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
 import { ModuleRegistry } from '../packages/module-kit/src/registry.ts';
@@ -15,6 +13,8 @@ export async function migrateSite() {
 
   await runMigrations(migrations, runtimeEnv.databaseUrl, async (db) => {
     if (registry.modules.some((module) => module.name === 'cms')) {
+      const { backfillSearchIndex } = await import('../modules/cms/src/search/backfill.ts');
+      const { backfillLocalizedSettings } = await import('../modules/cms/src/site/backfill.ts');
       await backfillLocalizedSettings(db, siteConfig.locales);
       await backfillSearchIndex(db);
     }

@@ -21,8 +21,10 @@ if (!server.includes('svelte') || !css.includes('#2F5BEA')) {
   throw new Error('Theme bundle does not contain the expected renderer or styles');
 }
 
-const rendered = await theme.render('page', {
-  entry: {
+const builderOnly = !theme.manifest.templates.includes('cms/page') && theme.manifest.templates.includes('builder/page');
+const rendered = await theme.render(builderOnly ? 'builder/page' : 'cms/page', {
+  builderPage: builderOnly ? { title: '<Проверка>', roots: [{ type: 'unknown', props: {} }] } : undefined,
+  entry: builderOnly ? null : {
     id: 1,
     type: 'page',
     locale: 'ru',
@@ -41,7 +43,7 @@ const rendered = await theme.render('page', {
 });
 
 if (!rendered.head.includes('&lt;Проверка>')
-  || !rendered.body.includes('theme/cms/page')
+  || !rendered.body.includes(builderOnly ? 'builder/page' : 'theme/cms/page')
   || !rendered.body.includes('Неподдерживаемый блок: unknown')) {
   throw new Error('Theme escaping or fallback block check failed');
 }

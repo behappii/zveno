@@ -112,6 +112,11 @@
   line-height: 1.25;
   margin: 0 0 var(--space-12);
 }
+[data-template="builder/page"] .zv-link {
+  color: var(--builder-accent);
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
 [data-template="builder/page"] .zv-card p { margin: 0; color: var(--ink-2); }
 
 [data-builder-id] { min-height: var(--control-admin); cursor: pointer; }
