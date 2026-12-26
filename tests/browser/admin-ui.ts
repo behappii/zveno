@@ -132,6 +132,66 @@ async function checkCommands(page: Page) {
   assert.ok(await button('Повторить').isEnabled());
 }
 
+async function checkContextAutosave(page: Page) {
+  const canvas = page.frameLocator('iframe[title="Предпросмотр страницы"]');
+  const heading = canvas.getByRole('button', { name: 'Заголовок', exact: true }).first();
+  const menu = page.getByRole('menu');
+  await heading.press('Enter');
+  const field = canvas.getByRole('textbox');
+  await field.fill('Заголовок после автосохранения');
+  const autosave = page.waitForResponse(response => response.request().method() === 'PUT'
+    && new URL(response.url()).pathname === '/api/builder/documents/1/draft');
+  await field.press('Enter');
+  await heading.getByText('Заголовок после автосохранения', { exact: true }).waitFor();
+  await heading.press('Shift+F10');
+  await menu.waitFor();
+  assert.ok((await autosave).ok());
+  await page.getByRole('status').filter({ hasText: 'Изменения сохранены' }).waitFor();
+  assert.ok(await menu.isVisible(), 'Acknowledging the same document must keep the menu open');
+  assert.equal(await menu.locator('[role="menuitem"]:focus').count(), 1);
+  await page.keyboard.press('Escape');
+  await heading.and(canvas.locator(':focus')).waitFor();
+}
+
+async function checkContextFocus(page: Page) {
+  const canvas = page.frameLocator('iframe[title="Предпросмотр страницы"]');
+  const headings = canvas.getByRole('button', { name: 'Заголовок', exact: true });
+  const menu = page.getByRole('menu');
+  const duplicate = menu.getByRole('menuitem', { name: 'Дублировать', exact: true });
+  await page.locator('#builder-tools').waitFor({ state: 'hidden' });
+  await page.locator('#builder-inspector').waitFor({ state: 'hidden' });
+
+  async function duplicateWithKeyboard() {
+    await headings.first().press('Shift+F10');
+    await menu.waitFor();
+    await page.keyboard.press('ArrowDown');
+    assert.ok(await duplicate.evaluate(el => el === document.activeElement));
+    await page.keyboard.press('Enter');
+    await menu.waitFor({ state: 'hidden' });
+  }
+
+  await duplicateWithKeyboard();
+  await headings.nth(1).waitFor();
+  assert.ok(await headings.nth(1).evaluate(el => el.matches(':focus')), 'The duplicate must receive focus after redraw');
+
+  let releasePreview!: () => void;
+  const pendingPreview = new Promise<void>(resolve => { releasePreview = resolve; });
+  await page.route('**/api/builder/documents/1/preview', async route => {
+    await pendingPreview;
+    await route.fallback();
+  }, { times: 1 });
+  try {
+    await duplicateWithKeyboard();
+    const toolbar = page.getByRole('button', { name: 'Предпросмотр', exact: true });
+    await toolbar.focus();
+    releasePreview();
+    await headings.nth(2).waitFor();
+    assert.ok(await toolbar.evaluate(el => el === document.activeElement), 'Redrawing must respect the new focus');
+  } finally {
+    releasePreview();
+  }
+}
+
 const widths = [320, 390, 1280, 1440] as const;
 const scenarios = [
   { mode: 'page', viewports: widths },
@@ -296,6 +356,16 @@ for (const { mode, viewports } of scenarios) {
       await checkCommands(page);
       await checkContext(page, mode);
     }
+  } finally {
+    await close();
+  }
+}
+
+{
+  const { page, close } = await openEditor('page', 390);
+  try {
+    await checkContextAutosave(page);
+    await checkContextFocus(page);
   } finally {
     await close();
   }

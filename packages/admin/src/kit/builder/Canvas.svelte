@@ -41,9 +41,11 @@
   let pending = $state(false);
   let retry = $state(0);
   let frame = $state<HTMLIFrameElement>();
+  let firstBlock = $state<HTMLButtonElement>();
   let cleanFrame: (() => void) | undefined;
   let scroll = { x: 0, y: 0 };
   let savedFocus: string | null = null;
+  let requestedFocus: { id: string; document: BuilderDocument; controller: AbortController } | undefined;
   let editing: {
     id: string;
     node: HTMLElement;
@@ -70,6 +72,7 @@
   const preview = createPreviewRequester((input) => api.post<{ html: string }>(endpoint, input), (result) => {
     pending = result.pending;
     error = result.error ?? '';
+    if (result.error) cancelFocusRequest();
     if (slug && result.error) showHtml('');
     if (result.html !== undefined) showHtml(result.html);
   });
@@ -104,8 +107,37 @@
   }
 
   export function focusNode(id: string) {
-    frame?.contentDocument?.querySelector<HTMLElement>(`[data-builder-id="${CSS.escape(id)}"]`)
-      ?.focus({ preventScroll: true });
+    const node = frame?.contentDocument?.querySelector<HTMLElement>(`[data-builder-id="${CSS.escape(id)}"]`);
+    node?.focus({ preventScroll: true });
+    return Boolean(node);
+  }
+
+  function canRestoreFocus(element: HTMLElement) {
+    const outer = element.ownerDocument;
+    return outer.activeElement === outer.body || outer.activeElement === element;
+  }
+
+  function cancelFocusRequest() {
+    requestedFocus?.controller.abort();
+    requestedFocus = undefined;
+  }
+
+  export function focusAfterAction(id?: string) {
+    cancelFocusRequest();
+    if (!id) {
+      if (firstBlock && canRestoreFocus(firstBlock)) firstBlock.focus({ preventScroll: true });
+      return;
+    }
+    if (selectedId !== id || !frame || !canRestoreFocus(frame) || focusNode(id)) return;
+
+    // A duplicated block appears only after the iframe reloads.
+    const controller = new AbortController();
+    requestedFocus = { id, document, controller };
+    const cancelOnInteraction = { capture: true, signal: controller.signal };
+    for (const owner of [frame.ownerDocument, frame.contentDocument]) {
+      owner?.addEventListener('focusin', cancelFocusRequest, cancelOnInteraction);
+      owner?.addEventListener('pointerdown', cancelFocusRequest, cancelOnInteraction);
+    }
   }
 
   function openContext(node: HTMLElement, x: number, y: number) {
@@ -191,6 +223,10 @@
     const inner = frame?.contentDocument;
     if (!inner || inner.URL !== 'about:srcdoc') return;
 
+    const request = requestedFocus;
+    const focusId = request?.document === document && request.id === selectedId ? request.id : savedFocus;
+    cancelFocusRequest();
+
     for (const control of inner.querySelectorAll('a, button, input, select, textarea, [tabindex], [contenteditable]')) {
       control.setAttribute('tabindex', '-1');
     }
@@ -202,7 +238,7 @@
       node.setAttribute('aria-label', labelFor(id));
       const shortcuts = [inlineText(id) && 'Enter', oncontext && 'Shift+F10 ContextMenu'].filter(Boolean).join(' ');
       if (shortcuts) node.setAttribute('aria-keyshortcuts', shortcuts);
-      if (id === savedFocus) focus = node;
+      if (id === focusId) focus = node;
     }
     selectInFrame(inner, selectedId);
 
@@ -290,7 +326,7 @@
     }, capture);
 
     frame?.contentWindow?.scrollTo(scroll.x, scroll.y);
-    focus?.focus({ preventScroll: true });
+    if (focus && frame && canRestoreFocus(frame)) focus.focus({ preventScroll: true });
     savedFocus = null;
   }
 
@@ -304,6 +340,7 @@
   onDestroy(() => {
     if (editing) oninlinedirty?.(false);
     cleanFrame?.();
+    cancelFocusRequest();
     preview.invalidate();
   });
 </script>
@@ -320,7 +357,8 @@
   {#if !document.roots.length}
     <div class="empty">
       <EmptyState title="Начните с первого блока" text="Выберите блок из библиотеки, чтобы увидеть его в теме сайта.">
-        <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" disabled={disabled} onclick={onfirst}>Добавить блок</button>
+        <button bind:this={firstBlock} class="zv-btn zv-btn--admin zv-btn--secondary" type="button"
+          disabled={disabled} onclick={onfirst}>Добавить блок</button>
       </EmptyState>
     </div>
   {:else}

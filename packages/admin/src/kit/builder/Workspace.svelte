@@ -44,9 +44,10 @@
   let canvas = $state<Canvas>();
 
   const blocks = $derived(new Map(catalog.map((item) => [item.key, item])));
-  const roots = $derived(history.document.roots);
+  const document = $derived(history.document);
+  const roots = $derived(document.roots);
   const width = $derived($view.width);
-  const preview = $derived({ document: history.document, endpoint, slug, data, width });
+  const preview = $derived({ document, endpoint, slug, data, width });
   let context = $state.raw<{ target: ContextTarget; items: readonly MenuAction[]; preview: typeof preview } | null>(null);
   const activeContext = $derived(context?.preview === preview && showPreview && !drawer
     && context.target.id === history.selectedId ? context : null);
@@ -224,7 +225,7 @@
     else if ($view.left) {
       if (next) layers?.focusNode(next);
       else library?.focusSearch();
-    }
+    } else canvas?.focusAfterAction(next);
   }
 
   function actionsFor(id: string): MenuAction[] {
@@ -264,7 +265,7 @@
   <div class="preview" inert={drawer}>
     {#if showPreview}
       {#key slug}
-        <Canvas bind:this={canvas} {endpoint} document={history.document} {title} {slug} {data} {width} {disabled}
+        <Canvas bind:this={canvas} {endpoint} {document} {title} {slug} {data} {width} {disabled}
           selectedId={history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor.select(id); }}
           onfirst={() => openLibrary()} ondropblock={dropBlock} canAppend={canAppendTo}
           {inlineText} ontext={saveInlineText} {oninlinedirty} oncontext={openContext} oncontextclose={closeContext} />
