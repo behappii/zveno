@@ -1,17 +1,24 @@
-# Руководство для авторов тем Zveno
+# Authoring Zveno themes
 
-Соберите свою тему из Plain, проверьте её на тестовом сайте и передайте администратору ZIP с готовым серверным рендером. Для сборки нужны исходники Zveno, Bun 1.4.4 и `unzip` для проверки архива. Подготовку тестового сайта описывает [раздел о среде разработки](../README.md#среда-разработки).
+**English** · [Русский](THEME_AUTHORING.ru.md)
 
-## Соберите тему из Plain
+Start from Plain, test your theme on a staging site and deliver a ZIP with
+the compiled server renderer. You need the Zveno source, Bun 1.4.4 and
+`unzip` to inspect the archive. Follow the [quick start](../README.md#quick-start)
+to prepare the test site.
 
-Выполните команды из корня Zveno. Сначала установите зависимости, затем скопируйте Plain в новый соседний каталог. Пример использует свободное имя `theme-example`.
+## Build a theme from Plain
+
+From the Zveno root, install dependencies and copy Plain to a new sibling
+directory. This example assumes `theme-example` is available.
 
 ```bash
 bun install --frozen-lockfile
 test ! -e packages/theme-example && cp -R packages/theme-plain packages/theme-example
 ```
 
-В копии задайте имя и версию темы, подпись для админки и отдельное имя пакета. Сохраните остальные поля, включая `zveno.extraAssets`.
+In the copy, set a theme name, version, admin label and separate package
+name. Preserve the remaining fields, including `zveno.extraAssets`.
 
 ```bash
 bun -e '
@@ -25,7 +32,8 @@ await Bun.write(path + "package.json", JSON.stringify(pkg, null, 2) + "\n");
 '
 ```
 
-Для видимого отличия можно заменить `· Plain` на `· Theme Example` в `packages/theme-example/src/Theme.svelte`. Соберите тему и проверьте архив.
+For a visible change, replace `· Plain` with `· Theme Example` in
+`packages/theme-example/src/Theme.svelte`. Build and inspect the archive.
 
 ```bash
 bun run cms theme build ./packages/theme-example
@@ -34,52 +42,100 @@ unzip -Z1 dist/theme-example-0.1.1.zip
 unzip -p dist/theme-example-0.1.1.zip theme.json
 ```
 
-В корне ZIP должен лежать `theme.json`. Архив также содержит `server/index.js` и файлы `assets/`, в том числе `plain.css`, `tokens.css` и `plain-logo.png`. В манифесте должны быть `theme-example` и `0.1.1`. Передавайте ZIP целиком. Zveno импортирует собранный JavaScript при установке, поэтому администратор загружает архивы только от авторов, которым доверяет.
+The ZIP must contain `theme.json` at its root, `server/index.js` and the
+`assets/` files, including `plain.css`, `tokens.css` and `plain-logo.png`.
+Check that the manifest says `theme-example` and `0.1.1`. Deliver the entire
+ZIP. Zveno imports compiled JavaScript during installation, so administrators
+should only upload archives from trusted authors.
 
-## Установите и проверьте тему
+## Install and test the theme
 
-1. Войдите администратором и откройте `/admin/themes`. Нажмите «Загрузить тему (.zip)» и выберите `dist/theme-example-0.1.1.zip`. В карточке «Theme Example» должна появиться версия `0.1.1`.
-2. Нажмите «Предпросмотр». Откроется `/?theme=theme-example` с плашкой «Предпросмотр темы Theme Example». Перейдите на другую опубликованную страницу в той же сессии. Плашка сохранится. Откройте `/?theme=theme-example` в приватном окне без входа. Там будет активная тема сайта без плашки.
-3. В предпросмотре нажмите «Выйти из предпросмотра». Вернитесь в «Темы» и нажмите «Активировать» в карточке «Theme Example». В приватном окне обновите `/` без `?theme=`. Теперь страница будет использовать CSS по адресу `/themes/theme-example/0.1.1/assets/plain.css`.
-4. В браузере проверьте главную, опубликованную страницу и 404 на ширине 390 и 1440 px. Отключите клиентский JavaScript в публичной вкладке и перезагрузите страницу. Контент, меню и ссылки на переводы должны оставаться доступными. Если в CMS опубликован перевод, проверьте переход по его ссылке.
-5. Чтобы вернуть исходное оформление тестового сайта, нажмите «Активировать» в карточке Default или темы, которая была активна до проверки.
+1. Sign in as an administrator and open `/admin/themes`. Click **Upload theme (.zip)**, select `dist/theme-example-0.1.1.zip` and check that the Theme Example card shows `0.1.1`.
+2. Click **Preview**. At `/?theme=theme-example` you should see a Theme Example preview banner. Visit another published page in the same session and verify the banner remains. Open the same preview URL in a private window while signed out. The active site theme should appear without the banner.
+3. Exit preview, return to **Themes** and click **Activate** on Theme Example. Refresh `/` without `?theme=` in the private window. The page should now load `/themes/theme-example/0.1.1/assets/plain.css`.
+4. Check the home page, a published page and a 404 page at 390 and 1440 px. Disable client JavaScript in the public tab and reload. Content, menus and translation links should remain accessible. Follow a published translation link if available.
+5. To restore the test site's original appearance, activate Default or the previously active theme.
 
-После правок поднимите `version` и загрузите новый ZIP. Имя и версия входят в путь установки `themes/<name>/<version>` и URL ассетов. Повторная загрузка той же версии отклоняется. Для отката можно загрузить архив предыдущей версии. [Подробности управления темами](../README.md#темы)
+After edits, increment `version` and upload a new ZIP. The name and version
+form part of `themes/<name>/<version>` and the asset URLs. Zveno rejects
+duplicate versions. For rollback, use an earlier version of the theme.
 
-## Как устроена тема
+## Theme structure
 
-| Путь в [Plain](../packages/theme-plain/) | Назначение |
+| Path in [Plain](../packages/theme-plain/) | Purpose |
 | --- | --- |
-| `theme.json` | Имя, версия, подпись, описание, поддерживаемые шаблоны и блоки, поля настроек |
-| `src/server.ts` | Точка входа SSR, экспортирует `render(template, props)` с результатом `{ head, body }` |
-| `src/Theme.svelte` | Общий каркас с шапкой, меню, переключателем языка и подключением ассетов |
-| `templates/cms/*.svelte` | Шаблоны модульных страниц, которые Plain переопределяет |
-| `blocks/cms/*.svelte`, `src/Entry.svelte` | Компоненты блоков и вызов общего `Blocks` |
-| `assets/`, `package.json` | Собственные файлы темы и `zveno.extraAssets` с путями дополнительных ресурсов от корня проекта |
+| `theme.json` | Name, version, label, description, supported templates and blocks, settings fields |
+| `src/server.ts` | SSR entry point exporting `render(template, props)`, which returns `{ head, body }` |
+| `src/Theme.svelte` | Shared layout with header, menu, language switcher and asset links |
+| `templates/cms/*.svelte` | Module page templates overridden by Plain |
+| `blocks/cms/*.svelte`, `src/Entry.svelte` | Block components and the call to the shared `Blocks` component |
+| `assets/`, `package.json` | Theme files and `zveno.extraAssets` paths relative to the project root |
 
-`name` начинается с латинской строчной буквы, затем допускает строчные латинские буквы, цифры и дефисы, всего до 64 символов. `version` указывается в виде `X.Y.Z`, например `0.1.1`. Допускается суффикс предварительной версии, например `0.2.0-rc.1`. Списки `templates` и `blocks` содержат уникальные имена. В `settings` поддерживаются поля `color` и `logo`, для темы без настроек укажите `{}`. Установщик по умолчанию ограничивает ZIP 50 МиБ, распакованный объём 200 МиБ и число записей в архиве 2000. [Схема манифеста](../packages/theme-kit/src/manifest.ts) · [Проверка ZIP](../packages/kernel/src/themes/archive.ts)
+`name` starts with a lowercase ASCII letter and allows lowercase ASCII letters,
+digits and hyphens up to 64 characters in total. Use `X.Y.Z` for `version`,
+for example `0.1.1`. A prerelease suffix such as `0.2.0-rc.1` is valid.
+Names must be unique within each of `templates` and `blocks`. The `settings`
+object supports `color` and `logo` fields. Use `{}` for no settings. Default
+installer limits are 50 MiB compressed, 200 MiB extracted and 2,000 entries.
+See the [manifest schema](../packages/theme-kit/src/manifest.ts) and
+[ZIP validation](../packages/kernel/src/themes/archive.ts).
 
-### Шаблоны и запасной рендер
+### Templates and fallbacks
 
-Для сайта с CMS в манифесте обязательны `cms/page`, `cms/post`, `cms/archive` и `cms/404`. По желанию укажите `cms/taxonomy`, `cms/search` и `cms/contact`. У модулей сайта могут быть свои требования. При сборке `virtual:zveno-registry` берёт шаблоны подключённых модулей и подставляет переопределение темы из `templates/<модуль>/<шаблон>.svelte`, если оно есть. Например, Plain переопределяет `cms/contact`, а шаблоны `cms/search` и `cms/taxonomy` берёт из модуля CMS. [Сборщик реестра](../packages/theme-kit/src/build.ts) · [Шаблоны CMS](../modules/cms/src/index.ts)
+The CMS requires `cms/page`, `cms/post`, `cms/archive` and `cms/404`.
+Optional templates include `cms/taxonomy`, `cms/search` and `cms/contact`.
+Other modules can have additional requirements. At build time,
+`virtual:zveno-registry` collects templates from enabled modules and applies
+any theme override at `templates/<module>/<template>.svelte`. Plain overrides
+`cms/contact` and takes `cms/search` and `cms/taxonomy` from the CMS module.
+See the [registry builder](../packages/theme-kit/src/build.ts) and
+[CMS templates](../modules/cms/src/index.ts).
 
-Уже собранный архив с четырьмя обязательными шаблонами можно установить и активировать, если он соответствует текущему формату. Когда в его манифесте отсутствует необязательный шаблон, CMS отдаёт свою страницу поиска, форму или архив термов со стилями из `/cms-assets/`. Маршрут `/contact` и его запасной рендер доступны, если сайт включил контактную форму через `contact.enabled` и передал настройки согласия в `createCmsModule`. Резервный рендер может отличаться оформлением от активной темы. Чтобы задействовать шаблон из темы, включите его в манифест, проверьте рендер с данными CMS и пересоберите ZIP. [Выбор рендера в CMS](../modules/cms/src/public/render.ts) · [Настройка модуля CMS](../modules/cms/src/index.ts) · [Маршруты формы](../modules/cms/src/forms/routes.ts)
+An existing ZIP with the four required templates can be installed and
+activated if it matches the current format. When an optional template is
+absent from the manifest, the CMS renders its own search page, form or
+term archive with styles from `/cms-assets/`. The `/contact` route and its
+fallback require `contact.enabled` and consent settings in `createCmsModule`.
+Fallback styling may differ from the active theme. To use the theme's
+template, list it in the manifest, check it with CMS data and rebuild the ZIP.
+See [renderer selection](../modules/cms/src/public/render.ts),
+[CMS configuration](../modules/cms/src/index.ts) and [form routes](../modules/cms/src/forms/routes.ts).
 
-Для блоков список `blocks` определяет, какие компоненты попадут в реестр при сборке. Компонент `Blocks` перебирает `{ type, version, props }` и использует `FallbackBlock`, если в реестре нет типа или тема не может отрисовать версию блока. Например, в Plain есть `hero`, `rich-text` и `image`, а `cta` получает заглушку. [Вызов `Blocks` в Plain](../packages/theme-plain/src/Entry.svelte) · [Реализация `Blocks`](../packages/theme-kit/src/Blocks.svelte)
+The `blocks` list determines which components enter the build registry.
+`Blocks` iterates over `{ type, version, props }` and uses `FallbackBlock`
+for missing types and unsupported block versions. Plain supports `hero`,
+`rich-text` and `image`, while `cta` gets a placeholder.
+See [Plain's entry template](../packages/theme-plain/src/Entry.svelte)
+and the [Blocks implementation](../packages/theme-kit/src/Blocks.svelte).
 
-### Данные и настройки шаблона
+### Template data and settings
 
-`TemplateProps` передаёт готовые для рендера данные. Для страниц и записей используйте `entry`, для списков — `entries` или специализированные поля `taxonomy` и `search`. Для формы используйте `form`. Проверяйте отсутствующие значения, например `entry` может быть `null`.
+`TemplateProps` provides data ready to render. Use `entry` for pages and
+posts, `entries`, `taxonomy` or `search` for lists, and `form` for forms.
+Check for missing data, including a possible `null` entry.
 
-- `settings` содержит данные сайта для текущей локали, например `site.name`. Ссылки меню приходят в `menus`.
-- `themeSettings` объединяет значения по умолчанию из `theme.json` и действующие настройки темы, сохранённые в админке. Plain читает оттуда цвет `accent` и объект `logo` с готовыми `src`, `width`, `height` и `alt`. [Передача настроек теме](../packages/kernel/src/themes/host.ts)
-- `locale`, `site.locales` и `site.defaultLocale` приходят от сайта. У основного языка адрес без префикса, у остальных адрес начинается с `/<locale>/`. Для переключателя используйте готовые `translations[].href`. При отсутствии перевода CMS возвращает 404 для его URL. Тексты интерфейса самой темы можно хранить в словаре, как в Plain.
-- `assetBase` содержит `/themes/<name>/<version>/assets`. Подключайте файлы темы через него, например ``href={`${assetBase}/plain.css`}`` в Svelte.
+- `settings` contains localized site values such as `site.name`. Menu links arrive in `menus`.
+- `themeSettings` combines defaults from `theme.json` with current admin settings. Plain uses `accent` and a `logo` object with `src`, `width`, `height` and `alt`. See the [theme host](../packages/kernel/src/themes/host.ts).
+- The site supplies `locale`, `site.locales` and `site.defaultLocale`. The default language has no URL prefix. Other paths start with `/<locale>/`. Use `translations[].href` for language links. Missing translations return 404. A dictionary can hold theme UI strings, as in Plain.
+- `assetBase` contains `/themes/<name>/<version>/assets`. Use it for theme assets, for example ``href={`${assetBase}/plain.css`}`` in Svelte.
 
-Шаблоны работают с этим контрактом `theme-kit`. Запросы к PostgreSQL, Drizzle и внутренние API ядра оставьте модулям. Рендерите rich-text общим компонентом `RichText` из JSON-дерева. Для адресов используйте `safeUrl` или `safeLinkUrl` для ссылок в тексте. [Типы и функции `theme-kit`](../packages/theme-kit/src/index.ts) · [Каркас Plain](../packages/theme-plain/src/Theme.svelte) · [Конфигурация локалей](../cms.config.ts)
+Keep templates within the `theme-kit` contract. Leave PostgreSQL queries,
+Drizzle and internal core APIs to modules. Render JSON rich text with
+`RichText`. Use `safeUrl` for URLs and `safeLinkUrl` for text links.
+See [theme-kit](../packages/theme-kit/src/index.ts), [Plain's layout](../packages/theme-plain/src/Theme.svelte)
+and [locale configuration](../cms.config.ts).
 
-### Дизайн, ресурсы и CSP
+### Design, assets and CSP
 
-Собирайте оформление из компонентов и CSS-токенов Zveno. Храните CSS, шрифты, изображения и готовые логотипы в локальных ассетах. Plain добавляет `tokens.css` через `zveno.extraAssets`. Для локального Onest и логотипов скопируйте подходящие записи `zveno.extraAssets` из Default и подключите CSS через `assetBase`. [Дизайн-система](../design/system/README.md) · [Правила оформления](DESIGN.md) · [Ассеты Default](../packages/theme-default/package.json)
+Use Zveno components and CSS tokens. Keep CSS, fonts, images and logos local.
+Plain includes `tokens.css` via `zveno.extraAssets`. For local Onest and logos,
+copy the relevant entries from Default and reference the CSS via `assetBase`.
+See the [design system](../design/system/README.md), [design guide](DESIGN.md)
+and [Default assets](../packages/theme-default/package.json).
 
-Обычные страницы CMS рендерятся на сервере и по умолчанию работают без клиентского JavaScript. Контактная форма использует строгую CSP, в которой скрипты запрещены. Используйте обычную HTML-форму и локальные ресурсы, как в шаблоне Plain. При добавлении удалённых ресурсов проверяйте правила CSP для конкретного маршрута. Админка имеет свою CSP, которая блокирует встроенные стили и допускает для медиа отдельный разрешённый источник при S3. [Шаблон формы Plain](../packages/theme-plain/templates/cms/contact.svelte) · [CSP формы](../modules/cms/src/forms/render.ts) · [CSP админки](../packages/kernel/src/admin-static.ts)
+Standard CMS pages render on the server and work without client JavaScript
+by default. The contact form's CSP forbids scripts. Use a standard HTML form
+and local resources as in Plain. Check route-specific CSP before adding remote
+resources. The admin CSP blocks inline styles and can allow a separate media
+origin for S3. See [Plain's form](../packages/theme-plain/templates/cms/contact.svelte),
+[form CSP](../modules/cms/src/forms/render.ts) and [admin CSP](../packages/kernel/src/admin-static.ts).

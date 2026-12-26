@@ -1,146 +1,116 @@
-# Zveno — дизайн-система
+# Zveno design system
 
-Источник правды для интерфейса публичного сайта и админки Zveno.
+**English** · [Русский](README.ru.md)
 
-## Файлы
+Use this reference for the public site and the admin panel. Both share
+Onest, a blue palette and a mark made of two links and a central dot.
 
-| Файл | Что внутри |
+## Files
+
+| File | Contents |
 |---|---|
-| `tokens.css` | CSS-переменные (`--blue`, `--space-24`, `--radius-card`…) и классы текстовых стилей `.t-*`. Подключается первым. |
-| `zveno.css` | Шрифт Onest (Google Fonts) и классы компонентов `zv-*`. Подключается после `tokens.css`. |
-| `tokens.json` | Те же токены как данные, с пояснением к каждому (`usage`). Читайте, когда сомневаетесь, какой токен взять. |
-| `components/*.md` | Правила и HTML-образец каждого компонента. |
-| `../zveno-*.svg` | Логотипы и знак. `../icons/*.svg` — иконки. |
+| `tokens.css` | Load first for CSS variables such as `--blue`, `--space-24` and `--radius-card` and `.t-*` text styles. |
+| `zveno.css` | Onest (Google Fonts) and `zv-*` classes. Load after `tokens.css`. |
+| `tokens.json` | The same tokens as data. Check `usage` to choose between them. |
+| `components/*.md` | Rules and HTML examples for each component. |
+| `../zveno-*.svg` | Logos and marks. See [icons](../icons/README.md) for interface assets. |
 
-## Правила для кода
+## Implementation
 
-- Цвета, отступы, радиусы, размеры — только через `var(--токен)`. Никаких hex и «магических» px в компонентах, кроме случаев, перечисленных в usage токенов.
-- Новый компонент сначала ищите в `components/`. Если есть — повторяйте его разметку и классы `zv-*`. Если нет — собирайте из токенов по правилам ниже и в стиле соседних компонентов.
-- Корень страниц сайта — `.zv-site` (17/1.6), админки — `.zv-admin` (15/1.45).
-- Теней и градиентов нет. Объект отделяется рамкой 1px `--line` или фоном `--bg-soft`; выбранное — рамка 2px `--blue`.
-- Фокус — `:focus-visible`, outline 3px `--focus`, отступ 3px; на `--bg-night` — `--focus-night`. Зона нажатия ≥ 44px.
-- Тексты интерфейса пишите по разделу «Содержание и тон».
+- Reference colors, spacing, radii and dimensions through `var(--token)`. Use literal values only where the token documentation specifies them.
+- Check `components/` first. Reuse existing markup and `zv-*` classes. Build missing components from tokens following adjacent patterns.
+- Use `.zv-site` (17/1.6) for the public root and `.zv-admin` (15/1.45) for admin.
+- Separate surfaces with 1px `--line` borders or `--bg-soft` fills. Show selection with a 2px `--blue` border. Avoid gradients and shadows.
+- Use `:focus-visible` with a 3px `--focus` outline and 3px offset. Use `--focus-night` on `--bg-night`. Keep targets at least 44px.
+- Follow the [writing guidelines](#writing-guidelines) for interface copy.
 
-## Компоненты
+## Components
 
-**Сайт: секции**
-- [`AboutRows`](components/AboutRows.md) — Раскладка страницы «О проекте»: заголовок слева, содержимое справа — строки-определения или план.
-- [`CtaBand`](components/CtaBand.md) — Тёмный призыв перед подвалом: полоса на всю ширину на главной и карточка внутри страницы «О проекте».
-- [`Hero`](components/Hero.md) — Первый экран главной: метка, H1, лид, две кнопки и панель с крупным знаком и легендой его частей.
-- [`SectionHeading`](components/SectionHeading.md) — Заголовок секции: надзаголовок капсом и крупный H2, при необходимости — абзац.
+- [`AboutRows`](components/AboutRows.md) — The About page pairs a heading on the left with definitions or a roadmap on the right.
+- [`AdminSidebar`](components/AdminSidebar.md) — The dark sidebar groups core and module navigation above the user profile.
+- [`AdminToolbar`](components/AdminToolbar.md) — The admin toolbar places the heading and actions above the filter tabs.
+- [`Button`](components/Button.md) — Use a blue primary button, an outlined secondary button, a light variant on dark surfaces and red for deletion.
+- [`ColorPicker`](components/ColorPicker.md) — The basic theme accent picker offers a fixed brand palette.
+- [`CtaBand`](components/CtaBand.md) — The dark call to action spans the home page above the footer or sits inside a card on the About page.
+- [`DataTable`](components/DataTable.md) — Admin lists combine linked titles, muted metadata, language chips and status labels.
+- [`EditorBlock`](components/EditorBlock.md) — An entry block has a type label, reorder controls, fields or text, and an Add block action below.
+- [`EmptyState`](components/EmptyState.md) — An empty archive shows a muted mark, heading, explanation and one secondary action.
+- [`FeatureCard`](components/FeatureCard.md) — A feature card pairs a tinted icon tile with a title and one or two sentences.
+- [`FormField`](components/FormField.md) — Admin fields include labeled inputs, a large title field, checkboxes and a media picker.
+- [`Hero`](components/Hero.md) — The home page opens with a tag, H1, lead, two buttons and an illustrated panel with a legend.
+- [`InfoCard`](components/InfoCard.md) — Home and About pages use cards for principles, system parts, modules and code.
+- [`LangSwitch`](components/LangSwitch.md) — The RU / EN switcher appears in the header and footer. Posts can also link to a translation.
+- [`MediaTile`](components/MediaTile.md) — The media library pairs file tiles with a drop zone above the grid.
+- [`NotFound`](components/NotFound.md) — The 404 page offers a short explanation and two ways back.
+- [`Panel`](components/Panel.md) — An overview panel combines a heading, source chip, metrics, items awaiting action and key-value pairs.
+- [`PostCard`](components/PostCard.md) — A journal card shows category, date, linked title, summary and a Read link.
+- [`PostHeader`](components/PostHeader.md) — A post header links back to the journal and includes category, date, H1, lead and an optional translation.
+- [`Prose`](components/Prose.md) — Post content includes paragraphs, headings, lists, figures, code, a quote, a call to action and adjacent posts.
+- [`SectionHeading`](components/SectionHeading.md) — A section heading combines an uppercase eyebrow, large H2 and optional paragraph.
+- [`SiteFooter`](components/SiteFooter.md) — The dark footer contains the mark, a short menu, the language switcher and copyright.
+- [`SiteHeader`](components/SiteHeader.md) — The site header places the Zveno mark and name on the left and navigation and language controls on the right.
+- [`StatusBadge`](components/StatusBadge.md) — Admin status pills and compact chips identify languages, modules and block types.
+- [`Tag`](components/Tag.md) — Pill tags identify categories, technologies, roadmap stages and topics.
+- [`TextLink`](components/TextLink.md) — Links use blue in body text, dark text in menus and light text on dark surfaces.
+- [`ThemeCard`](components/ThemeCard.md) — An installed theme card shows a schematic thumbnail, name, version and actions.
 
-**Админка: каркас**
-- [`AdminSidebar`](components/AdminSidebar.md) — Тёмный сайдбар админки: знак, группы разделов ядра и модулей, профиль внизу.
-- [`AdminToolbar`](components/AdminToolbar.md) — Верх экрана админки: заголовок и действия, под ним вкладки-фильтры.
+## Writing guidelines
 
-**Действия**
-- [`Button`](components/Button.md) — Кнопка действия: основная синяя, второстепенная с рамкой, светлая на тёмном фоне и красная для удаления.
-- [`TextLink`](components/TextLink.md) — Ссылка: синяя в тексте и в «Читать →», тёмная в меню, светлая на тёмном фоне.
+- Write short sentences with one idea each. For example, “The core handles requests, users, the database and files. Modules define your content.”
+- Describe behavior precisely. “Install the theme from a ZIP and activate it without rebuilding or restarting the server.”
+- Address readers as “you” and refer to the project team as “we”. In Russian, use lowercase “вы”.
+- Use sentence case for headings and controls. Apply uppercase through CSS only to eyebrows and sidebar group labels.
+- Describe the action or destination in button text, such as “Publish”, “Upload theme (.zip)” and “Back to home”.
+- Avoid exclamation marks and emoji. Use text arrows such as “Read →” and “← Journal”.
+- In Russian use guillemets, spaced dashes and the letter ё. Use full site dates and shorter admin dates such as “today, 15:20”, “yesterday” and “2 Oct”.
+- Use consistent terms for core, module, theme, block, entry, journal, media library and translation. Keep technology names such as Node.js, Svelte and Postgres intact.
+- Use uppercase bracketed placeholders such as [IMAGE: Themes screen in the Zveno admin panel] and [VERSION].
+- Each translation has its own URL. Link only to published translations.
 
-**Админка: формы**
-- [`ColorPicker`](components/ColorPicker.md) — Выбор акцентного цвета темы из фиксированного набора бренда.
-- [`FormField`](components/FormField.md) — Поля админки: подпись над полем, поле 44px, крупное поле заголовка, чекбокс и выбор файла.
+## Color
 
-**Админка: данные**
-- [`DataTable`](components/DataTable.md) — Таблица списков админки: заголовок-ссылка, серые служебные колонки, чипы языков и статус.
-- [`MediaTile`](components/MediaTile.md) — Плитка файла в медиатеке и зона загрузки над сеткой.
-- [`Panel`](components/Panel.md) — Панель «Обзора»: заголовок с чипом источника, плитки чисел, список «ждут действия» и пары ключ-значение.
-- [`ThemeCard`](components/ThemeCard.md) — Карточка установленной темы: схематичная миниатюра, имя, версия, действия.
+- Use `bg` for white surfaces and `bg-soft` for the hero, alternate sections and admin workspace. Alternate them on the home page and finish with `bg-night` for the CTA and footer. Use the same dark surface for code and the sidebar.
+- Use `ink` for headings and body text, `ink-2` for leads and descriptions and `ink-3` for dates, captions and metadata. On dark surfaces use `night-ink`, `night-text` and `night-muted`.
+- Use `blue` for primary actions, links, eyebrows, selection and focus. Hover colors are `blue-hover` for buttons and `link-hover` (`blue-deep`) for links.
+- Pair tinted backgrounds with dark text using `blue-soft`/`blue-deep`, `violet-soft`/`violet-deep`, `cyan-soft`/`cyan-deep` and `gray-soft`/`gray-deep`. Reserve pure `violet` and `cyan` for the mark.
+- Blue identifies News, Published and CMS. Violet identifies Article, In review and Core. Cyan identifies modules, images and the task board. Gray identifies Draft, Planned and Postgres.
+- Use `line` for cards and panels, `line-soft` for headers and row dividers, `line-faint` for table rows, `line-control` for controls, and `line-dashed` or `line-dashed-blue` for placeholders and drop zones.
+- Reserve `danger` for deletion. The designs define no success or warning colors. Use `night-*` within the light theme for dark sections.
+- Text contrast is at least 4.5:1. Examples include `ink-3` on `bg-soft` (5.6:1) and `blue` on `bg` (5.5:1). Darken `line-control` (1.5:1) and `night-border` (2.1:1) where control boundaries require 3:1 contrast.
 
-**Админка: редактор**
-- [`EditorBlock`](components/EditorBlock.md) — Блок в редакторе записи: шапка с типом и кнопками порядка, поля или текст внутри; внизу — «+ Добавить блок».
+## Typography
 
-**Сайт: состояния**
-- [`EmptyState`](components/EmptyState.md) — Пустой архив: приглушённый знак, заголовок, пояснение и одна второстепенная кнопка.
-- [`NotFound`](components/NotFound.md) — Страница 404: огромная синяя цифра, заголовок, причина и два выхода.
+- Use Onest 400/500/600 with `system-ui` fallback. Reserve `ui-monospace`, SF Mono, Menlo and Consolas for code.
+- Use weight 600 for headings. Tracking is −0.035em for `h1`, −0.025em for `h2`, −0.02em for `h2-post` and `h2-side`, −0.015em for 24px cards and −0.04em for the wordmark.
+- Public `body` uses 17/1.6. Use `ink-2` and a 34em maximum for `lead` (20px) and `lead-post` (21px). Use 16px for `body-card` and 14/1.5 for `small`.
+- Use `admin-body` 15/1.45, `admin-h1` 28px, `admin-h2` 18px and `admin-label` 13/500.
+- Scale with `clamp()` and container width. Ranges are 64–38px for `h1`, 40–28px for `h2` and 168–88px for `display-404`. See token usage notes for formulas.
+- Use `eyebrow` at 14/600, 0.06em tracking, uppercase and `blue`.
 
-**Сайт: карточки**
-- [`FeatureCard`](components/FeatureCard.md) — Карточка возможности: иконка в цветной плитке, заголовок, одно-два предложения.
-- [`InfoCard`](components/InfoCard.md) — Четыре вида карточек главной и «О проекте»: принцип, часть системы, модуль и тёмная карточка с кодом.
-- [`PostCard`](components/PostCard.md) — Карточка записи в журнале: категория и дата, заголовок-ссылка, анонс, «Читать →».
+## Spacing and grid
 
-**Навигация**
-- [`LangSwitch`](components/LangSwitch.md) — Переключатель языка сайта RU / EN в шапке и подвале и строка-ссылка на перевод в записи.
-- [`SiteFooter`](components/SiteFooter.md) — Тёмный подвал: знак для тёмного фона, короткое меню, язык и копирайт.
-- [`SiteHeader`](components/SiteHeader.md) — Шапка сайта: знак со словом Zveno слева, меню и переключатель языка справа.
+- Limit `content-width` to 1120px with `space-24` gutters, `post-width` to 712px and `heading-width` to 720px.
+- The scale uses `space-4`, `space-8`, `space-12`, `space-20`, `space-24`, `space-36`, `space-48` and `space-88`. Section padding goes from 88px at 1440px to 48px at 390px. Leave 36px before grids and 20px between cards.
+- Use `repeat(auto-fit, minmax(240px, 1fr))` for four cards and `minmax(300px, 1fr)` for features and journal entries. Combine `flex-wrap` with `flex-basis` for fluid rows.
+- Minimum target size is 44px (`control-admin`). Site buttons use 52px (`control-site`).
 
-**Сайт: запись**
-- [`PostHeader`](components/PostHeader.md) — Шапка записи на светлом фоне: возврат в журнал, категория и дата, H1, лид и ссылка на перевод.
-- [`Prose`](components/Prose.md) — Тело записи: абзацы, подзаголовки, списки, рисунок, код, цитата, врезка с призывом и соседние записи.
+## Shape and states
 
-**Статусы и метки**
-- [`StatusBadge`](components/StatusBadge.md) — Статус записи в админке и квадратные чипы: язык, модуль, тип блока.
-- [`Tag`](components/Tag.md) — Капсула-метка: категория записи, технология, этап плана, рубрика.
+- Use `radius-button` (12px) for site buttons and code, `radius-card` (16px) for cards and quotes, `radius-panel` (24px) for the hero panel and `radius-pill` for tags. Admin controls use `radius-control` (8px), panels and blocks 12px, `radius-tile` 10px and `radius-chip` 6px.
+- Use 2px `blue` borders for current modules, active themes, selected blocks and files. Placeholders and drop zones use a 1px dashed border.
+- Hover uses `blue-hover`, `line-faint`, `link-hover` or `night-ink` for primary buttons, secondary buttons, links or dark surfaces respectively. Give focused links a 6px radius.
+- Use weight 600 and `aria-current` for the current menu item and language, a 2px blue underline for tabs, a white fill for selected segments and blue for sidebar items.
+- Let cards grow. Use `overflow-wrap: anywhere` for long words and ellipsis only for filenames in the media library.
+- Use EmptyState with a muted mark and one useful action. If adding motion, respect `prefers-reduced-motion`.
 
----
+## Icons, images and logos
 
-Zveno — модульный конструктор сайтов на Node.js. Система описывает две поверхности: публичный сайт (главная, журнал, запись, «О проекте», 404, на RU и EN) и админку (обзор, записи, редактор, темы, медиа). Обе строятся на одном шрифте Onest, одной синей гамме и знаке из двух звеньев с ядром.
+Use 24px line icons with rounded 2px strokes, 44px tinted tiles for features
+and 18px bare icons in the editor. Image placeholders use a 16:9 ratio,
+`line-dashed`, `bg-soft` and bracketed text. There is no prescribed photography style.
 
-Характер: спокойный, технический, понятный. Светлые поверхности, тонкие линии вместо теней, один насыщенный синий для действий и тёмно-синий «ночной» фон для подвала, CTA и сайдбара.
-
-## Содержание и тон
-
-- **Пишите просто и коротко.** Одно утверждение в предложении: «Ядро отвечает за запросы, пользователей, базу и файлы. О вашем контенте оно ничего не знает.»
-- **Конкретика вместо оценок.** Не «мощный» и «удобный», а что происходит: «Тема ставится архивом и включается без пересборки и перезапуска сервера.»
-- **К читателю — на «вы», со строчной:** «ваш модуль», «Ждут вашего действия». О проекте — «мы»: «В журнале мы рассказываем, что уже работает».
-- **Регистр предложения** во всех заголовках и кнопках: «Сайт растёт модулями», «Новая запись». Капсом — только надзаголовки секций и группы сайдбара, через CSS.
-- **Кнопка говорит, что будет:** «Смотреть возможности», «Опубликовать», «Загрузить тему (.zip)», «Вернуться на главную».
-- **Без восклицательных знаков и эмодзи.** Стрелки только текстом: «Читать →», «← Журнал».
-- **Типографика русская:** кавычки «ёлочки», тире с пробелами, «ё» пишется. Даты на сайте — «28 сентября 2026», в админке — «сегодня, 15:20», «вчера», «2 окт.».
-- **Термины продукта постоянны:** ядро, модуль, тема, блок, запись, журнал, медиатека, перевод. Названия технологий — как у их авторов: Node.js, Svelte, Postgres.
-- **Плейсхолдеры** — в квадратных скобках капсом: «[ИЗОБРАЖЕНИЕ: экран «Темы» в админке Zveno]», «[ВЕРСИЯ]».
-- **Два языка.** У каждого перевода свой адрес. Ссылка на другой язык выводится, только если перевод опубликован.
-
-## Цвет
-
-- Фоны: `bg` (белый) — основной; `bg-soft` — hero, каждая вторая секция, фон админки; `bg-night` — подвал, CTA, блоки кода, сайдбар. Секции главной чередуют `bg` и `bg-soft`, финал — `bg-night`.
-- Текст: `ink` — заголовки и основной текст; `ink-2` — лиды и описания; `ink-3` — даты, подписи, служебные колонки. На `bg-night`: `night-ink` для заголовков, `night-text` для текста, `night-muted` для подписей.
-- Действие — только `blue`: основная кнопка, ссылка, «Читать →», надзаголовок, выбранное (рамка 2px), кольцо фокуса. Наведение: кнопка → `blue-hover`, ссылка → `link-hover` (`blue-deep`).
-- `violet` и `cyan` — цвета знака. В интерфейсе они размечают категории через пары «тинт + тёмный текст»: `blue-soft`/`blue-deep`, `violet-soft`/`violet-deep`, `cyan-soft`/`cyan-deep`, `gray-soft`/`gray-deep`. Чистые `violet` и `cyan` текстом не используются.
-- Смысл тонов закреплён: синий — «Новость», «Опубликовано», CMS; фиолетовый — «Статья», «На проверке», ядро (Node.js); голубой — модуль, изображение, доска задач; серый — «Черновик», «В планах», Postgres.
-- Линии: `line` — рамки карточек и панелей; `line-soft` — шапка сайта и разделители строк; `line-faint` — строки таблиц; `line-control` — рамки кнопок и полей; `line-dashed` и `line-dashed-blue` — пунктиры заглушек и зон загрузки.
-- `danger` только для «Удалить». Цветов успеха и предупреждения в макетах нет.
-- Темы одна — светлая. Тёмные участки сделаны токенами `night-*`, а не тёмной темой.
-- Контраст: весь текст не ниже 4.5:1 (`ink-3` на `bg-soft` — 5.6:1, `blue` на `bg` — 5.5:1). Рамки `line-control` (1.5:1) и `night-border` (2.1:1) ниже 3:1 — так в макетах; если нужна доступность AA для границ контролов, их придётся затемнить.
-
-## Типографика
-
-- Один шрифт — **Onest** (Google Fonts, 400/500/600), запасной `system-ui`. Моно — системный (`ui-monospace`, SF Mono, Menlo, Consolas) только для кода.
-- Заголовки всегда 600 с отрицательным трекингом: `h1` −0.035em, `h2` −0.025em, `h2-post`/`h2-side` −0.02em, карточки 24px −0.015em. Логотип −0.04em.
-- Сайт: `body` 17/1.6. Лиды `lead` 20px и `lead-post` 21px — цвет `ink-2`, ширина до 34em. Текст в карточках `body-card` 16px. Мелкий `small` 14/1.5.
-- Админка плотнее: `admin-body` 15/1.45, заголовок экрана `admin-h1` 28px, панели `admin-h2` 18px, подписи `admin-label` 13/500.
-- Заголовки масштабируются по ширине контейнера через `clamp()`: `h1` 64 → 38px, `h2` 40 → 28px, `display-404` 168 → 88px (точные формулы — в usage стилей).
-- Надзаголовок `eyebrow`: 14/600, трекинг 0.06em, капс, `blue`.
-
-## Отступы и сетка
-
-- Контент до `content-width` (1120px) с полями `space-24`; текст записи — `post-width` (712px). Блок заголовка секции — до `heading-width` (720px).
-- Шкала: `space-4` · `space-8` · `space-12` · `space-20` · `space-24` · `space-36` · `space-48` · `space-88`. Отступ секции — `space-88` на 1440 и `space-48` на 390; заголовок → сетка — `space-36`; между карточками — `space-20`.
-- Сетки резиновые, без брейкпоинтов: `repeat(auto-fit, minmax(240px, 1fr))` для четырёх карточек, `minmax(300px, 1fr)` для возможностей и журнала. Ряды из `flex-wrap` с `flex-basis` переносятся сами.
-- Зона нажатия любой ссылки и контрола — минимум 44px (`control-admin`). Кнопка сайта — 52px (`control-site`).
-
-## Форма: радиусы, линии, тени
-
-- Радиусы по роли: `radius-button` 12 — кнопка сайта, код; `radius-card` 16 — карточки и цитата; `radius-panel` 24 — панель hero; `radius-pill` — метки. В админке мельче: `radius-control` 8 для кнопок и полей, 12 для панелей и блоков, `radius-tile` 10 для плиток чисел, `radius-chip` 6 для чипов.
-- Объект отделяется рамкой 1px `line` или фоном `bg-soft`, не тенью. **Теней нет** нигде. Градиентов нет.
-- Выбранное и текущее — рамка 2px `blue`: модуль версии 0.1, активная тема, выбранный блок и файл.
-- Заглушки и зоны загрузки — пунктир 1px.
-
-## Состояния
-
-- Наведение: основная кнопка → `blue-hover`; второстепенная → фон `line-faint`; ссылка → `link-hover`; на тёмном фоне → `night-ink`.
-- Фокус: `outline: 3px solid` `focus`, `outline-offset: 3px`, у ссылок радиус 6px. На `bg-night` — `focus-night`. Только `:focus-visible`.
-- Текущее: пункт меню и язык — 600 и `aria-current`; вкладка — нижняя линия 2px `blue`; сегмент — белая плашка; пункт сайдбара — заливка `blue`.
-- Длинный текст не обрезается: карточка растёт, слово без пробелов переносится (`overflow-wrap: anywhere`). Многоточие — только у имён файлов в медиатеке.
-- Пусто: EmptyState с приглушённым знаком и одной кнопкой туда, где что-то есть.
-- Анимаций в макетах нет. Если добавляете, уважайте `prefers-reduced-motion`.
-
-## Иконки и изображения
-
-- Линейные иконки 24px, линия 2px, скруглённые концы (`assets/Icons`). В карточке возможности иконка стоит в плитке 44px с тинтом; в редакторе — 18px без плитки. Эмодзи не используются.
-- Изображения в макетах — плейсхолдеры: пунктир `line-dashed`, фон `bg-soft`, 16:9, текст в квадратных скобках. Фотостиль пока не задан.
-- Единственная иллюстрация — сам знак (hero, 200px) с легендой цветов: Ядро `violet`, Сайт `blue`, Модуль `cyan`.
-
-## Логотип
-
-Знак: внешнее звено `blue`, малое звено `cyan`, ядро `violet` (`assets/Logos`). На `bg-night` — версии `night-blue`, `night-cyan`, `night-violet` и белое слово. В шапке — знак 34px + слово 24px, в подвале 30/22, в сайдбаре 32/22. Цвета знака не меняются; приглушённая версия — только для пустых состояний.
+The 200px hero illustration identifies the core in `violet`, site in `blue`
+and module in `cyan`. Use `night-blue`, `night-cyan` and `night-violet` with
+a white wordmark on dark surfaces. Mark and type sizes are 34/24px for the
+header, 30/22px for the footer and 32/22px for the sidebar. Keep the original
+colors and reserve the muted mark for empty states. See [logo usage](logos.md).

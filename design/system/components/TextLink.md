@@ -1,22 +1,24 @@
 # TextLink
 
-Ссылка: синяя в тексте и в «Читать →», тёмная в меню, светлая на тёмном фоне.
+**English** · [Русский](TextLink.ru.md)
 
-- `zv-link` — `link`, 600. «Читать →», «Read in English», «← Журнал» (500).
-- `zv-navlink` — `ink`, 500, высота зоны 44px. Меню шапки, ссылки-действия в админке («Все записи», «История изменений» — те синие, `zv-link` с 500).
-- `zv-navlink--night` — `night-text`, 400 на `bg-night`.
-- Наведение: светлые ссылки темнеют до `link-hover`, на тёмном фоне светлеют до `night-ink`. Без подчёркивания.
-- Фокус: outline 3px, отступ 3px, радиус 6px (`radius-chip`); на тёмном — `focus-night`.
-- Стрелки только текстом: «Читать →», «← Журнал», «← Предыдущая». Иконки-стрелки не используются.
+Links use blue in body text, dark text in menus and light text on dark surfaces.
 
-## Разметка-образец
+- `zv-link` uses `link` at 600 for “Read →” and “Read in English”. Use 500 for “← Journal”.
+- `zv-navlink` uses `ink` at 500 with a 44px target. Use blue `zv-link` at 500 for admin actions such as “All entries” and “Change history”.
+- `zv-navlink--night` uses `night-text` at 400 on `bg-night`.
+- On hover use `link-hover` on light surfaces and `night-ink` on dark ones without underlining.
+- Use a 3px focus outline with 3px offset and 6px `radius-chip` corners. Use `focus-night` on dark surfaces.
+- Set arrows as text, as in “Read →”, “← Journal” and “← Previous”.
 
-Корень страницы — `.zv-site`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+## Example markup
+
+Use `.zv-site` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
 <div class="zv-pad zv-stack">
-<div class="zv-row" style="gap:28px"><a class="zv-navlink" href="#">Журнал</a><a class="zv-navlink is-hover" href="#">Журнал</a><a class="zv-navlink zv-is-focus" href="#">Журнал</a>
-<a class="zv-link" href="#">Читать →</a><a class="zv-link is-hover" href="#">Читать →</a><a class="zv-link zv-is-focus" href="#">Читать →</a></div>
-<div class="zv-row zv-night zv-on-night" style="gap:28px;padding:12px 20px;border-radius:var(--radius-button)"><a class="zv-navlink zv-navlink--night" href="#">Журнал</a><a class="zv-navlink zv-navlink--night is-hover" href="#">Журнал</a><a class="zv-navlink zv-navlink--night zv-is-focus" href="#">Журнал</a></div>
+<div class="zv-row" style="gap:28px"><a class="zv-navlink" href="#">Journal</a><a class="zv-navlink is-hover" href="#">Journal</a><a class="zv-navlink zv-is-focus" href="#">Journal</a>
+<a class="zv-link" href="#">Read →</a><a class="zv-link is-hover" href="#">Read →</a><a class="zv-link zv-is-focus" href="#">Read →</a></div>
+<div class="zv-row zv-night zv-on-night" style="gap:28px;padding:12px 20px;border-radius:var(--radius-button)"><a class="zv-navlink zv-navlink--night" href="#">Journal</a><a class="zv-navlink zv-navlink--night is-hover" href="#">Journal</a><a class="zv-navlink zv-navlink--night zv-is-focus" href="#">Journal</a></div>
 </div>
 ```

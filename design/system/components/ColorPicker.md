@@ -1,34 +1,35 @@
 # ColorPicker
 
-Выбор акцентного цвета темы из фиксированного набора бренда.
+**English** · [Русский](ColorPicker.ru.md)
 
-- `<fieldset>` с `<legend>` в стиле подписи поля. Образцы `zv-swatch`: круг 44px, белая рамка 3px; выбранный — `aria-pressed="true"` и обводка 2px `blue`.
-- Набор: `blue`, `violet`, `cyan`, `ink` — у каждой кнопки `aria-label` с названием цвета по-русски.
+The basic theme accent picker offers a fixed brand palette.
 
-## Разметка-образец
+- Use a `<fieldset>` with a field-label `<legend>`. Make `zv-swatch` circles 44px with a 3px white border. Mark selection with `aria-pressed="true"` and a 2px `blue` outline.
+- Give the `blue`, `violet`, `cyan` and `ink` buttons localized color names in `aria-label`.
 
-Корень страницы — `.zv-admin`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+## Example markup
+
+Use `.zv-admin` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
-<div class="zv-pad"><fieldset style="margin:0;padding:0;border:0"><legend class="zv-field" style="padding:0">Акцентный цвет</legend><div class="zv-swatches">
-<button class="zv-swatch" type="button" aria-label="Синий" aria-pressed="true" style="background:var(--blue)"></button><button class="zv-swatch" type="button" aria-label="Фиолетовый" aria-pressed="false" style="background:var(--violet)"></button><button class="zv-swatch" type="button" aria-label="Голубой" aria-pressed="false" style="background:var(--cyan)"></button><button class="zv-swatch" type="button" aria-label="Тёмно-синий" aria-pressed="false" style="background:var(--ink)"></button></div></fieldset></div>
+<div class="zv-pad"><fieldset style="margin:0;padding:0;border:0"><legend class="zv-field" style="padding:0">Accent color</legend><div class="zv-swatches">
+<button class="zv-swatch" type="button" aria-label="Blue" aria-pressed="true" style="background:var(--blue)"></button><button class="zv-swatch" type="button" aria-label="Violet" aria-pressed="false" style="background:var(--violet)"></button><button class="zv-swatch" type="button" aria-label="Cyan" aria-pressed="false" style="background:var(--cyan)"></button><button class="zv-swatch" type="button" aria-label="Navy" aria-pressed="false" style="background:var(--ink)"></button></div></fieldset></div>
 ```
 
-## Настройки установленной темы
+## Installed theme settings
 
-Образцы берутся из `presets` поля манифеста: подпись — `label`, цвет —
-`value`. Не ограничивайте список цветами бренда Zveno. После образцов —
-кнопка «Свой цвет» с `aria-pressed`; она открывает подписанное текстовое поле
-`#RRGGBB` и системный `input type="color"`. Введённый неполный цвет не
-применяется к примеру и не сохраняется; ошибка связана через `aria-describedby`.
+Read each swatch's `label` and `value` from the manifest field's `presets`.
+Allow the full theme palette. Follow the swatches with a Custom color button
+using `aria-pressed` that opens a labeled `#RRGGBB` field and native
+`input type="color"`. Never preview or save incomplete values. Associate
+errors via `aria-describedby`.
 
-При контрасте ниже 4,5 : 1 с любым фоном из `contrastWith` покажите рядом
-`role="status"`: «На этом цвете белый текст кнопок читается плохо: контраст
-1,6 : 1, нужно хотя бы 4,5 : 1.» Для другого фона: «Ссылки этого цвета на
-фоне страницы будут бледными: контраст …». Это подсказка: сохранение доступно.
+If contrast against any `contrastWith` background falls below 4.5:1, display
+a nearby `role="status"` message identifying the affected text (white button
+text or links on the page), measured ratio and target. Keep Save available.
 
-Под полем — живой пример: заголовок, ссылка и кнопка с белым текстом.
-Цвета образцов и примера задаются клиентскими директивами Svelte `style:`;
-атрибут `style` и блок `<style>` в админке не используются. Структура,
-отступы, границы и фокус — из токенов. На узком экране образцы и действия
-переносятся, поле занимает доступную ширину. Минимальная зона нажатия — 44px.
+Show a live heading, link and button with white text below the field.
+Set swatch and preview colors with Svelte client-side `style:` directives.
+Avoid HTML `style` attributes and `<style>` blocks. Use tokens for layout,
+spacing, borders and focus. On narrow screens wrap actions and swatches,
+let the input fill the width and maintain 44px targets.

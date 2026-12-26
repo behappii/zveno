@@ -1,46 +1,44 @@
-# Перенос сайта Zveno
+# Transfer a Zveno site
 
-Остановите исходное и целевое приложения на весь перенос. Остановите
-задачи и операторские команды, которые пишут в PostgreSQL, медиатеку или
-каталог тем. Работайте с назначением одним оператором до окончания
-проверок. PostgreSQL должна оставаться запущенной на обеих установках.
+**English** · [Русский](SITE_TRANSFER.ru.md)
 
-Подготовьте целевую установку с той же сборкой и конфигурацией сайта.
-Используйте отдельную пустую базу PostgreSQL 17, отдельный каталог тем
-и пустой дисковый том либо новый выделенный бакет. Проверьте окружение
-подключения перед каждой командой. На целевой базе до импорта ещё не
-должны выполняться миграции, seed и первый запуск сервера. Для дисковых
-каталогов подходят также отсутствующий путь и штатный пустой `.gitkeep`.
-Каталоги данных и копии должны иметь отдельные, непересекающиеся пути.
+Stop the source and destination apps for the entire transfer. Stop jobs and
+operator commands that write to PostgreSQL, the media library or the themes
+directory. Only one operator should work on the destination until verification
+is complete. Keep PostgreSQL running on both installations.
 
-В целевом окружении задайте новый `PUBLIC_ORIGIN`, доступы PostgreSQL,
-`REQUEST_TOKEN_SECRET` и параметры хранилища. Для S3 задайте `MEDIA_PUBLIC_URL`
-нового бакета и выдайте оператору разрешения на просмотр бакета и запись
-объектов. На исходном S3 оператору нужно чтение объектов. Адаптеры можно
-менять в обе стороны. URL объектов медиатеки и логотипов вычисляются из
-настроек новой установки. Абсолютные ссылки, введённые авторами в контент,
-сохраняются в исходном виде.
+Prepare the destination with the same build and site configuration.
+Use a dedicated empty PostgreSQL 17 database, a separate themes directory
+and an empty disk volume or a new dedicated bucket. Check the connection
+environment before every command. Do not run migrations, seed data or start
+the server on the destination before importing. Disk directories may be absent
+or contain only the standard empty `.gitkeep` file. Use separate, non-overlapping
+paths for data and backups.
 
-## Из исходников
+Set the new `PUBLIC_ORIGIN`, PostgreSQL credentials, `REQUEST_TOKEN_SECRET`
+and storage settings on the destination. For S3, set `MEDIA_PUBLIC_URL` for
+the new bucket and grant the operator permission to list the bucket and write
+objects. The operator needs read access to source S3 objects. You can switch
+storage adapters in either direction. The new installation computes media
+and logo URLs from its settings. Absolute links entered by authors stay unchanged.
 
-В обоих рабочих каталогах установите зависимости через
-`bun install --frozen-lockfile`. Сверьте `pg_dump --version` и
-`pg_restore --version`. Инструменты и оба сервера должны быть PostgreSQL 17.
-CLI использует `DATABASE_URL` для одного экземпляра PostgreSQL и штатную
-схему `public` для таблиц Zveno. Владельцем целевой базы может быть
-пользователь Zveno. У этого пользователя должны быть права создания схем
-и объектов в `public`.
+## From source
 
-Подготовьте защищённый родительский каталог. Путь конечного каталога
-`/secure/zveno-copy/site` перед экспортом должен отсутствовать.
-В каталоге исходной установки выполните:
+In both working directories run `bun install --frozen-lockfile`. Check
+`pg_dump --version` and `pg_restore --version`. Both tools and both servers
+must use PostgreSQL 17. The CLI uses `DATABASE_URL` for one PostgreSQL instance
+and the standard `public` schema for Zveno tables. The Zveno user may own
+the destination database and must be able to create schemas and objects in `public`.
+
+Prepare a secure parent directory. The final path `/secure/zveno-copy/site`
+must not exist before export. Run this in the source installation.
 
 ```bash
 bun run cms export /secure/zveno-copy/site
 ```
 
-Передайте полный каталог на целевой хост по закрытому каналу. В рабочем
-каталоге целевой установки выполните:
+Transfer the entire directory over a private channel. In the destination
+working directory run the following commands.
 
 ```bash
 bun run cms import /secure/zveno-copy/site --check
@@ -48,28 +46,26 @@ bun run cms import /secure/zveno-copy/site --apply
 bun run cms migrate
 ```
 
-`--check` проверяет содержимое копии, её совместимость и пустоту
-назначения. `--apply` повторяет проверки, размещает файлы и восстанавливает
-дамп PostgreSQL одной транзакцией. `migrate` сверяет журнал с текущей
-сборкой и запускает штатную сверку производных данных CMS. Перед первым
-запуском из исходников соберите ресурсы админки и островков
-(`bun run admin:build` и `bun run islands:build`).
+`--check` validates backup contents, compatibility and an empty destination.
+`--apply` repeats the checks, places the files and restores the PostgreSQL
+dump in one database transaction. `migrate` checks the log against the current
+build and reconciles derived CMS data. Before starting from source, build
+the admin panel and islands with `bun run admin:build` and `bun run islands:build`.
 
-## Из Docker Compose
+## With Docker Compose
 
-Соберите операторский образ из той же рабочей копии, что и образ сайта.
-Обычная команда `docker build -t zveno:base .` собирает образ сервера.
+Build the operator image from the same checkout as the site image.
+The standard `docker build -t zveno:base .` command builds the server image.
 
 ```bash
 docker build --target transfer -t zveno:transfer .
 ```
 
-В примере `.env.source` и `.env.target` содержат параметры двух установок.
-Используйте фактическое имя исходного Compose-проекта, чтобы остановить
-существующий сервер и открыть его тома. Для целевого проекта укажите
-другое имя. Создайте на хосте закрытый каталог для bind mount с правом
-записи для UID/GID 1000 оператора. Пример для локального пользователя с
-UID/GID 1000:
+The example uses `.env.source` and `.env.target` for the two installations.
+Use the actual source Compose project name to stop its server and access its
+volumes. Choose another project name for the destination. Create a private
+host directory for the bind mount, writable by the operator's UID/GID 1000.
+This example assumes a local user with UID/GID 1000.
 
 ```bash
 transfer_root="$HOME/.local/state/zveno/transfer"
@@ -95,37 +91,35 @@ ZVENO_IMAGE=zveno:transfer target_compose run --rm --no-deps -T \
 target_compose run --rm --no-deps -T app bun run cms migrate
 ```
 
-На другом хосте передайте каталог копии и задайте там `transfer_root`.
-При активном SELinux настройте доступ контейнера к bind mount, например
-добавьте `:Z` к записи и `:ro,Z` к чтению, если копия используется только
-этими одноразовыми контейнерами.
+For a separate host, transfer the backup directory and set `transfer_root`
+there. With SELinux enabled, configure bind mount access. For example, use
+`:Z` for writes and `:ro,Z` for reads if only these disposable containers
+use the backup.
 
-## Состав копии и контроль первого запуска
+## Backup contents and first startup
 
-Каталог v1 содержит `manifest.json`, `database.dump`, `objects/` и `themes/`.
-Дамп включает данные подключённых и ранее отключённых модулей, схему,
-журнал миграций, ID и последовательности. Данные сессий, попыток входа,
-счётчиков запросов и одноразовых ключей форм исключаются. Учётные записи,
-права и хеши паролей сохраняются. После переключения пользователи входят
-заново. Скопированные ожидающие SVG-логотипы обрабатываются штатной
-очисткой тем при запуске.
+A v1 directory contains `manifest.json`, `database.dump`, `objects/` and
+`themes/`. The dump includes data from active and previously disabled
+modules, schema, migration history, IDs and sequences. It excludes sessions,
+login attempts, request counters and single-use form keys. Accounts, permissions
+and password hashes are preserved. Users sign in again after cutover.
+Normal theme cleanup handles copied pending SVG logos at startup.
 
-В дампе есть персональные данные и хеши паролей. Храните экспорт с
-ограниченным доступом и восстанавливайте только доверенные копии.
-Восстановление исполняет команды из дампа, а сервер загружает код
-установленных тем. Секреты окружения оператора хранятся отдельно.
+The dump contains personal data and password hashes. Restrict access to
+exports and restore only trusted backups. Restoration runs commands from
+the dump and the server loads installed theme code. Store operator environment
+secrets separately.
 
-При ошибке `--apply` команда указывает, где могли остаться загруженные
-файлы. Оставьте назначение остановленным. Для повтора подготовьте новое
-чистое назначение или восстановите заведомо пустое состояние выделенной
-базы, каталогов и бакета. Повторите `--check` и `--apply` с той же копией.
+If `--apply` fails, the command indicates where uploaded files may remain.
+Keep the destination stopped. Prepare a new clean destination or restore
+the dedicated database, directories and bucket to a known empty state.
+Repeat `--check` and `--apply` with the same backup.
 
-Запустите целевой сайт для проверки до переключения публичного трафика.
-В Compose выполните `target_compose up -d --wait app`. Проверьте
-опубликованные страницы на настроенных локалях, вход в админку и
-пользовательский аккаунт, доступ к существующей доске, активную тему,
-медиа и логотипы по новому адресу. Создайте запись и убедитесь, что она
-получила новый ID. После проверки переключите трафик на назначение.
+Start the destination for verification before switching public traffic.
+With Compose, run `target_compose up -d --wait app`. Check published pages
+in the configured locales, admin and user sign-in, access to the existing
+board, the active theme, media and logos at the new address. Create an entry
+and verify it receives a new ID. Switch traffic after verification.
 
-Для репетиции с отдельными Compose-проектами и синтетическими данными
-запустите [сквозную приёмку](DEPLOYMENT.md#сквозная-приёмка-на-отдельном-стенде).
+Rehearse the transfer with separate Compose projects and synthetic data.
+See [deployment and recovery](DEPLOYMENT.md#data-upgrades-and-recovery).

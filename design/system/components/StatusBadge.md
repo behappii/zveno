@@ -1,18 +1,20 @@
 # StatusBadge
 
-Статус записи в админке и квадратные чипы: язык, модуль, тип блока.
+**English** · [Русский](StatusBadge.ru.md)
 
-- Статус — капсула `zv-tag zv-tag--sm zv-tag--md`: «Черновик» `--gray`, «Опубликовано» `--blue`, «На проверке» `--violet`, «Активна» (тема) `--solid`. Слово всегда видно, цвет — только подсказка.
-- Чип `zv-chip` (12px, padding 2px 8px, `radius-chip`): язык `--lang` (`ink-2` на `line-faint`, 500); модуль — «CMS» `--blue`, «Ядро» `--gray`, «Доска задач» `--cyan`; тип блока — Hero `--blue`, Текст `--violet`, Изображение `--cyan`.
-- В сайдбаре пометка «модуль» — `zv-chip--night`: капсула с рамкой `night-line-2`, текст `night-muted`.
+Admin status pills and compact chips identify languages, modules and block types.
 
-## Разметка-образец
+- Use `zv-tag zv-tag--sm zv-tag--md` for Draft (`--gray`), Published (`--blue`), In review (`--violet`) and Active theme (`--solid`). Always show the word alongside its color.
+- `zv-chip` uses 12px text, 2px 8px padding and `radius-chip`. Use `--lang` for languages (`ink-2` on `line-faint` at 500). Map CMS to `--blue`, Core to `--gray` and Task board to `--cyan`. Map Hero to `--blue`, Text to `--violet` and Image to `--cyan`.
+- The sidebar's `zv-chip--night` module pill uses `night-line-2` and `night-muted`.
 
-Корень страницы — `.zv-admin`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+## Example markup
+
+Use `.zv-admin` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
 <div class="zv-pad zv-stack zv-admin">
-<div class="zv-row" style="gap:10px"><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--gray">Черновик</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--blue">Опубликовано</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--violet">На проверке</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--solid">Активна</span></div>
-<div class="zv-row" style="gap:8px"><span class="zv-chip zv-chip--lang">RU</span><span class="zv-chip zv-chip--lang">EN</span><span class="zv-chip zv-chip--blue">CMS</span><span class="zv-chip zv-chip--gray">Ядро</span><span class="zv-chip zv-chip--cyan">Доска задач</span><span class="zv-chip zv-chip--blue">Hero</span><span class="zv-chip zv-chip--violet">Текст</span><span class="zv-chip zv-chip--cyan">Изображение</span></div>
+<div class="zv-row" style="gap:10px"><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--gray">Draft</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--blue">Published</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--violet">In review</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--solid">Active</span></div>
+<div class="zv-row" style="gap:8px"><span class="zv-chip zv-chip--lang">RU</span><span class="zv-chip zv-chip--lang">EN</span><span class="zv-chip zv-chip--blue">CMS</span><span class="zv-chip zv-chip--gray">Core</span><span class="zv-chip zv-chip--cyan">Task board</span><span class="zv-chip zv-chip--blue">Hero</span><span class="zv-chip zv-chip--violet">Text</span><span class="zv-chip zv-chip--cyan">Image</span></div>
 </div>
 ```

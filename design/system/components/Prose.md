@@ -1,28 +1,30 @@
 # Prose
 
-Тело записи: абзацы, подзаголовки, списки, рисунок, код, цитата, врезка с призывом и соседние записи.
+**English** · [Русский](Prose.ru.md)
 
-- Колонка 760px (`post-width` 712 + поля), текст `body` 17/1.6, элементы через 22px.
-- Подзаголовок `h2-post` с отступом 14px сверху. Списки — отступ 22px (нумерованный 24px), пункты через 8px; в пункте ключевое слово `<strong>`.
-- Рисунок: радиус 16px; подпись 14px `ink-3`. Пока картинки нет — плейсхолдер `zv-placeholder` (пунктир `line-dashed`, `bg-soft`, 16:9) с текстом в квадратных скобках: «[ИЗОБРАЖЕНИЕ: …]».
-- Код `zv-code`: `night-text` на `bg-night`, моно 15px, радиус 12px, прокрутка по горизонтали.
-- Цитата `zv-quote`: `violet-ink` на `violet-soft`, `quote` 21/1.45/500, радиус 16px. Одна на запись.
-- Врезка `zv-aside-cta`: рамка `line`, заголовок 20/600, одна основная кнопка.
-- Соседние записи `zv-post-nav`: две карточки с радиусом 12px, вторая выровнена вправо; над ними линия `line-soft`.
+Post content includes paragraphs, headings, lists, figures, code, a quote, a call to action and adjacent posts.
 
-## Разметка-образец
+- Use a 760px column (712px `post-width` plus gutters), `body` at 17/1.6 and 22px gaps.
+- Give `h2-post` 14px extra space above. Indent lists 22px (24px for numbered lists), separate items by 8px and use `<strong>` for key terms.
+- Figures use a 16px radius and 14px `ink-3` captions. Use `zv-placeholder` with a dashed `line-dashed` border, `bg-soft`, 16:9 aspect ratio and [IMAGE: …] text until an image is available.
+- `zv-code` uses 15px monospace `night-text` on `bg-night` with 12px corners and horizontal scrolling.
+- Limit `zv-quote` to one per post. Use `violet-ink` on `violet-soft`, `quote` at 21/1.45/500 and 16px corners.
+- `zv-aside-cta` uses a `line` border, 20/600 title and one primary button.
+- `zv-post-nav` has two cards below a `line-soft` divider. Use 12px corners and align the second card right.
 
-Корень страницы — `.zv-site`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+## Example markup
+
+Use `.zv-site` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
 <div class="zv-prose" style="padding:24px">
-<p>Тема в Zveno — это собранный архив. Внутри уже скомпилированные шаблоны.</p>
-<h2>Что лежит в архиве</h2>
-<ul><li><strong>theme.json</strong> — имя, версия, список блоков и настройки темы.</li><li><strong>assets/</strong> — стили, шрифты и картинки.</li></ul>
-<figure><div class="zv-placeholder" style="aspect-ratio:auto;height:120px">[ИЗОБРАЖЕНИЕ: экран «Темы» в админке Zveno]</div><figcaption>Установленные темы и настройки активной темы.</figcaption></figure>
+<p>A Zveno theme is an archive containing precompiled templates.</p>
+<h2>Inside the archive</h2>
+<ul><li><strong>theme.json</strong> — name, version, block list and theme settings.</li><li><strong>assets/</strong> — styles, fonts and images.</li></ul>
+<figure><div class="zv-placeholder" style="aspect-ratio:auto;height:120px">[IMAGE: Themes screen in the Zveno admin panel]</div><figcaption>Installed themes and active theme settings.</figcaption></figure>
 <pre class="zv-code">zveno theme build</pre>
-<blockquote class="zv-quote">Контент при смене темы не меняется: записи хранятся блоками.</blockquote>
-<aside class="zv-aside-cta"><div><strong>Что ещё умеет Zveno</strong><span>Модули, блоки, переводы и серверный рендеринг.</span></div><a class="zv-btn zv-btn--primary" href="#">Смотреть возможности</a></aside>
-<nav class="zv-post-nav" aria-label="Соседние записи"><a href="#"><small>← Предыдущая</small><b>Почему мы храним контент блоками</b></a><a href="#"><small>Следующая →</small><b>Как написать свой модуль</b></a></nav>
+<blockquote class="zv-quote">Entries are stored in blocks, so changing themes preserves content.</blockquote>
+<aside class="zv-aside-cta"><div><strong>What else Zveno can do</strong><span>Modules, blocks, translations and server-side rendering.</span></div><a class="zv-btn zv-btn--primary" href="#">View features</a></aside>
+<nav class="zv-post-nav" aria-label="Adjacent posts"><a href="#"><small>← Previous</small><b>Why we store content in blocks</b></a><a href="#"><small>Next →</small><b>How to write a module</b></a></nav>
 </div>
 ```

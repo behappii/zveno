@@ -1,26 +1,28 @@
 # Admin
 
-Клиентское приложение админки (Svelte 5 + Vite). Собирается в `dist/admin/`,
-ядро раздаёт его по адресу `/admin`.
+**English** · [Русский](README.ru.md)
 
-## Команды
+The admin panel is a Svelte 5 and Vite application. The build writes to
+`dist/admin/` and the core serves it at `/admin`.
 
-- `bun run admin:build` — сборка и проверка под CSP (нет встроенных скриптов,
-  стилей, `data:`-адресов и обращений к Google Fonts);
-- `bun run admin:watch` — пересборка при изменениях.
+## Commands
 
-## Страницы модулей
+- `bun run admin:build` builds the panel and checks CSP compliance. It checks
+  for inline scripts and styles, `data:` URLs and requests to Google Fonts.
+- `bun run admin:watch` rebuilds the panel when files change.
 
-Меню и страницы берутся из `defineModule({ admin })` модулей, подключённых в
-`site.config.ts`. При сборке они собираются в виртуальный модуль
-`virtual:zveno-admin` (`menuGroups`, `pages`). Пути компонентов страниц должны
-быть абсолютными.
+## Module pages
 
-## Правила вёрстки
+Modules enabled in `site.config.ts` provide menus and pages through
+`defineModule({ admin })`. The build collects them in the virtual module
+`virtual:zveno-admin` as `menuGroups` and `pages`. Use absolute paths for
+page components.
 
-- Админка отдаётся с `Content-Security-Policy: default-src 'self'`, поэтому
-  атрибуты `style` в разметке запрещены; стили задаются классами. Динамические
-  цвета темы меняются через клиентский CSSOM (`style:`), что проверено в Chrome.
-- Собственные классы начинаются с `adm-` и лежат в `src/admin.css` и `src/theme-settings.css`; значения
-  берутся только из токенов дизайн-системы (`design/system/`).
-- Шрифт Onest подключается локально из `design/fonts.css`.
+## Styling
+
+- The panel uses `Content-Security-Policy: default-src 'self'`. Use classes
+  instead of HTML `style` attributes. Dynamic theme colors use the client
+  CSSOM through `style:`, tested in Chrome.
+- Custom classes start with `adm-` in `src/admin.css` and `src/theme-settings.css`.
+  Use only tokens from the [design system](../../design/system/README.md).
+- Load Onest locally through `design/fonts.css`.

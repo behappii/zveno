@@ -1,15 +1,20 @@
-Zveno Base — MPL-2.0
+Zveno — MPL-2.0
+Copyright (c) 2026 Stepan Boyarkin
+Upstream source: https://github.com/behappii/zveno
 
 This Source Code Form is subject to the terms of the Mozilla Public
 License, v. 2.0. If a copy of the MPL was not distributed with this
 file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-This notice covers the original source code of Zveno Base, including its
-kernel, module and theme kits, administration interface, Base modules
-and Default theme. It remains applicable to covered files and their
-modifications when distributed in Zveno Pro. It does not license separate
-Pro extensions, third-party materials, user content or Zveno trademarks
-and logos. See THIRD_PARTY_NOTICES and design/fonts/OFL.txt.
+This notice covers the original source code of Zveno, including its
+kernel, module and theme kits, administration interface, bundled modules
+and the Default and Plain themes. Covered files and their modifications
+remain subject to the MPL when distributed as part of a larger work.
+This notice does not license independent extensions that contain no
+covered code, third-party materials, user content or Zveno trademarks
+and logos. Separate permissions for the name and logos are described
+in TRADEMARKS.md (TRADEMARKS.txt in built assets).
+See also THIRD_PARTY_NOTICES and design/fonts/OFL.txt.
 
 Mozilla Public License Version 2.0
 ==================================

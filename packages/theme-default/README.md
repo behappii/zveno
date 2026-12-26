@@ -1,9 +1,11 @@
 # Default theme
 
-Базовая тема Zveno. Исходники — `src/`, переопределения шаблонов —
-`templates/`, статические файлы — `assets/`. Настройки цвета и логотипа
-описаны в `theme.json` и передаются шаблону как `props.themeSettings`.
+**English** · [Русский](README.ru.md)
 
-`bun run theme:build` собирает тему в `dist/themes/default/1.0.0/`,
-создаёт `dist/default-1.0.0.zip` и устанавливает копию в `themes/`.
-Сборка использует общий `themeViteConfig` из `theme-kit`.
+Zveno's default theme keeps source files in `src/`, template overrides in
+`templates/` and static files in `assets/`. The template receives the color
+and logo settings defined in `theme.json` through `props.themeSettings`.
+
+`bun run theme:build` builds the theme in `dist/themes/default/1.0.0/`,
+creates `dist/default-1.0.0.zip` and installs a copy in `themes/`.
+The build uses the shared `themeViteConfig` from `theme-kit`.

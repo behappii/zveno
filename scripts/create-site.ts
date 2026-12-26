@@ -1,18 +1,19 @@
-import { copyFile, lstat, mkdir, mkdtemp, readdir, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const source = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const templateFiles = [
   '.bun-version', '.dockerignore', '.env.deploy.example', '.env.example', '.gitignore',
-  'Dockerfile', 'LICENSE', 'THIRD_PARTY_NOTICES', 'bun.lock', 'bunfig.toml', 'cms.config.ts',
+  'Dockerfile', 'LICENSE', 'TRADEMARKS.md', 'TRADEMARKS.ru.md', 'THIRD_PARTY_NOTICES', 'bun.lock', 'bunfig.toml', 'cms.config.ts',
   'compose.deploy.yml', 'docker-compose.yml', 'package.json', 'site.config.ts',
   'svelte.config.js', 'tsconfig.json', 'tsconfig.svelte.json',
 ];
 const sourceDirectories = ['design', 'scripts', 'tests', 'types'];
 const workspaceDirectories = ['modules', 'packages'];
 const templateDirectories = [...sourceDirectories, ...workspaceDirectories];
-const templateDocs = ['DEPLOYMENT.md', 'DESIGN.md', 'SITE_TRANSFER.md'];
+const templateDocs = ['DEPLOYMENT', 'DESIGN', 'SITE_TRANSFER', 'THEME_AUTHORING']
+  .flatMap(name => [name + '.md', name + '.ru.md']);
 const generatedDirectories = new Set(['coverage', 'dist', 'node_modules', 'playwright-report', 'test-results']);
 
 function containsPath(directory: string, path: string) {
@@ -95,7 +96,12 @@ export async function createSite(path: string) {
   try {
     for (const file of templateFiles) await copyTemplateFile(join(source, file), join(staged, file));
     for (const dir of templateDirectories) await copyTemplateDirectory(join(source, dir), join(staged, dir), excluded);
-    await copyTemplateFile(join(staged, 'scripts/templates/site-readme.md'), join(staged, 'README.md'));
+    // Rebase template links from scripts/templates/ to the new site root.
+    for (const suffix of ['.md', '.ru.md']) {
+      const template = await readFile(join(staged, 'scripts/templates/site-readme' + suffix), 'utf8');
+      const readme = template.replaceAll('](../../', '](').replaceAll('](site-readme.', '](README.');
+      await writeFile(join(staged, 'README' + suffix), readme);
+    }
     const docsSource = join(source, 'docs');
     if (!(await lstat(docsSource)).isDirectory()) throw new Error(`Expected a template directory at ${docsSource}.`);
     await mkdir(join(staged, 'docs'));

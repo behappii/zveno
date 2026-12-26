@@ -1,33 +1,35 @@
 # Button
 
-Кнопка действия: основная синяя, второстепенная с рамкой, светлая на тёмном фоне и красная для удаления.
+**English** · [Русский](Button.ru.md)
 
-**Классы:** `zv-btn` + вариант `zv-btn--primary` · `zv-btn--secondary` · `zv-btn--on-night` · `zv-btn--danger`; размер админки `zv-btn--admin`. Ставится на `<a>` (переход) или `<button>` (действие).
+Use a blue primary button, an outlined secondary button, a light variant on dark surfaces and red for deletion.
 
-| | Сайт | Админка |
+Use `zv-btn` with `zv-btn--primary`, `zv-btn--secondary`, `zv-btn--on-night` or `zv-btn--danger`. Add `zv-btn--admin` in the admin panel. Use `<a>` for navigation and `<button>` for actions.
+
+| Property | Site | Admin |
 |---|---|---|
-| Высота | 52px (`control-site`) | 44px (`control-admin`) |
-| Поля | 0 24px | 0 16px, основная 0 18px |
-| Радиус | 12px (`radius-button`) | 8px (`radius-control`) |
-| Шрифт | 17/600 | 15/500, основная 600 |
+| Height | 52px (`control-site`) | 44px (`control-admin`) |
+| Padding | 0 24px | 0 16px, primary 0 18px |
+| Radius | 12px (`radius-button`) | 8px (`radius-control`) |
+| Type | 17/600 | 15/500, primary 600 |
 
-- Основная: `blue`, текст `on-blue`; при наведении `blue-hover`. Одна основная кнопка на экран или секцию.
-- Второстепенная: `bg`, рамка `line-control`, текст `ink`; при наведении фон `line-faint`.
-- На `bg-night`: прозрачная, рамка `night-border`, текст `night-text` → `night-ink` при наведении.
-- Удаление (только админка): рамка `danger-line`, текст `danger`.
-- Фокус: кольцо 3px `focus` с отступом 3px, только `:focus-visible`; на тёмном фоне `focus-night`.
-- Подпись — глагол или «что откроется»: «Смотреть возможности», «Опубликовать», «Загрузить тему (.zip)». Без иконок и стрелок.
-- Рамки `line-control` и `night-border` светлее 3:1 — так в макетах; на светлом фоне кнопку отличает текст и форма.
+- Use one primary action per screen or section with `on-blue` on `blue` and `blue-hover` on hover.
+- Secondary buttons use `bg`, `line-control` and `ink`. On hover use `line-faint`.
+- On `bg-night` use a transparent background, `night-border` and `night-text` that changes to `night-ink` on hover.
+- Delete is admin-only with `danger-line` and `danger`.
+- For `:focus-visible` use a 3px `focus` ring with 3px offset, or `focus-night` on dark surfaces.
+- Name the action or destination, such as “View features”, “Publish” or “Upload theme (.zip)”. Omit icons and arrows.
+- `line-control` and `night-border` fall below 3:1 contrast. Shape and text help identify buttons on light surfaces.
 
-## Разметка-образец
+## Example markup
 
-Корень страницы — `.zv-site`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+Use `.zv-site` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
 <div class="zv-pad zv-stack" style="gap:20px">
-<div class="zv-row"><a class="zv-btn zv-btn--primary" href="#">Смотреть возможности</a><a class="zv-btn zv-btn--primary is-hover" href="#">Наведение</a><a class="zv-btn zv-btn--primary zv-is-focus" href="#">Фокус</a>
-<a class="zv-btn zv-btn--secondary" href="#">Читать журнал</a><a class="zv-btn zv-btn--secondary is-hover" href="#">Наведение</a></div>
-<div class="zv-row zv-night zv-on-night" style="padding:20px;border-radius:var(--radius-button)"><a class="zv-btn zv-btn--primary" href="#">Читать журнал</a><a class="zv-btn zv-btn--on-night" href="#">О проекте</a><a class="zv-btn zv-btn--on-night is-hover" href="#">Наведение</a></div>
-<div class="zv-row zv-admin"><button class="zv-btn zv-btn--admin zv-btn--primary">Опубликовать</button><button class="zv-btn zv-btn--admin zv-btn--secondary">Предпросмотр</button><button class="zv-btn zv-btn--admin zv-btn--danger">Удалить</button></div>
+<div class="zv-row"><a class="zv-btn zv-btn--primary" href="#">View features</a><a class="zv-btn zv-btn--primary is-hover" href="#">Hover</a><a class="zv-btn zv-btn--primary zv-is-focus" href="#">Focus</a>
+<a class="zv-btn zv-btn--secondary" href="#">Read the journal</a><a class="zv-btn zv-btn--secondary is-hover" href="#">Hover</a></div>
+<div class="zv-row zv-night zv-on-night" style="padding:20px;border-radius:var(--radius-button)"><a class="zv-btn zv-btn--primary" href="#">Read the journal</a><a class="zv-btn zv-btn--on-night" href="#">About</a><a class="zv-btn zv-btn--on-night is-hover" href="#">Hover</a></div>
+<div class="zv-row zv-admin"><button class="zv-btn zv-btn--admin zv-btn--primary">Publish</button><button class="zv-btn zv-btn--admin zv-btn--secondary">Preview</button><button class="zv-btn zv-btn--admin zv-btn--danger">Delete</button></div>
 </div>
 ```

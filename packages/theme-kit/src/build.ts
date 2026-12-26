@@ -1,3 +1,4 @@
+import { sourceNotice } from './source-notice.ts';
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
 import type { InlineConfig } from 'vite';
@@ -73,6 +74,7 @@ export function themeViteConfig(options: Options): InlineConfig { return {
   ssr: {
     noExternal: true,
   },
+  esbuild: { legalComments: 'inline' },
   build: {
     ssr: resolve(options.packageDir, 'src/server.ts'),
     outDir: resolve(options.outDir, 'server'),
@@ -80,6 +82,7 @@ export function themeViteConfig(options: Options): InlineConfig { return {
     rollupOptions: {
       output: {
         format: 'es',
+        banner: sourceNotice,
         entryFileNames: 'index.js',
         inlineDynamicImports: true,
       },

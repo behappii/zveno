@@ -7,7 +7,7 @@ COPY modules/ ./modules/
 FROM workspaces AS build
 RUN bun install --frozen-lockfile
 COPY cms.config.ts site.config.ts svelte.config.js tsconfig.json tsconfig.svelte.json ./
-COPY LICENSE THIRD_PARTY_NOTICES ./
+COPY LICENSE TRADEMARKS.md TRADEMARKS.ru.md THIRD_PARTY_NOTICES ./
 COPY design/ ./design/
 COPY scripts/ ./scripts/
 RUN bun run theme:build packages/theme-default \
@@ -31,7 +31,7 @@ ENV NODE_ENV=production \
 
 COPY --from=production-deps /app/node_modules/ ./node_modules/
 COPY package.json bun.lock cms.config.ts site.config.ts ./
-COPY LICENSE THIRD_PARTY_NOTICES ./
+COPY LICENSE TRADEMARKS.md TRADEMARKS.ru.md THIRD_PARTY_NOTICES ./
 COPY packages/db/ ./packages/db/
 COPY packages/kernel/ ./packages/kernel/
 COPY packages/module-kit/ ./packages/module-kit/

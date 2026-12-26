@@ -1,18 +1,45 @@
-# Сайт на Zveno
+# Zveno
 
-Установите Bun 1.4.4 и подготовьте отдельную базу PostgreSQL 17 для этого
-сайта. Укажите название и подключённые модули в [site.config.ts](site.config.ts),
-локали и типы контента в [cms.config.ts](cms.config.ts).
+**English** · [Русский](README.ru.md)
 
-В корне сайта установите зависимости и создайте файл окружения.
+Zveno is a modular content management system built with TypeScript, Bun and
+PostgreSQL. Editors manage pages and media in the admin panel. Developers
+configure content types, locales and modules for each site.
+
+Zveno includes the server core, the CMS module, a Svelte admin panel
+and two themes, Default and Plain. The server renders pages as HTML.
+Interactive components can load their own client-side JavaScript.
+
+[Source on GitHub](https://github.com/behappii/zveno) ·
+[Deployment](docs/DEPLOYMENT.md) ·
+[Theme authoring](docs/THEME_AUTHORING.md) ·
+[Site transfer](docs/SITE_TRANSFER.md)
+
+GitHub hosts a public mirror of the main repository on Gitea.
+You can run a site without access to Gitea.
+
+## Quick start
+
+Download the source or clone the public mirror.
+
+```bash
+git clone https://github.com/behappii/zveno.git
+cd zveno
+```
+
+Install Bun 1.4.4 and create a dedicated PostgreSQL 17 database for the site.
+Set the site name and enabled modules in [site.config.ts](site.config.ts).
+Define locales and content types in [cms.config.ts](cms.config.ts).
+
+From the site root, install dependencies and create the environment file.
 
 ```bash
 bun install --frozen-lockfile
 cp .env.example .env
 ```
 
-Укажите в `.env` адрес базы `DATABASE_URL`. Для запуска за прокси задайте
-публичный адрес `PUBLIC_ORIGIN`. Затем соберите ресурсы и запустите сайт.
+Set `DATABASE_URL` in `.env`. If the site runs behind a reverse proxy,
+set `PUBLIC_ORIGIN` to the public origin. Build the assets and start the site.
 
 ```bash
 bun run cms theme build --install
@@ -23,33 +50,32 @@ bun run cms user create --email admin@example.com --role admin
 bun run start
 ```
 
-Введите пароль администратора в скрытом приглашении. По умолчанию
-панель доступна на `http://127.0.0.1:3000/admin`. Создайте и опубликуйте
-материалы через CMS. Готовность сервера и подключённые модули можно
-проверить на `/api/health`.
+Enter the administrator password at the hidden prompt. Open the admin panel
+at `http://127.0.0.1:3000/admin` to create and publish content. Check
+`/api/health` for server readiness and the list of enabled modules.
 
-Для сборки ZIP второй темы используйте
-`bun run cms theme build ./packages/theme-plain`. Архив появится в
-`dist/plain-0.1.0.zip`. Установка на диск выполняется с флагом
-`--install` и использует каталог `themes` или путь из `THEMES_DIR`.
+Run `bun run cms theme build ./packages/theme-plain` to package the second
+theme as `dist/plain-0.1.0.zip`. Add `--install` to install it in `themes`
+or the directory specified by `THEMES_DIR`.
 
-Для установки на Linux с Docker Compose, HTTPS и S3 см.
-[руководство по развёртыванию](docs/DEPLOYMENT.md).
+For Linux, Docker Compose, HTTPS and S3, see the [deployment guide](docs/DEPLOYMENT.md).
+For exports and restores on a clean installation, see [site transfer](docs/SITE_TRANSFER.md).
 
-Экспорт и восстановление на чистой установке описаны в
-[инструкции по переносу сайта](docs/SITE_TRANSFER.md).
+Run `bun run cms create-site /path/to/site` to create a separate site from
+this template. See the [theme guide](docs/THEME_AUTHORING.md) to build your
+own theme. Site search is available at `/search`.
 
-Чтобы создать отдельный сайт из этого шаблона, выполните
-`bun run cms create-site /путь/к/сайту`.
+## Project checks
 
-Руководство по созданию темы — в [документации тем](docs/THEME_AUTHORING.md).
-Поиск доступен по адресу `/search`.
+`bun run check` checks types and source files, builds both themes, the admin
+panel and client components, then runs the tests. PostgreSQL and S3 integration
+tests require separate test resources. Run them with `bun run test:auth-db`,
+`bun run test:media-db` and `bun run test:s3`.
 
-## Контактная форма
+## Contact form
 
-Опубликуйте страницу с политикой обработки данных и подготовьте текст
-согласия для неё. Передайте фактический текст и локальный адрес
-опубликованной политики в настройки CMS в `site.config.ts`.
+Publish a privacy policy and prepare the consent text. Supply the actual
+text and the local path of the published policy in `site.config.ts`.
 
 ```ts
 createCmsModule({
@@ -62,15 +88,21 @@ createCmsModule({
 })
 ```
 
-Задайте `consentText` и `publishedPrivacyPath` в конфигурации сайта. Для
-`REQUEST_TOKEN_SECRET` в окружении установки сгенерируйте отдельное
-значение командой `openssl rand -hex 32`. Перезапустите сайт и откройте
-`/contact`. Отправленные обращения доступны администратору в разделе
-«Обращения».
+Define `consentText` and `publishedPrivacyPath` in the site configuration.
+Generate a unique `REQUEST_TOKEN_SECRET` for this installation with
+`openssl rand -hex 32`. Restart the site and open `/contact`. Administrators
+can review submissions in the admin panel under “Обращения” (Inquiries).
 
-## Лицензии
+## Licensing
 
-Собственный открытый код Zveno Base распространяется по [MPL-2.0](LICENSE).
-Условия сторонних компонентов приведены в [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES),
-шрифта Onest — в [OFL 1.1](design/fonts/OFL.txt). Лицензия на код не
-предоставляет права на товарные знаки и логотипы Zveno.
+Copyright (c) 2026 Stepan Boyarkin
+
+[Zveno](https://github.com/behappii/zveno) source code is available
+under the [Mozilla Public License 2.0](LICENSE).
+See [TRADEMARKS.md](TRADEMARKS.md) for the name and logos,
+[THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) for third-party components
+and the [SIL Open Font License 1.1](design/fonts/OFL.txt) for Onest.
+
+If you distribute a build with changes to MPL-2.0 files, make the corresponding
+source files available to recipients and tell them where to obtain them.
+The Zveno mirror contains the upstream project without your local changes.

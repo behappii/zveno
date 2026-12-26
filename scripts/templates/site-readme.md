@@ -1,18 +1,22 @@
-# Сайт на Zveno
+# A site powered by Zveno
 
-Установите Bun 1.4.4 и подготовьте отдельную базу PostgreSQL 17 для этого
-сайта. Укажите название и подключённые модули в [site.config.ts](site.config.ts),
-локали и типы контента в [cms.config.ts](cms.config.ts).
+**English** · [Русский](site-readme.ru.md)
 
-В корне сайта установите зависимости и создайте файл окружения.
+## Quick start
+
+Install Bun 1.4.4 and create a dedicated PostgreSQL 17 database for the site.
+Set the site name and enabled modules in [site.config.ts](../../site.config.ts).
+Define locales and content types in [cms.config.ts](../../cms.config.ts).
+
+From the site root, install dependencies and create the environment file.
 
 ```bash
 bun install --frozen-lockfile
 cp .env.example .env
 ```
 
-Укажите в `.env` адрес базы `DATABASE_URL`. Для запуска за прокси задайте
-публичный адрес `PUBLIC_ORIGIN`. Затем соберите ресурсы и запустите сайт.
+Set `DATABASE_URL` in `.env`. If the site runs behind a reverse proxy,
+set `PUBLIC_ORIGIN` to the public origin. Build the assets and start the site.
 
 ```bash
 bun run cms theme build --install
@@ -23,18 +27,27 @@ bun run cms user create --email admin@example.com --role admin
 bun run start
 ```
 
-Введите пароль администратора в скрытом приглашении. По умолчанию
-панель доступна на `http://127.0.0.1:3000/admin`. Создайте и опубликуйте
-материалы через CMS. Готовность сервера и подключённые модули можно
-проверить на `/api/health`.
+Enter the administrator password at the hidden prompt. Open the admin panel
+at `http://127.0.0.1:3000/admin` to create and publish content. Check
+`/api/health` for server readiness and the list of enabled modules.
 
-Для сборки ZIP второй темы используйте
-`bun run cms theme build ./packages/theme-plain`. Архив появится в
-`dist/plain-0.1.0.zip`. Установка на диск выполняется с флагом
-`--install` и использует каталог `themes` или путь из `THEMES_DIR`.
+Run `bun run cms theme build ./packages/theme-plain` to package the second
+theme as `dist/plain-0.1.0.zip`. Add `--install` to install it in `themes`
+or the directory specified by `THEMES_DIR`.
 
-Для установки на Linux с Docker Compose, HTTPS и S3 см.
-[руководство по развёртыванию](docs/DEPLOYMENT.md).
+For Linux, Docker Compose, HTTPS and S3, see the [deployment guide](../../docs/DEPLOYMENT.md).
+For exports and restores on a clean installation, see [site transfer](../../docs/SITE_TRANSFER.md).
 
-Экспорт и восстановление на чистой установке описаны в
-[инструкции по переносу сайта](docs/SITE_TRANSFER.md).
+## Licensing
+
+Copyright (c) 2026 Stepan Boyarkin
+
+[Zveno](https://github.com/behappii/zveno) source code is available
+under the [Mozilla Public License 2.0](../../LICENSE).
+See [TRADEMARKS.md](../../TRADEMARKS.md) for the name and logos,
+[THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES) for third-party components
+and the [SIL Open Font License 1.1](../../design/fonts/OFL.txt) for Onest.
+
+If you distribute a build with changes to MPL-2.0 files, make the corresponding
+source files available to recipients and tell them where to obtain them.
+The Zveno mirror contains the upstream project without your local changes.

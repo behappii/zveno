@@ -1,3 +1,4 @@
+import { sourceNotice } from '../theme-kit/src/source-notice.ts';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -29,6 +30,8 @@ function localFontsPlugin(): Plugin {
     async buildStart() {
       for (const [name, source] of [
         ['LICENSE.txt', 'LICENSE'],
+        ['TRADEMARKS.txt', 'TRADEMARKS.md'],
+        ['TRADEMARKS.ru.txt', 'TRADEMARKS.ru.md'],
         ['THIRD_PARTY_NOTICES.txt', 'THIRD_PARTY_NOTICES'],
         ['OFL.txt', 'design/fonts/OFL.txt'],
       ] as const) {
@@ -52,10 +55,12 @@ export default defineConfig({
     localFontsPlugin(),
     svelte({ configFile: resolve(repoRoot, 'svelte.config.js') }),
   ],
+  esbuild: { legalComments: 'inline' },
   build: {
     outDir: resolve(repoRoot, 'dist/admin'),
     emptyOutDir: true,
     assetsDir: 'assets',
+    rollupOptions: { output: { banner: sourceNotice } },
     // Встроенные data:-адреса запрещены политикой default-src 'self'.
     assetsInlineLimit: 0,
   },

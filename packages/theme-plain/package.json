@@ -1,10 +1,13 @@
 {
   "name": "@zveno/theme-plain",
+  "license": "MPL-2.0",
   "private": true,
   "type": "module",
   "zveno": {
     "extraAssets": {
       "LICENSE.txt": "LICENSE",
+      "TRADEMARKS.txt": "TRADEMARKS.md",
+      "TRADEMARKS.ru.txt": "TRADEMARKS.ru.md",
       "THIRD_PARTY_NOTICES.txt": "THIRD_PARTY_NOTICES",
       "tokens.css": "design/system/tokens.css",
       "taxonomy.css": "modules/cms/templates/taxonomy.css",

@@ -1,13 +1,18 @@
-# Иконки
+# Icons
 
-Линейные иконки 24×24: линия 2px, скруглённые концы и стыки, без заливки. В файлах цвет `ink` (#0F1533); в вёрстке иконку вставляют инлайном со `stroke="currentColor"`, чтобы она брала цвет плитки или кнопки.
+**English** · [Русский](README.ru.md)
 
-- `cms.svg` — документ: модуль CMS, записи.
-- `themes.svg` — слои: сменные темы.
-- `languages.svg` — глобус: мультиязычность.
-- `ssr.svg` — две стойки сервера: серверный рендеринг.
-- `no-js.svg` — молния: «без JavaScript по умолчанию».
-- `chevron-up.svg`, `chevron-down.svg` — переместить блок выше / ниже (18px в редакторе).
-- `close.svg` — удалить блок (18px).
+Use a 24×24 grid, 2px strokes, round caps and joins, and no fill. The SVG
+files use `ink` (#0F1533). For inline icons use `stroke="currentColor"` to
+inherit the tile or button color.
 
-Других иконок в макетах нет; новые рисуйте в той же сетке и толщине. Эмодзи не используются.
+- `cms.svg` — document for the CMS module and entries.
+- `themes.svg` — layers for interchangeable themes.
+- `languages.svg` — globe for multiple languages.
+- `ssr.svg` — two server racks for server-side rendering.
+- `no-js.svg` — lightning bolt for “no JavaScript by default”.
+- `chevron-up.svg` and `chevron-down.svg` — move a block up or down (18px in the editor).
+- `close.svg` — remove a block (18px).
+
+These are all the icons in the designs. Use the same grid and stroke
+weight for new icons. Avoid emoji.

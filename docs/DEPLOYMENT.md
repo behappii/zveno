@@ -1,59 +1,55 @@
-# Развёртывание Zveno на Linux
+# Deploy Zveno on Linux
 
-Compose запускает один процесс Bun 1.4.4 и PostgreSQL 17. HTTPS завершает
-обратный прокси на хосте. PostgreSQL доступна в сети Compose, а порт Zveno
-опубликован на IPv4 loopback хоста.
+**English** · [Русский](DEPLOYMENT.ru.md)
 
-## Подготовка
+Compose runs one Bun 1.4.4 process and PostgreSQL 17. A reverse proxy on
+the host terminates HTTPS. PostgreSQL is available on the Compose network.
+Zveno publishes its port on the host's IPv4 loopback interface.
 
-На Linux-хосте нужны Docker Engine, Docker Compose с поддержкой `--wait`,
-домен с TLS-сертификатом и S3-совместимый бакет. Для привязки порта к
-loopback используйте Docker Engine 28 или новее. [Документация Docker об опубликованных портах](https://docs.docker.com/engine/network/port-publishing/).
+## Prerequisites
 
-Из корня репозитория соберите образ и создайте файл окружения установки.
+Use Docker Engine 28 or later for loopback port binding, Docker Compose with
+`--wait` support, a domain with a TLS certificate and an S3-compatible bucket.
+See [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/).
+
+Build the image and create the deployment environment file from the repository root.
 
 ```bash
 docker build -t zveno:base .
 install -m 600 .env.deploy.example .env.deploy
 ```
 
-Заполните `.env.deploy`.
+Configure `.env.deploy`.
 
-- `PUBLIC_ORIGIN` — точный HTTPS-адрес, который открывают пользователи, без пути и
-  завершающей косой черты. `ZVENO_HTTP_PORT` — порт на loopback хоста, по
-  умолчанию 3000.
-- `POSTGRES_PASSWORD` — пароль PostgreSQL. В `POSTGRES_PASSWORD_URLENCODED`
-  запишите тот же пароль в кодировке компонента URL. Для пароля из
-  `openssl rand -hex 32` оба значения совпадают. Если пароль содержит
-  специальные символы, запишите исходное значение в одинарных кавычках
-  по синтаксису файла окружения Compose и закодируйте, например, `@` как
-  `%40`, `:` как `%3A`, `%` как `%25`. Сервис приложения подключается к
-  базе по имени `postgres`. Начальная настройка пароля PostgreSQL
-  применяется при создании пустого тома БД.
-- `REQUEST_TOKEN_SECRET` — отдельное постоянное значение из 64
-  шестнадцатеричных символов. Сгенерируйте его вторым вызовом
-  `openssl rand -hex 32`. При замене секрета ранее выданные токены теряют силу.
-- Для staging и рабочего сайта оставьте `STORAGE=s3` и заполните
-  `S3_BUCKET`, `S3_REGION` и `MEDIA_PUBLIC_URL`. Для совместимого сервиса
-  задайте `S3_ENDPOINT` и при необходимости `S3_FORCE_PATH_STYLE=1`.
-  `S3_ACCESS_KEY_ID` и `S3_SECRET_ACCESS_KEY` задаются парой, если
-  приложение использует эти учётные данные. Дайте приложению права на
-  чтение, загрузку и удаление объектов в его бакете.
-  `MEDIA_PUBLIC_URL` — HTTPS-адрес, с которого браузер читает файлы, например
-  `https://media.example.com/zveno`. Для него используйте отдельный от
-  админки origin. Для проверки с дисковым хранилищем можно задать
-  `STORAGE=disk`.
-- `TRUST_PROXY=1` соответствует одному прокси из примера ниже. Прокси
-  выставляет IP клиента по адресу подключения. При другой схеме
-  задайте доверенные адреса или CIDR фактических прокси.
-- `HTML_CACHE=1` включает кэш опубликованного HTML CMS. По умолчанию
-  `HTML_CACHE=0`.
+- Set `PUBLIC_ORIGIN` to the exact HTTPS origin visitors use, with no path
+  or trailing slash. `ZVENO_HTTP_PORT` is the host loopback port (default 3000).
+- Put the PostgreSQL password in `POSTGRES_PASSWORD` and its URL component
+  encoding in `POSTGRES_PASSWORD_URLENCODED`. Both values are identical for
+  passwords generated with `openssl rand -hex 32`. For special characters,
+  single-quote the original value according to Compose environment file syntax.
+  Encode `@` as `%40`, `:` as `%3A` and `%` as `%25`. The app connects to
+  the database at `postgres`. PostgreSQL initializes the password when
+  creating an empty database volume.
+- Generate a separate, persistent 64-character hexadecimal `REQUEST_TOKEN_SECRET`
+  with a second call to `openssl rand -hex 32`. Rotating it invalidates issued tokens.
+- For staging and production keep `STORAGE=s3` and set `S3_BUCKET`,
+  `S3_REGION` and `MEDIA_PUBLIC_URL`. For compatible services set `S3_ENDPOINT`
+  and, if required, `S3_FORCE_PATH_STYLE=1`. Supply `S3_ACCESS_KEY_ID` and
+  `S3_SECRET_ACCESS_KEY` together when using these credentials. Grant the
+  app read, upload and delete access to objects in its bucket. Browsers
+  fetch media over HTTPS from `MEDIA_PUBLIC_URL`, for example
+  `https://media.example.com/zveno`. Use an origin separate from the admin
+  panel. To test disk storage, set `STORAGE=disk`.
+- `TRUST_PROXY=1` matches the single proxy below. It sets the client IP
+  from the connection address. For other topologies, specify the trusted
+  proxy addresses or CIDR ranges.
+- `HTML_CACHE=1` enables caching of published CMS HTML. The default is `HTML_CACHE=0`.
 
-Храните файл окружения и копии секретов отдельно от исходников и образа.
-Параметр проекта `-p zveno` определяет имена постоянных томов. Выполняйте
-все последующие команды с тем же именем и файлом окружения.
+Keep the environment file and secret backups separate from the source and image.
+The project option `-p zveno` determines persistent volume names. Use the same
+project name and environment file throughout.
 
-## Первый запуск
+## First launch
 
 ```bash
 zveno_compose() {
@@ -67,36 +63,33 @@ zveno_compose run --rm app bun run cms user create --email admin@example.com --r
 zveno_compose up -d --wait app
 ```
 
-Введите пароль администратора в скрытом приглашении. Для перенаправленного
-ввода CLI читает первую строку из stdin. На первой установке миграции создают
-схему, а сервер регистрирует тему Default при запуске. Создайте материалы
-и опубликуйте их через админку `/admin`.
+Enter the administrator password at the hidden prompt. With redirected input,
+the CLI reads the first line of stdin. On a fresh installation migrations
+create the schema and the server registers the Default theme on startup.
+Create and publish content at `/admin`.
 
-Команда `bun run db:migrate` выполняет тот же процесс. Параллельные запуски
-для одной схемы PostgreSQL ждут завершения текущего, включая обновление
-данных CMS. После устранения причины сбоя повторите команду. Уже
-зафиксированные миграции будут пропущены по журналу.
+`bun run db:migrate` runs the same migration process. Concurrent runs on
+one PostgreSQL schema wait until the current run finishes, including CMS
+data updates. Fix any failure and rerun the command. The migration log
+allows already committed migrations to be skipped.
 
-## HTML-кэш
+## HTML cache
 
-По умолчанию кэш выключен. Для включения задайте `HTML_CACHE=1`.
-Допустимы также `true` для включения и `false` или `0` для выключения.
-Кэш рассчитан на один процесс Zveno. Он хранит опубликованные страницы,
-записи и архив CMS для анонимных GET без параметров запроса. Записи
-живут до 60 секунд, всего до 256 документов и 16 МиБ HTML, до 256 КиБ
-на документ. Заголовки HTTP для браузеров и прокси сохраняются.
+Set `HTML_CACHE=1` or `true` to enable the cache, `false` or `0` to disable
+it. Caching is off by default. A single Zveno process caches published pages,
+posts and the CMS archive for anonymous GET requests without query parameters.
+Entries expire after 60 seconds at most. Limits are 256 documents, 16 MiB of
+HTML in total and 256 KiB per document. Browser and proxy HTTP headers stay intact.
 
-Изменения через админку сбрасывают кэш в работающем процессе. После
-ручного изменения БД перезапустите приложение командой
-`zveno_compose restart app`. Для диагностики задайте `HTML_CACHE=0`
-в `.env.deploy` и примените окружение командой
-`zveno_compose up -d --wait app`.
+Admin changes invalidate the running process's cache. After manual database
+edits, run `zveno_compose restart app`. To troubleshoot, set `HTML_CACHE=0`
+in `.env.deploy` and apply with `zveno_compose up -d --wait app`.
 
-## HTTPS и WebSocket
+## HTTPS and WebSocket
 
-Пример для Nginx на том же хосте. Разместите `map` и блок `server` в
-контексте `http`. Укажите свой домен, порт и пути к выданному сертификату.
-Сохраните передачу Upgrade для приватной доски. [Настройка WebSocket в Nginx](https://nginx.org/en/docs/http/websocket.html).
+This example uses Nginx on the same host. Put `map` and `server` in the
+`http` context. Adjust the domain, port and certificate paths. Preserve
+Upgrade forwarding for the private board. See [WebSocket proxying](https://nginx.org/en/docs/http/websocket.html).
 
 ```nginx
 map $http_upgrade $zveno_connection {
@@ -125,10 +118,10 @@ server {
 }
 ```
 
-Лимит тела запроса должен вмещать файлы и служебные поля multipart. При
-увеличении `MEDIA_MAX_BYTES` проверьте лимит прокси.
+The request body limit must accommodate files and multipart overhead.
+Check the proxy limit when increasing `MEDIA_MAX_BYTES`.
 
-### Проверка
+### Verification
 
 ```bash
 zveno_compose ps
@@ -137,32 +130,32 @@ curl -fsS https://zveno.example.com/api/health
 curl -fsS https://zveno.example.com/
 ```
 
-`/api/health` проверяет, что HTTP отвечает. Для проверки установки дождитесь
-готовности PostgreSQL, убедитесь в успешном завершении миграций и откройте
-рабочий маршрут. Войдите в `/admin` и загрузите изображение в медиатеку.
-Проверьте, что браузер получает изображение с `MEDIA_PUBLIC_URL`.
+`/api/health` checks HTTP availability. Wait for PostgreSQL readiness,
+confirm that migrations succeeded and open a working route. Sign in at
+`/admin` and upload an image to the media library. Check that the browser
+loads it from `MEDIA_PUBLIC_URL`.
 
-## Данные, обновление и восстановление
+## Data, upgrades and recovery
 
-| Где | Что хранится |
+| Location | Contents |
 | --- | --- |
-| Том `postgres-data` | Пользователи, контент, настройки, реестр тем и выбор активной темы |
-| Том `themes` | Установленные версии тем в `/data/themes/<имя>/<версия>` |
-| Бакет S3 | Изображения, их варианты и SVG-логотипы тем |
-| Том `uploads` | Медиа при проверке с `STORAGE=disk` |
+| `postgres-data` volume | Users, content, settings, theme registry and active theme selection |
+| `themes` volume | Installed themes under `/data/themes/<name>/<version>` |
+| S3 bucket | Images, variants and SVG theme logos |
+| `uploads` volume | Test media with `STORAGE=disk` |
 
-Встроенная сборка Default лежит в образе в `/app/builtin/default`. Пустая
-установка копирует её в том тем и регистрирует версию из манифеста.
-Пересоздание контейнера сохраняет установленные версии и выбор активной темы.
-Для смены версии установленной темы используйте установку ZIP через админку.
+The image includes Default at `/app/builtin/default`. An empty installation
+copies it to the themes volume and registers the version from the manifest.
+Recreating the container preserves installed versions and the active theme.
+Install a ZIP in the admin panel to change an installed theme version.
 
-Для переноса на новую чистую установку остановите приложение и выполните
-экспорт, проверку и импорт из [инструкции по переносу сайта](SITE_TRANSFER.md).
-Там описаны операторский образ и смена адаптера хранения.
+To move to a clean installation, stop the app and follow the export, check
+and import steps in [Site transfer](SITE_TRANSFER.md). The guide covers the
+operator image and switching storage adapters.
 
-Перед обновлением соберите новый образ с отдельным тегом. Остановите
-приложение на время создания согласованной копии и миграций. Для копии
-выберите закрытый каталог с абсолютным путём за пределами репозитория.
+Build a separately tagged image before upgrading. Stop the app for the
+consistent backup and migrations. Use an absolute path to a private backup
+directory outside the repository.
 
 ```bash
 backup_root="$HOME/.local/state/zveno/backups"
@@ -173,21 +166,20 @@ zveno_compose exec -T postgres pg_dump -U zveno -d zveno -Fc > "$backup_dir/data
 zveno_compose run --rm --no-deps -T app tar -C /data --exclude=themes/.runtime -cf - themes > "$backup_dir/themes.tar"
 ```
 
-Сохраните копию объектов S3, а при дисковом хранении архивируйте том
-`uploads` тем же способом. Держите дамп, темы, копию медиа, версию образа
-и настройки установки вместе в защищённом хранилище. Проверьте копию на
-отдельном Compose-проекте. Укажите новый тег в `ZVENO_IMAGE`, выполните
-`zveno_compose run --rm app bun run cms migrate` и
-`zveno_compose up -d --wait app`, затем повторите проверки через HTTPS.
-При откате после несовместимой миграции восстановите набор данных
-из копии перед обновлением и запустите соответствующую версию образа.
+Back up S3 objects or archive the `uploads` volume the same way for disk
+storage. Keep the dump, themes, media backup, image version and deployment
+settings together in secure storage. Test restoration in a separate Compose
+project. Set `ZVENO_IMAGE` to the new tag, run
+`zveno_compose run --rm app bun run cms migrate` followed by
+`zveno_compose up -d --wait app` and repeat the HTTPS checks.
+To roll back an incompatible migration, restore the pre-upgrade data set
+and run the matching image version.
 
-Для пересоздания контейнеров используйте прежние тома. Команда `docker compose
-down -v` удаляет тома проекта. Если реестр ссылается на отсутствующую
-версию темы, сервер остановится и выведет её имя и версию в журнал. Возьмите
-каталог тем и базу из одной копии, проверьте владельца файлов в томе тем
-и повторите запуск. Если у пустой базы обнаружен существующий каталог тем,
-восстановите согласованную базу или используйте новый том для отдельной
-чистой установки. Единственная полная сборка Default может быть продолжением
-прерванной первой установки. В этом случае сервер зарегистрирует её версию
-из манифеста.
+Reuse the existing volumes when recreating containers. **`docker compose down -v`
+deletes project volumes.** If the registry references a missing theme version,
+the server stops and logs its name and version. Restore themes and the database
+from the same backup, check file ownership in the themes volume and restart.
+If an empty database encounters an existing themes directory, restore the
+matching database or use a new volume for a fresh installation. A single
+complete Default build can be left by an interrupted first installation.
+In this case the server registers the version from its manifest.

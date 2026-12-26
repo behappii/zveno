@@ -1,21 +1,23 @@
 # Tag
 
-Капсула-метка: категория записи, технология, этап плана, рубрика.
+**English** · [Русский](Tag.ru.md)
 
-- База `zv-tag`: 14/600, padding 3px 10px, `radius-pill`. Размер `zv-tag--sm` (13px), вес `zv-tag--md` (500), надпись над hero `zv-tag--hero` (4px 12px), рубрика `zv-tag--rubric` (13/500, 5px 12px).
-- Тона: `--blue` (`blue-deep` на `blue-soft`), `--violet`, `--cyan`, `--gray`, `--solid` (`on-blue` на `blue`).
-- **Цвет закреплён за смыслом:** «Новость» — синий, «Статья» — фиолетовый; в «Как устроено» Node.js — фиолетовый, модуль — голубой, Svelte — синий, Postgres — серый; «В версии 0.1» / «Сейчас» — сплошной синий, «В планах» / «Дальше» / «Потом» — серый.
-- Текст — одно-три слова, с маленькой буквы для технических («модуль»), с заглавной для категорий.
+Pill tags identify categories, technologies, roadmap stages and topics.
 
-## Разметка-образец
+- `zv-tag` uses 14/600, 3px 10px padding and `radius-pill`. Use `zv-tag--sm` for 13px, `zv-tag--md` for 500, `zv-tag--hero` for 4px 12px padding and `zv-tag--rubric` for 13/500 with 5px 12px padding.
+- Choose `--blue` (`blue-deep` on `blue-soft`), `--violet`, `--cyan`, `--gray` or `--solid` (`on-blue` on `blue`).
+- News is blue and Article violet. In How it works, Node.js is violet, modules cyan, Svelte blue and Postgres gray. Version 0.1 and Now use solid blue. Planned, Next and Later use gray.
+- Use one to three words. Lowercase generic technical labels and capitalize categories.
 
-Корень страницы — `.zv-site`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+## Example markup
+
+Use `.zv-site` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
 <div class="zv-pad zv-stack">
-<div class="zv-row" style="gap:10px"><span class="zv-tag zv-tag--blue zv-tag--hero">Модульный конструктор сайтов</span><span class="zv-tag zv-tag--blue">Новость</span><span class="zv-tag zv-tag--violet">Статья</span></div>
-<div class="zv-row" style="gap:10px"><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--violet">Node.js</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--cyan">модуль</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--blue">Svelte</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--gray">Postgres</span>
-<span class="zv-tag zv-tag--sm zv-tag--solid">В версии 0.1</span><span class="zv-tag zv-tag--sm zv-tag--gray">В планах</span></div>
-<div class="zv-row" style="gap:8px"><span class="zv-tag zv-tag--rubric zv-tag--blue">Новости</span><span class="zv-tag zv-tag--rubric zv-tag--blue">Релизы</span></div>
+<div class="zv-row" style="gap:10px"><span class="zv-tag zv-tag--blue zv-tag--hero">Modular site builder</span><span class="zv-tag zv-tag--blue">News</span><span class="zv-tag zv-tag--violet">Article</span></div>
+<div class="zv-row" style="gap:10px"><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--violet">Node.js</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--cyan">module</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--blue">Svelte</span><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--gray">Postgres</span>
+<span class="zv-tag zv-tag--sm zv-tag--solid">In version 0.1</span><span class="zv-tag zv-tag--sm zv-tag--gray">Planned</span></div>
+<div class="zv-row" style="gap:8px"><span class="zv-tag zv-tag--rubric zv-tag--blue">News</span><span class="zv-tag zv-tag--rubric zv-tag--blue">Releases</span></div>
 </div>
 ```

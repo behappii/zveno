@@ -1,16 +1,18 @@
 # NotFound
 
-Страница 404: огромная синяя цифра, заголовок, причина и два выхода.
+**English** · [Русский](NotFound.ru.md)
 
-- Фон `bg-soft`, контент прижат влево и по центру по вертикали, зазор 18px.
-- «404» — стиль `display-404` (168px → 88px), цвет `blue`. Заголовок — `h2`. Текст `ink-2`, до 32em.
-- Кнопки: основная «Вернуться на главную», второстепенная «Открыть журнал». EN: «Page not found», «Back to home», «Open the journal».
+The 404 page offers a short explanation and two ways back.
 
-## Разметка-образец
+- Align content left and center it vertically on `bg-soft` with an 18px gap.
+- Use `display-404` (168px to 88px) in `blue`, an `h2` heading and `ink-2` text up to 32em wide.
+- Use “Page not found”, a primary “Back to home” action and a secondary “Open the journal” action.
 
-Корень страницы — `.zv-site`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+## Example markup
+
+Use `.zv-site` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
-<div class="zv-404"><div class="zv-404__in" style="padding:48px 24px"><div class="zv-404__code">404</div><h1 class="zv-h2">Страница не найдена</h1><p>Возможно, адрес изменился или запись ещё не опубликована на этом языке.</p>
-<div class="zv-row" style="padding-top:6px"><a class="zv-btn zv-btn--primary" href="#">Вернуться на главную</a><a class="zv-btn zv-btn--secondary" href="#">Открыть журнал</a></div></div></div>
+<div class="zv-404"><div class="zv-404__in" style="padding:48px 24px"><div class="zv-404__code">404</div><h1 class="zv-h2">Page not found</h1><p>The address may have changed or this post may not be available in your language yet.</p>
+<div class="zv-row" style="padding-top:6px"><a class="zv-btn zv-btn--primary" href="#">Back to home</a><a class="zv-btn zv-btn--secondary" href="#">Open the journal</a></div></div></div>
 ```

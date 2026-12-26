@@ -1,20 +1,22 @@
 # Panel
 
-Панель «Обзора»: заголовок с чипом источника, плитки чисел, список «ждут действия» и пары ключ-значение.
+**English** · [Русский](Panel.ru.md)
 
-- `zv-panel`: `bg`, рамка `line`, радиус 12px, padding 20px, зазор 16px. Заголовок 18/600; справа чип, из какого модуля данные (CMS, Ядро, Доска задач).
-- Плитки `zv-stat`: `bg-soft`, радиус 10px, padding 14px; число 30/600 (табличные цифры), подпись 13px `ink-3`.
-- Список `zv-list`: строки от 48px с линией `line-faint` сверху; ссылка `ink` 600 + статус или время 13px `ink-3`.
-- Пары `zv-kv`: ключ `ink-3`, значение справа. Неизвестное значение — плейсхолдер в скобках: [ВЕРСИЯ], [ДАТА].
-- Ссылка-продолжение внизу панели: «Все записи», «Открыть доску» (500, `link`).
+An overview panel combines a heading, source chip, metrics, items awaiting action and key-value pairs.
 
-## Разметка-образец
+- `zv-panel` uses `bg`, `line`, a 12px radius, 20px padding and a 16px gap. Pair the 18/600 heading with a right-aligned CMS, Core or Task board chip.
+- `zv-stat` uses `bg-soft` with 10px corners and 14px padding. Set tabular numbers to 30/600 and labels to 13px `ink-3`.
+- `zv-list` rows are at least 48px tall with a `line-faint` top border, an `ink` link at 600 and a status or time in 13px `ink-3`.
+- `zv-kv` pairs an `ink-3` key with a right-aligned value. Use [VERSION] or [DATE] for missing values.
+- Finish with a weight 500 `link` such as “All entries” or “Open board”.
 
-Корень страницы — `.zv-admin`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+## Example markup
+
+Use `.zv-admin` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
-<div class="zv-pad zv-soft"><section class="zv-panel" style="max-width:620px"><div class="zv-panel__head"><h2>Записи</h2><span class="zv-chip zv-chip--blue">CMS</span></div>
-<div class="zv-stats"><div class="zv-stat"><b>3</b><span>Опубликовано</span></div><div class="zv-stat"><b>2</b><span>Черновики</span></div><div class="zv-stat"><b>1</b><span>На проверке</span></div></div>
-<div class="zv-list"><div class="zv-count" style="padding-bottom:4px;border:0;min-height:0">Ждут вашего действия</div><div><a href="#">Как написать свой модуль</a><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--violet">На проверке</span></div><div><a href="#">Запуск Zveno 0.1</a><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--gray">Черновик</span></div></div>
-<dl class="zv-kv"><dt>Тема</dt><dd>Default 1.0.0</dd><dt>Модули</dt><dd>CMS, Доска задач</dd></dl></section></div>
+<div class="zv-pad zv-soft"><section class="zv-panel" style="max-width:620px"><div class="zv-panel__head"><h2>Entries</h2><span class="zv-chip zv-chip--blue">CMS</span></div>
+<div class="zv-stats"><div class="zv-stat"><b>3</b><span>Published</span></div><div class="zv-stat"><b>2</b><span>Drafts</span></div><div class="zv-stat"><b>1</b><span>In review</span></div></div>
+<div class="zv-list"><div class="zv-count" style="padding-bottom:4px;border:0;min-height:0">Awaiting your action</div><div><a href="#">How to write a module</a><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--violet">In review</span></div><div><a href="#">Launching Zveno 0.1</a><span class="zv-tag zv-tag--sm zv-tag--md zv-tag--gray">Draft</span></div></div>
+<dl class="zv-kv"><dt>Theme</dt><dd>Default 1.0.0</dd><dt>Modules</dt><dd>CMS, Task board</dd></dl></section></div>
 ```

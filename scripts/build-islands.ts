@@ -1,3 +1,4 @@
+import { sourceNotice } from '../packages/theme-kit/src/source-notice.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,7 +110,10 @@ export async function buildIslands(modules: readonly ModuleDefinition[], outDir:
 
   if (sources.size) {
     const graph = new Map<string, ChunkDependencies>();
-    const output: Rollup.OutputOptions = { sanitizeFileName: (file) => file.replace(/[^\w./-]/g, '_') };
+    const output: Rollup.OutputOptions = {
+      banner: sourceNotice,
+      sanitizeFileName: (file) => file.replace(/[^\w./-]/g, '_'),
+    };
     const result = await build({
       configFile: false,
       base: islandsAssetBase,
@@ -120,6 +124,7 @@ export async function buildIslands(modules: readonly ModuleDefinition[], outDir:
         plugins: () => [trackChunks(graph)],
         rollupOptions: { output },
       },
+      esbuild: { legalComments: 'inline' },
       build: {
         outDir: resolve(outDir),
         emptyOutDir: true,

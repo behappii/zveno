@@ -1,21 +1,23 @@
 # PostHeader
 
-Шапка записи на светлом фоне: возврат в журнал, категория и дата, H1, лид и ссылка на перевод.
+**English** · [Русский](PostHeader.ru.md)
 
-- Фон `bg-soft`; колонка 760px (текст 712px, `post-width`), отступы 56px сверху и 64px снизу (на 390 — 32/36px), зазор 18px.
-- Крошки — одна ссылка «← Журнал» (15/500). Заголовок `h1-post`, лид `lead-post` `ink-2`.
-- Строка перевода выводится только если перевод опубликован (см. LangSwitch).
+A post header links back to the journal and includes category, date, H1, lead and an optional translation.
 
-## Разметка-образец
+- Use `bg-soft`, a 760px column (`post-width` is 712px), 56px top and 64px bottom padding (32px and 36px at 390px), and an 18px gap.
+- Use a single “← Journal” breadcrumb at 15/500, `h1-post` for the title and `lead-post` in `ink-2`.
+- Only show the translation row for published translations. See LangSwitch.
 
-Корень страницы — `.zv-site`. Обёртки `zv-pad`, `zv-soft` и inline-стили с `padding`/`max-width` — только для витрины, в продукте их не переносите.
+## Example markup
+
+Use `.zv-site` as the page root. The `zv-pad` and `zv-soft` wrappers and inline `padding` or `max-width` styles are for the demo only. Omit them in production.
 
 ```html
 <div class="zv-post-head"><div class="zv-post-head__in" style="padding:32px 24px 40px">
-<nav class="zv-crumbs" aria-label="Хлебные крошки"><a href="#">← Журнал</a></nav>
-<div class="zv-meta"><span class="zv-tag zv-tag--violet">Статья</span><time datetime="2026-09-28">28 сентября 2026</time></div>
-<h1 class="zv-h1-post">Темы: установка и настройка</h1>
-<p class="zv-lead-post">Как собрать тему в архив, загрузить её в админке и включить без перезапуска сервера.</p>
-<div class="zv-translation"><span>Эта запись есть на другом языке:</span><a class="zv-link" href="#" lang="en">Read in English</a></div>
+<nav class="zv-crumbs" aria-label="Breadcrumbs"><a href="#">← Journal</a></nav>
+<div class="zv-meta"><span class="zv-tag zv-tag--violet">Article</span><time datetime="2026-09-28">28 September 2026</time></div>
+<h1 class="zv-h1-post">Installing and configuring themes</h1>
+<p class="zv-lead-post">How to package a theme, upload it in the admin panel and activate it without restarting the server.</p>
+<div class="zv-translation"><span>This post is available in another language</span><a class="zv-link" href="#" lang="en">Read in English</a></div>
 </div></div>
 ```
