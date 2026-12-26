@@ -16,6 +16,7 @@
   $: configuredLogo = props.themeSettings?.logo;
   $: logo = configuredLogo && typeof configuredLogo === 'object' ? configuredLogo as ThemeLogo : { src: `${props.assetBase}/zveno-logo.svg`, width: 136, height: 48, alt: siteName };
   $: footerLogo = logo.src === `${props.assetBase}/zveno-logo.svg` ? { ...logo, src: `${props.assetBase}/zveno-logo-dark.svg` } : logo;
+  $: editing = template === 'builder/page' && props.builderPage?.roots.some((node) => node.id);
   $: accent = typeof props.themeSettings?.accent === 'string' ? props.themeSettings.accent : '#2F5BEA';
   $: strings = copy[props.locale as keyof typeof copy] ?? copy.ru;
   $: title = template === 'builder/page'
@@ -36,7 +37,8 @@
   <link rel="stylesheet" href={`${props.assetBase}/theme.css`} />
 </svelte:head>
 
-<div class="zv-site" style:--zv-accent={accent}>
+<div class="zv-site" data-builder-accent={editing ? accent : undefined}
+  style:--zv-accent={editing ? undefined : accent}>
 <a class="skip-link" href="#content">{strings.skip}</a>
 <header class="site-header">
   <a class="brand" href={homePath}>

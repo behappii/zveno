@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { build, type InlineConfig } from 'vite';
+import { realEstate } from '../examples/real-estate/index.ts';
+import { siteConfig } from '../examples/real-estate/site.config.ts';
+import { withBuilder } from '../modules/builder/src/index.ts';
+import { createCmsModule } from '../modules/cms/src/index.ts';
+import { adminViteConfig } from '../packages/admin/src/build/config.ts';
+import type { ModuleDefinition } from '../packages/module-kit/src/index.ts';
+import { themeViteConfig } from '../packages/theme-kit/src/build.ts';
+
+async function imports(config: InlineConfig) {
+  const built = await build({ ...config, logLevel: 'error', build: { ...config.build, write: false } });
+  if (!('output' in built)) throw new Error('Expected a single application build');
+  return built.output.flatMap((file) => file.type === 'chunk' ? Object.keys(file.modules) : []).join('\n');
+}
+
+test('the builder example has a standalone server graph', async (t) => {
+  const temp = await mkdtemp(join(tmpdir(), 'zveno-server-graph-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const file = join(temp, 'graph.json');
+  const compiled = spawnSync(process.execPath, [
+    'build', 'examples/real-estate/dev.ts', '--target=bun', '--packages=external',
+    '--outdir', temp, '--metafile=' + file,
+  ], { encoding: 'utf8' });
+  assert.equal(compiled.status, 0, compiled.stderr);
+  const modules = Object.keys(JSON.parse(await readFile(file, 'utf8')).inputs).join('\n');
+  assert.match(modules, /modules\/builder\/src\/index\.ts/);
+  assert.doesNotMatch(modules, /modules\/cms\//);
+});
+
+test('each site builds only the admin pages and public components it uses', { timeout: 120000 }, async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'zveno-builder-graphs-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const cms = createCmsModule();
+  const sites: { modules: readonly ModuleDefinition[]; hasCms: boolean; hasBuilder: boolean }[] = [
+    { modules: [cms], hasCms: true, hasBuilder: false },
+    { modules: siteConfig.modules, hasCms: false, hasBuilder: true },
+    { modules: withBuilder([cms, realEstate]), hasCms: true, hasBuilder: true },
+  ];
+  for (const { modules, hasCms, hasBuilder } of sites) {
+    const admin = await imports(adminViteConfig({ modules, outDir: join(root, 'admin') }));
+    const theme = await imports(themeViteConfig({
+      modules, packageDir: resolve('packages/theme-default'), outDir: root, blocks: ['hero'],
+    }));
+    assert.equal(admin.includes('modules/cms/admin/EntryPage.svelte'), hasCms);
+    assert.equal(admin.includes('modules/builder/admin/Editor.svelte'), hasBuilder);
+    assert.equal(theme.includes('modules/builder/templates/Page.svelte'), hasBuilder);
+    assert.equal(theme.includes('examples/real-estate/blocks/Catalog.svelte'), hasBuilder);
+    assert.doesNotMatch(theme, /(?:packages|modules\/[^/]+)\/admin\//);
+    if (!hasCms) assert.doesNotMatch(admin + '\n' + theme, /modules\/cms\//);
+  }
+});

@@ -57,3 +57,11 @@
 }
 [data-builder-drop="before"] { border-top: 3px solid var(--blue); }
 [data-builder-drop="after"] { border-bottom: 3px solid var(--blue); }
+
+/* Предпросмотр наследует CSP админки. Цвет темы передаётся без встроенных стилей. */
+.zv-site[data-builder-accent] { --zv-accent: var(--blue); }
+.plain-site[data-builder-accent] { --plain-accent: var(--violet); }
+@supports (color: attr(data-builder-accent type(<color>))) {
+  .zv-site[data-builder-accent] { --zv-accent: attr(data-builder-accent type(<color>), var(--blue)); }
+  .plain-site[data-builder-accent] { --plain-accent: attr(data-builder-accent type(<color>), var(--violet)); }
+}

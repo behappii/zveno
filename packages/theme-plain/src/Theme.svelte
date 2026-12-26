@@ -20,6 +20,7 @@
   $: journal = props.locale === props.site.defaultLocale ? '/blog' : `/${props.locale}/blog`;
   $: showJournal = props.site.archiveEnabled !== false && Object.hasOwn(templateComponents, 'cms/archive');
   $: activeTemplate = templateComponents[template];
+  $: editing = template === 'builder/page' && props.builderPage?.roots.some((node) => node.id);
   $: accent = typeof props.themeSettings?.accent === 'string' ? props.themeSettings.accent : '#7A4DE8';
   $: logo = typeof props.themeSettings?.logo === 'object' ? props.themeSettings.logo : { src: `${props.assetBase}/plain-logo.png`, width: 48, height: 48, alt: siteName };
 </script>
@@ -33,7 +34,8 @@
   <link rel="stylesheet" href={`${props.assetBase}/plain.css`} />
 </svelte:head>
 
-<div class="plain-site t-body" lang={props.locale} style:--plain-accent={accent}>
+<div class="plain-site t-body" lang={props.locale} data-builder-accent={editing ? accent : undefined}
+  style:--plain-accent={editing ? undefined : accent}>
   <a class="plain-skip" href="#content">{strings.skip}</a>
   <header class="plain-header">
     <a class="plain-brand" href={home}>

@@ -3,6 +3,7 @@ import { collectBlocks } from '../../../packages/block-kit/src/catalog.ts';
 import type { Database } from '../../../packages/db/src/index.ts';
 import { defineModule, type ModuleContext, type ModuleDefinition } from '../../../packages/module-kit/src/index.ts';
 import { registerBuilderApi } from './api.ts';
+import { builderAdmin } from './admin.ts';
 import { builderBlocks, builderComponents } from './blocks.ts';
 import { registerBuilderPublic } from './public.ts';
 import { builderMigrations } from './schema.ts';
@@ -19,6 +20,7 @@ export function withBuilder(
     name: 'builder',
     version: '1.0.0',
     migrations: builderMigrations,
+    admin: builderAdmin,
     permissions: [
       { name: 'builder.edit', minRole: 'editor' },
       { name: 'builder.publish', minRole: 'admin' },

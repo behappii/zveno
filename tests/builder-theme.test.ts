@@ -121,11 +121,13 @@ test('builder-only assets contain a working builder template in both themes and 
 
     const [leaf] = props.builderPage!.roots;
     const preview = await services.render('builder/page', {
-      ...props, builderPage: {
+      ...props, themeSettings: { accent: '#1F7A4D' }, builderPage: {
         ...props.builderPage!,
         roots: [{ ...leaf, id: 'preview-parent', children: [leaf, leaf] }],
       },
     });
+    assert.doesNotMatch(preview.body, /\sstyle="/, 'the admin CSP blocks style attributes inside srcdoc');
+    assert.match(preview.body, /data-builder-accent="#1F7A4D"/);
     assert.match(preview.body.replace(/<!--.*?-->/gs, ''), /<div data-builder-id="preview-parent">(?:\s*<a[^>]*>Apartment 250000<\/a>){3}\s*<\/div>/);
   }
   const outDir = join(root, 'admin');
