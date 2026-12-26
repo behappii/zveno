@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { editableField } from '../block-fields/fields.ts';
-  import type { MenuAction } from '../primitives/menu-action.ts';
+  import ContextMenu from '../primitives/ContextMenu.svelte';
+  import type { ContextTarget, MenuAction } from '../primitives/menu-action.ts';
   import { blockActions, columnLimits } from './block-actions.ts';
   import type { EditorView } from './view.ts';
   import type { EditorCommands, History } from './commands.ts';
@@ -40,9 +41,19 @@
   let library = $state<Library>();
   let layers = $state<Layers>();
   let inspector = $state<Inspector>();
+  let canvas = $state<Canvas>();
 
   const blocks = $derived(new Map(catalog.map((item) => [item.key, item])));
   const roots = $derived(history.document.roots);
+  const width = $derived($view.width);
+  const preview = $derived({ document: history.document, endpoint, slug, data, width });
+  let context = $state.raw<{ target: ContextTarget; items: readonly MenuAction[]; preview: typeof preview } | null>(null);
+  const activeContext = $derived(context?.preview === preview && showPreview && !drawer
+    && context.target.id === history.selectedId ? context : null);
+  $effect(() => {
+    if (context && !activeContext) context = null;
+  });
+
   const selected = $derived(history.selectedId ? locate(roots, history.selectedId) : undefined);
   const cannotEditSelection = $derived(blockedByAncestor(selected?.parentId));
   const canChangeSelection = $derived(Boolean(selected && editor.canChangeSubtree(selected.node.id)));
@@ -219,8 +230,26 @@
   function actionsFor(id: string): MenuAction[] {
     return blockActions(id, { history, editor, disabled: () => disabled, focus: focusAfterAction });
   }
+
+  function openContext(target: ContextTarget) {
+    if (!locate(roots, target.id)) {
+      void closeContext();
+      return;
+    }
+    editor.select(target.id);
+    context = { target, items: actionsFor(target.id), preview };
+  }
+
+  async function closeContext(restoreFocus = false) {
+    const current = context;
+    context = null;
+    if (!restoreFocus || !current) return;
+    await tick();
+    if (!context && current.preview === preview && locate(roots, current.target.id)) canvas?.focusNode(current.target.id);
+  }
 </script>
 
+<ContextMenu target={activeContext?.target ?? null} items={activeContext?.items ?? []} onclose={closeContext} />
 <div class="workspace" class:compact={$view.compact}>
   {#if drawer}
     <button class="backdrop" type="button" tabindex="-1" aria-label="Закрыть панель" onclick={view.closeDrawer}></button>
@@ -235,10 +264,10 @@
   <div class="preview" inert={drawer}>
     {#if showPreview}
       {#key slug}
-        <Canvas {endpoint} document={history.document} {title} {slug} {data} width={$view.width} {disabled}
+        <Canvas bind:this={canvas} {endpoint} document={history.document} {title} {slug} {data} {width} {disabled}
           selectedId={history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor.select(id); }}
           onfirst={() => openLibrary()} ondropblock={dropBlock} canAppend={canAppendTo}
-          {inlineText} ontext={saveInlineText} {oninlinedirty} />
+          {inlineText} ontext={saveInlineText} {oninlinedirty} oncontext={openContext} oncontextclose={closeContext} />
       {/key}
     {:else}
       <p class="adm-notice" role="status">Выберите объект в меню «Предпросмотр», чтобы увидеть шаблон.</p>

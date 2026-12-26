@@ -2,6 +2,96 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright';
 import { openEditor } from './admin-fixture.ts';
 
+async function checkContext(page: Page, mode: 'page' | 'cms') {
+  const iframe = page.locator('iframe[title="Предпросмотр страницы"]');
+  const canvas = iframe.contentFrame();
+  const menu = page.getByRole('menu');
+  const block = mode === 'cms' ? canvas.getByRole('button').first()
+    : canvas.getByRole('button', { name: 'Заголовок', exact: true }).first();
+  const trigger = page.getByRole('button', { name: 'Предпросмотр', exact: true });
+  for (const width of ['390 px', '768 px', '1280 px', 'По ширине']) {
+    await trigger.click();
+    await page.getByRole('button', { name: width, exact: true }).click();
+    const frameBox = await iframe.boundingBox();
+    assert.ok(frameBox);
+    const point = await block.evaluate(node => {
+      const rect = node.getBoundingClientRect();
+      return { x: (rect.right - 10) / innerWidth, y: (rect.top + 10) / innerHeight };
+    });
+    const x = frameBox.x + point.x * frameBox.width;
+    const y = frameBox.y + point.y * frameBox.height;
+    await page.mouse.click(x, y, { button: 'right' });
+    await menu.waitFor();
+    assert.equal(await block.getAttribute('aria-pressed'), 'true');
+    const box = await menu.boundingBox();
+    const screen = page.viewportSize()!;
+    assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= screen.width + 1
+      && box.y + box.height <= screen.height + 1, 'Commands must fit in the viewport');
+    assert.ok(x >= box.x - 16 && x <= box.x + box.width + 16 && y >= box.y - 16 && y <= box.y + box.height + 16,
+      'The menu should be anchored near the pointer, including in scaled iframes');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    await canvas.locator('[data-builder-selected]:focus').waitFor();
+    assert.ok(await block.evaluate(node => node.matches(':focus')));
+  }
+  if (mode === 'page') {
+    // The second paragraph extends past the bottom edge of the frame.
+    const box = await iframe.boundingBox();
+    assert.ok(box);
+    await page.mouse.click(box.x + box.width - 18, box.y + box.height - 18, { button: 'right' });
+    await menu.waitFor();
+    const commands = await menu.boundingBox();
+    assert.ok(commands && commands.y >= 0 && commands.y + commands.height <= page.viewportSize()!.height + 1);
+    await canvas.locator('body').evaluate(() => window.scrollBy(0, 100));
+    await menu.waitFor({ state: 'hidden' });
+    await block.click();
+  }
+  await block.press('Shift+F10');
+  await menu.waitFor();
+  if (mode === 'cms') {
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    await canvas.locator('[data-builder-selected]:focus').waitFor();
+    return;
+  }
+  await menu.getByRole('menuitem', { name: 'Дублировать', exact: true }).click();
+  await menu.waitFor({ state: 'hidden' });
+  const copy = canvas.getByText('Первый блок', { exact: true }).nth(1);
+  await copy.waitFor();
+  const undo = page.getByRole('button', { name: 'Отменить', exact: true });
+  await undo.click();
+  await copy.waitFor({ state: 'detached' });
+  assert.ok(await undo.isDisabled());
+
+  await block.press('Enter');
+  const field = canvas.getByRole('textbox');
+  const nativeMenu = await field.evaluate(node =>
+    node.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })));
+  assert.ok(nativeMenu, 'Inline editing must keep the system context menu');
+  assert.equal(await menu.count(), 0);
+  await field.press('Escape');
+  await block.press('Shift+F10');
+  await menu.waitFor();
+  const paragraph = canvas.getByRole('button', { name: 'Текст', exact: true });
+  await paragraph.click({ position: { x: 10, y: 260 } });
+  await menu.waitFor({ state: 'hidden' });
+  assert.equal(await paragraph.getAttribute('aria-pressed'), 'true');
+
+  for (const [width, height] of [[320, 740], [740, 320]]) {
+    await page.setViewportSize({ width, height });
+    // Let the editor apply the orientation change before dispatching the pointer event.
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+    await page.mouse.click(width / 2, height / 2, { button: 'right' });
+    await menu.waitFor();
+    const bounds = await menu.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
+      'A centered menu must fit on a narrow screen');
+    assert.ok(await menu.evaluate(el => el.scrollHeight <= el.clientHeight), 'All four commands must be visible');
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+  }
+}
+
 async function checkCommands(page: Page) {
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const canvas = page.frameLocator('iframe');
@@ -114,6 +204,7 @@ for (const { mode, viewports } of scenarios) {
       await reload.click();
       await canvas.getByText(/Квартира у моря/).waitFor();
     } else if (mode === 'cms') {
+      await checkContext(page, mode);
       await canvas.getByRole('button').first().click();
       const properties = button('Свойства');
       await properties.tap();
@@ -203,6 +294,7 @@ for (const { mode, viewports } of scenarios) {
       await canvas.locator('[data-builder-selected]').filter({ hasText: 'Первый блок' }).waitFor();
       assert.equal(await trigger.getAttribute('aria-expanded'), 'false');
       await checkCommands(page);
+      await checkContext(page, mode);
     }
   } finally {
     await close();

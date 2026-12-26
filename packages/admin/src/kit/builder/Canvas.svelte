@@ -5,6 +5,7 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { EmptyState, api } from '../index';
+  import type { ContextTarget } from '../primitives/menu-action.ts';
   import type { BuilderDocument } from '../../../../block-kit/src/document.ts';
   import { acceptsDrag, droppedBlock, dropPlacement, startDrag, type DraggedBlock, type DropPlacement } from './drag.ts';
   import { createPreviewRequester } from './preview.ts';
@@ -12,7 +13,7 @@
 
   let {
     endpoint, document, title, slug, data, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock,
-    canAppend, inlineText, ontext, oninlinedirty,
+    canAppend, inlineText, ontext, oninlinedirty, oncontext, oncontextclose,
   }: {
     endpoint: string;
     document: BuilderDocument;
@@ -30,6 +31,8 @@
     inlineText: (id: string) => InlineText | undefined;
     ontext: (id: string, value: string) => boolean;
     oninlinedirty?: (dirty: boolean) => void;
+    oncontext?: (target: ContextTarget) => void;
+    oncontextclose?: () => void;
   } = $props();
 
   const selector = '[data-builder-id]';
@@ -98,6 +101,22 @@
     // Events come from the iframe's realm.
     const element = event.target as Element | null;
     return element?.closest?.<HTMLElement>(selector) ?? null;
+  }
+
+  export function focusNode(id: string) {
+    frame?.contentDocument?.querySelector<HTMLElement>(`[data-builder-id="${CSS.escape(id)}"]`)
+      ?.focus({ preventScroll: true });
+  }
+
+  function openContext(node: HTMLElement, x: number, y: number) {
+    const id = node.dataset.builderId;
+    const inner = frame?.contentWindow;
+    if (!id || !frame || !inner?.innerWidth || !inner.innerHeight || !oncontext) return;
+    const box = frame.getBoundingClientRect();
+    node.focus({ preventScroll: true });
+    oncontext({
+      id, x: box.left + x * box.width / inner.innerWidth, y: box.top + y * box.height / inner.innerHeight,
+    });
   }
 
   function finishInlineEdit(save: boolean, restoreFocus: boolean) {
@@ -181,7 +200,8 @@
       node.tabIndex = 0;
       node.setAttribute('role', 'button');
       node.setAttribute('aria-label', labelFor(id));
-      if (inlineText(id)) node.setAttribute('aria-keyshortcuts', 'Enter');
+      const shortcuts = [inlineText(id) && 'Enter', oncontext && 'Shift+F10 ContextMenu'].filter(Boolean).join(' ');
+      if (shortcuts) node.setAttribute('aria-keyshortcuts', shortcuts);
       if (id === savedFocus) focus = node;
     }
     selectInFrame(inner, selectedId);
@@ -206,13 +226,25 @@
       if (target && startInlineEdit(target, event)) stop(event);
     }, capture);
     inner.addEventListener('auxclick', stop, capture);
-    inner.addEventListener('contextmenu', (event) => { if (event.target !== editing?.field) stop(event); }, capture);
+    inner.addEventListener('contextmenu', (event) => {
+      if (event.target === editing?.field) return;
+      stop(event);
+      const target = nodeAt(event);
+      if (target && (event as PointerEvent).pointerType !== 'touch') openContext(target, event.clientX, event.clientY);
+      else oncontextclose?.();
+    }, capture);
+    inner.addEventListener('scroll', () => oncontextclose?.(), capture);
     inner.addEventListener('submit', stop, capture);
     inner.addEventListener('keydown', (event) => {
-      if (event.target === editing?.field || (event.key !== 'Enter' && event.key !== ' ')) return;
+      if (event.target === editing?.field) return;
       const target = nodeAt(event);
       const id = target?.dataset.builderId;
-      if (target && id) {
+      if (!target || !id) return;
+      if (oncontext && (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10'))) {
+        stop(event);
+        const box = target.getBoundingClientRect();
+        openContext(target, Math.max(0, box.left), Math.min(inner.defaultView?.innerHeight ?? box.bottom, box.bottom));
+      } else if (event.key === 'Enter' || event.key === ' ') {
         stop(event);
         if (event.key !== 'Enter' || !startInlineEdit(target)) onselect(id);
       }
@@ -230,6 +262,7 @@
       startDrag(event, { id });
     }, capture);
     inner.addEventListener('pointerdown', (event) => {
+      if (event.button !== 2) oncontextclose?.();
       const node = nodeAt(event);
       if (node) node.draggable = !disabled && !editing;
     }, capture);
@@ -291,7 +324,7 @@
       </EmptyState>
     </div>
   {:else}
-    <div class="canvas-scroll">
+    <div class="canvas-scroll" onscroll={() => oncontextclose?.()}>
       {#if html}
         <iframe bind:this={frame} data-width={width} title="Предпросмотр страницы"
           srcdoc={html} sandbox="allow-same-origin" onload={attachFrame}></iframe>

@@ -34,5 +34,6 @@ export { default as Popover } from './primitives/Popover.svelte';
 export { default as Tooltip } from './primitives/Tooltip.svelte';
 export { default as TooltipProvider } from './primitives/TooltipProvider.svelte';
 export { default as DropdownMenu } from './primitives/DropdownMenu.svelte';
-export type { MenuAction } from './primitives/menu-action.ts';
+export { default as ContextMenu } from './primitives/ContextMenu.svelte';
+export type { ContextTarget, MenuAction } from './primitives/menu-action.ts';
 export { defaultAlt, formatSize, mediaCaption, thumbnailUrl, type MediaItem } from '../lib/media.ts';

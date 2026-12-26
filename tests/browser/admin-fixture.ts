@@ -43,8 +43,13 @@ const pageRecord: DocumentRecord = {
   document: {
     schemaVersion: 1,
     roots: [
-      { id: '00000000-0000-4000-8000-000000000001', type: 'builder/heading', version: 1, props: { text: 'Первый блок' } },
-      { id: '00000000-0000-4000-8000-000000000002', type: 'builder/text', version: 1, props: { text: 'Второй блок' } },
+      {
+        id: '00000000-0000-4000-8000-000000000004', type: 'builder/section', version: 1, props: {},
+        children: [
+          { id: '00000000-0000-4000-8000-000000000001', type: 'builder/heading', version: 1, props: { text: 'Первый блок' } },
+          { id: '00000000-0000-4000-8000-000000000002', type: 'builder/text', version: 1, props: { text: 'Второй блок. '.repeat(950) } },
+        ],
+      },
     ],
   },
 };
@@ -77,16 +82,18 @@ function preview(request: Request) {
   const { document, slug } = request.postDataJSON() as { document: BuilderDocument; slug?: string };
   const property = samples.find(item => item.slug === slug);
   // Canvas uses the posted block IDs for selection, including IDs assigned by the CMS editor.
-  const blocks = document.roots.map(({ id, type, props }) => {
+  function renderBlock({ id, type, props, children }: BuilderDocument['roots'][number]): string {
     const text = escapeHtml(String(props.text ?? ''));
     const content = {
+      'builder/section': children?.map(renderBlock).join(''),
       'builder/heading': `<h2>${text}</h2>`,
       'builder/text': `<p>${text}</p>`,
       'real-estate/price': property ? `<p>${property.title}: ${property.price.toLocaleString('ru-RU')} ₽</p>` : '',
       'cms/image': `<img src="${media.url}" alt="${media.alt.ru}" width="240">`,
     }[type];
     return `<section data-builder-id="${escapeHtml(id)}">${content ?? ''}</section>`;
-  }).join('');
+  }
+  const blocks = document.roots.map(renderBlock).join('');
   return { html: `<!doctype html><html lang="ru"><meta charset="utf-8"><body>${blocks}</body></html>` };
 }
 
