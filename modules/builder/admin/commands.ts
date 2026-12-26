@@ -1,10 +1,15 @@
 import type { BuilderDocument, BuilderNode } from '../../../packages/block-kit/src/document.ts';
+import {
+  allowsChildType, isBuilderStyle, isLayoutBlock, layoutChildCountIssue, MAX_DEPTH, MAX_NODES,
+} from '../../../packages/block-kit/src/layout.ts';
 
-type Destination = { parentId?: string; beforeId?: string };
+export type Destination = { parentId?: string; beforeId?: string };
+export type LayoutCatalog = ReadonlyMap<string, { version: number; container?: boolean }>;
 
 export type Command =
   | ({ kind: 'insert'; node: BuilderNode } & Destination)
   | { kind: 'update'; id: string; props: BuilderNode['props'] }
+  | { kind: 'style'; id: string; style: BuilderNode['style'] }
   | ({ kind: 'move'; id: string } & Destination)
   | { kind: 'duplicate'; id: string; ids: readonly string[] }
   | { kind: 'remove'; id: string };
@@ -56,17 +61,57 @@ function duplicate(node: BuilderNode, ids: Iterator<string>): BuilderNode {
   const id = ids.next().value;
   return {
     ...node, id, props: structuredClone(node.props),
+    ...(node.style && { style: { ...node.style } }),
     ...(node.children && { children: node.children.map((child) => duplicate(child, ids)) }),
   };
 }
 
 function fresh(document: BuilderDocument, ids: readonly string[]) {
-  return new Set(ids).size === ids.length && ids.every((id) => !locate(document.roots, id));
+  const taken = new Set(document.roots.flatMap(subtreeIds).map((id) => id.toLowerCase()));
+  return ids.every((id) => {
+    const key = id.toLowerCase();
+    if (taken.has(key)) return false;
+    taken.add(key);
+    return true;
+  });
 }
 
-export function apply(document: BuilderDocument, command: Command): BuilderDocument {
+export function isContainer(node: BuilderNode, blocks?: LayoutCatalog): boolean {
+  const definition = blocks?.get(node.type);
+  return blocks ? definition?.version === node.version && definition.container === true : isLayoutBlock(node.type);
+}
+
+function canInsert(document: BuilderDocument, parentId: string | undefined, blocks?: LayoutCatalog) {
+  if (parentId === undefined) return true;
+  const target = locate(document.roots, parentId);
+  return Boolean(target && isContainer(target.node, blocks));
+}
+
+function validLayout(document: BuilderDocument, blocks?: LayoutCatalog) {
+  let count = 0;
+  function visit(nodes: BuilderNode[], depth: number, parentType?: string, opaque = false): boolean {
+    count += nodes.length;
+    if (nodes.length && (depth > MAX_DEPTH || count > MAX_NODES)) return false;
+    return nodes.every((node) => {
+      if (!opaque && !allowsChildType(parentType, node.type)) return false;
+      if (node.style !== undefined && !isBuilderStyle(node.style)) return false;
+      const definition = blocks?.get(node.type);
+      const known = definition ? node.version <= definition.version : !blocks && isLayoutBlock(node.type);
+      const children = node.children ?? [];
+      const nextOpaque = opaque || !known;
+      if (!nextOpaque && layoutChildCountIssue(node.type, children.length, definition?.container ?? isLayoutBlock(node.type))) {
+        return false;
+      }
+      return visit(children, depth + 1, node.type, nextOpaque);
+    });
+  }
+  return visit(document.roots, 1);
+}
+
+function editDocument(document: BuilderDocument, command: Command, blocks?: LayoutCatalog): BuilderDocument {
   if (command.kind === 'insert') {
-    return fresh(document, subtreeIds(command.node)) ? insert(document, command.node, command) : document;
+    return canInsert(document, command.parentId, blocks) && fresh(document, subtreeIds(command.node))
+      ? insert(document, command.node, command) : document;
   }
   const source = locate(document.roots, command.id);
   if (!source) return document;
@@ -83,6 +128,18 @@ export function apply(document: BuilderDocument, command: Command): BuilderDocum
       return editSiblings(document, parentId, (items) => items.map((item) =>
         item === node ? { ...item, props: command.props } : item));
     }
+    case 'style': {
+      if (command.style !== undefined && !isBuilderStyle(command.style)) return document;
+      const style = command.style && Object.keys(command.style).length ? command.style : undefined;
+      if (style?.gap === node.style?.gap && style?.align === node.style?.align && style?.tone === node.style?.tone) {
+        return document;
+      }
+      return editSiblings(document, parentId, (items) => items.map((item) => {
+        if (item !== node) return item;
+        const { style: _previous, ...rest } = item;
+        return style ? { ...rest, style } : rest;
+      }));
+    }
     case 'remove':
       return remove(document, source);
     case 'duplicate':
@@ -91,11 +148,18 @@ export function apply(document: BuilderDocument, command: Command): BuilderDocum
     case 'move': {
       if (command.parentId === parentId && command.beforeId === nextId) return document;
       if (command.beforeId === node.id || (command.parentId && locate([node], command.parentId))) return document;
+      if (!canInsert(document, command.parentId, blocks)) return document;
       const withoutNode = remove(document, source);
       const moved = insert(withoutNode, node, command);
       return moved === withoutNode ? document : moved;
     }
   }
+}
+
+export function apply(document: BuilderDocument, command: Command, blocks?: LayoutCatalog): BuilderDocument {
+  const next = editDocument(document, command, blocks);
+  if (next === document || command.kind === 'update' || command.kind === 'style') return next;
+  return validLayout(next, blocks) ? next : document;
 }
 
 type Snapshot = { document: BuilderDocument; title: string; selectedId: string | null };
@@ -116,8 +180,10 @@ function record(history: History, next: Snapshot, group: string | null): History
   };
 }
 
-export function runCommand(history: History, command: Command, group: string | null = null): History {
-  const document = apply(history.document, command);
+export function runCommand(
+  history: History, command: Command, group: string | null = null, blocks?: LayoutCatalog,
+): History {
+  const document = apply(history.document, command, blocks);
   if (document === history.document) return history;
   let { selectedId } = history;
   if (command.kind === 'insert') selectedId = command.node.id;

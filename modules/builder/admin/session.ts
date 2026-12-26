@@ -2,7 +2,9 @@ import { writable } from 'svelte/store';
 import type { BuilderDocument, BuilderNode } from '../../../packages/block-kit/src/document.ts';
 import { ApiFailure } from '../../../packages/admin/src/lib/api.ts';
 import type { DocumentRecord } from '../src/store.ts';
-import { createHistory, endEdit, locate, redo, rename, runCommand, undo, type Command, type History } from './commands.ts';
+import {
+  apply, createHistory, endEdit, locate, redo, rename, runCommand, undo, type Command, type History, type LayoutCatalog,
+} from './commands.ts';
 
 export type DraftInput = { document: BuilderDocument; title: string; expectedRevision: number };
 export type EditorTransport = {
@@ -14,7 +16,7 @@ type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict';
 type SessionError = { message: string; fields?: Record<string, string> };
 
 export function createEditorSession(
-  record: DocumentRecord, transport: EditorTransport, blocks: ReadonlyMap<string, { version: number }>, delay = 1000,
+  record: DocumentRecord, transport: EditorTransport, blocks: LayoutCatalog, delay = 1000,
 ) {
   let history = createHistory(record.document, record.title);
   let acknowledged = record;
@@ -130,25 +132,39 @@ export function createEditorSession(
   }
 
   function canChangeSubtree(id: string) {
-    const { roots } = history.document;
-    const source = locate(roots, id);
-    if (!source || !knownSubtree(source.node)) return false;
-    let parentId = source.parentId;
-    while (parentId) {
-      const parent = locate(roots, parentId);
+    const source = locate(history.document.roots, id);
+    return Boolean(source && knownSubtree(source.node) && knownAncestors(source.parentId));
+  }
+
+  function knownAncestors(id?: string) {
+    while (id) {
+      const parent = locate(history.document.roots, id);
       if (!parent || !knownVersion(parent.node)) return false;
-      parentId = parent.parentId;
+      id = parent.parentId;
     }
     return true;
+  }
+
+  function permits(command: Command) {
+    if (publishing || disposed) return false;
+    if (command.kind === 'remove' || command.kind === 'duplicate') return canChangeSubtree(command.id);
+    if (command.kind === 'insert') return knownAncestors(command.parentId);
+    const source = locate(history.document.roots, command.id);
+    if (!source || !knownAncestors(source.parentId)) return false;
+    return command.kind === 'move' ? knownAncestors(command.parentId) : knownVersion(source.node);
   }
 
   return {
     subscribe: store.subscribe,
     canChangeSubtree,
+    canApply: (command: Command) => permits(command) && apply(history.document, command, blocks) !== history.document,
     command(command: Command, group?: string) {
       // The server can only preserve unavailable data from the preceding revision.
-      if ((command.kind === 'remove' || command.kind === 'duplicate') && !canChangeSubtree(command.id)) return;
-      change(runCommand(history, command, group));
+      if (!permits(command)) return false;
+      const next = runCommand(history, command, group, blocks);
+      if (next === history) return false;
+      change(next);
+      return true;
     },
     select: (selectedId: string | null) => change({ ...endEdit(history), selectedId }),
     endEdit: () => change(endEdit(history)),

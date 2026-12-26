@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import { z } from 'zod';
 import { createCatalogRegistry, type Catalog } from './catalog.ts';
 import { BlockMigrationError, type StoredBlock } from './registry.ts';
+import { allowsChildType, isBuilderStyle, layoutChildCountIssue, MAX_DEPTH, MAX_NODES, type BuilderStyle } from './layout.ts';
 
 export type BuilderNode = {
   id: string;
@@ -9,6 +10,7 @@ export type BuilderNode = {
   version: number;
   props: Record<string, unknown>;
   children?: BuilderNode[];
+  style?: BuilderStyle;
 };
 
 export type BuilderDocument = {
@@ -19,14 +21,12 @@ export type BuilderDocument = {
 export type Issue = { nodeId?: string; path: string; code: string };
 
 export const MAX_BUILDER_DOCUMENT_BYTES = 512 * 1024;
-const MAX_NODES = 200;
-const MAX_DEPTH = 8;
 const uuid = z.uuid();
 const blockType = /^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/;
 // PostgreSQL JSONB rejects NUL and unpaired surrogates.
 const invalidJsonString = /[\u0000\uD800-\uDFFF]/u;
 const documentKeys = new Set(['schemaVersion', 'roots']);
-const nodeKeys = new Set(['id', 'type', 'version', 'props', 'children']);
+const nodeKeys = new Set(['id', 'type', 'version', 'props', 'children', 'style']);
 
 export class BuilderDocumentError extends Error {
   constructor(readonly issues: Issue[]) {
@@ -160,6 +160,9 @@ function readDocument(value: unknown) {
         fail('invalid_version', { nodeId, path: `${location}.version` });
       }
       if (!isRecord(raw.props)) fail('invalid_props', { nodeId, path: `${location}.props` });
+      if (raw.style !== undefined && !isBuilderStyle(raw.style)) {
+        fail('invalid_style', { nodeId, path: `${location}.style` });
+      }
       if (raw.children !== undefined) {
         if (!Array.isArray(raw.children)) fail('invalid_children', { nodeId, path: `${location}.children` });
         pending.push({ list: raw.children, path: `${location}.children`, depth: depth + 1 });
@@ -178,12 +181,16 @@ function prepareNodes(
 ): Issue[] {
   const registry = createCatalogRegistry(catalog);
   const issues: Issue[] = [];
-  function visit(nodes: BuilderNode[], parent: string) {
+  function visit(nodes: BuilderNode[], parent: string, parentType?: string) {
     for (const [index, node] of nodes.entries()) {
       const { id: nodeId, type, version, props, children } = node;
       const path = `${parent}.${index}`;
       const definition = catalog.get(type);
       const original = unavailableOriginals?.get(nodeId.toLowerCase());
+      if (!allowsChildType(parentType, type)) {
+        issues.push({ nodeId, path: `${path}.type`, code: 'invalid_placement' });
+        continue;
+      }
       if (original || !definition || version > definition.version) {
         // Keep unavailable subtrees opaque, even when some children have known types.
         if (unavailableOriginals
@@ -192,8 +199,9 @@ function prepareNodes(
         }
         continue;
       }
-      if (children?.length && !definition.container) {
-        issues.push({ nodeId, path: `${path}.children`, code: 'unexpected_children' });
+      const countIssue = layoutChildCountIssue(type, children?.length ?? 0, Boolean(definition.container));
+      if (countIssue) {
+        issues.push({ nodeId, path: `${path}.children`, code: countIssue });
         continue;
       }
       let block: StoredBlock;
@@ -214,7 +222,7 @@ function prepareNodes(
         node.version = prepared.version;
         node.props = prepared.props;
       }
-      if (children) visit(children, `${path}.children`);
+      if (children) visit(children, `${path}.children`, type);
     }
   }
   visit(document.roots, 'roots');

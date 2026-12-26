@@ -34,6 +34,9 @@ const issueMessages: Record<string, string> = {
   invalid_props: 'Проверьте настройки блока.',
   invalid_children: 'Проверьте вложенные блоки.',
   unexpected_children: 'Этот блок не поддерживает вложенные блоки.',
+  invalid_column_count: 'В группе колонок должно быть от двух до четырёх столбцов.',
+  invalid_placement: 'Столбцы можно размещать только в группе колонок.',
+  invalid_style: 'Проверьте настройки оформления блока.',
   unknown_block: 'Этот блок недоступен.',
   migration_failed: 'Не удалось обновить настройки блока.',
 };

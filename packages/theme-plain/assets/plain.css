@@ -25,3 +25,11 @@ body { margin: 0; background: var(--bg); }
 
 .plain-site nav { min-width: 0; }
 .plain-site nav a { overflow-wrap: anywhere; max-width: 100%; }
+
+.plain-site {
+  --builder-layout-gap: var(--space-12);
+  --builder-layout-muted: var(--bg-soft);
+  --builder-layout-accent: var(--violet-soft);
+  --builder-layout-accent-line: var(--plain-accent);
+}
+.plain-site .zv-builder-section { margin-block: 0; }

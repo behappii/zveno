@@ -1,3 +1,6 @@
+import type { Snippet } from 'svelte';
+import type { BuilderStyle } from '../../block-kit/src/layout.ts';
+
 export type Block = {
   type: string;
   version: number;
@@ -62,6 +65,8 @@ export type BuilderBlockProps = {
   data?: unknown;
   locale: string;
   assetBase: string;
+  layout?: { type: string; class: string; id?: string };
+  children?: Snippet;
 };
 
 export type BuilderRenderNode = Pick<BuilderBlockProps, 'props' | 'data'> & {
@@ -70,6 +75,7 @@ export type BuilderRenderNode = Pick<BuilderBlockProps, 'props' | 'data'> & {
   id?: string;
   diagnostic?: 'missing-provider' | 'unsupported-version';
   children?: readonly BuilderRenderNode[];
+  style?: BuilderStyle;
 };
 
 export type BuilderPageData = {

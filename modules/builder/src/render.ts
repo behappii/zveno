@@ -34,6 +34,7 @@ export async function renderDocument(input: RenderInput): Promise<PublicRenderRe
 
       const rendered: BuilderRenderNode = { type, props: {} };
       if (input.mode === 'preview') rendered.id = id;
+      if (block.style) rendered.style = block.style;
       available.push({ block, rendered, definition });
       if (children?.length) rendered.children = prepareTree(children);
       return [rendered];

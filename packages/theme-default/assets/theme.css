@@ -178,3 +178,10 @@ main > article.post-page { padding-top: 0; }
 
 .site-header nav, .footer-row nav { flex-wrap: wrap; min-width: 0; }
 .site-header nav a, .footer-row nav a { overflow-wrap: anywhere; max-width: 100%; }
+
+.zv-site {
+  --builder-layout-gap: var(--space-24);
+  --builder-layout-muted: var(--bg-soft);
+  --builder-layout-accent: var(--blue-soft);
+  --builder-layout-accent-line: var(--zv-accent, var(--blue));
+}
