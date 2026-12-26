@@ -3,10 +3,11 @@
   import MenuItems from './MenuItems.svelte';
   import { focusMenu, type ContextTarget, type MenuAction } from './menu-action.ts';
 
-  let { target, items, onclose }: {
+  let { target, items, onclose, label = 'Действия блока' }: {
     target: ContextTarget | null;
     items: readonly MenuAction[];
     onclose: (restoreFocus?: boolean) => void;
+    label?: string;
   } = $props();
 
   let menu = $state<HTMLDivElement | null>(null);
@@ -31,7 +32,7 @@
 {#key target}
   {#if target}
     <BitsMenu.Root open onOpenChange={(open) => { if (!open) onclose(); }}>
-      <BitsMenu.Content class="adm-action-menu context-menu" aria-label="Действия блока"
+      <BitsMenu.Content class="adm-action-menu context-menu" aria-label={label}
         customAnchor={anchor} strategy="fixed" {side} collisionPadding={4} sticky="always"
         preventScroll={false} preventOverflowTextSelection={false} bind:ref={menu}
         onOpenAutoFocus={(event) => focusMenu(event, menu)}

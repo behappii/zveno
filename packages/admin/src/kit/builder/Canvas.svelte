@@ -107,9 +107,8 @@
   }
 
   export function focusNode(id: string) {
-    const node = frame?.contentDocument?.querySelector<HTMLElement>(`[data-builder-id="${CSS.escape(id)}"]`);
-    node?.focus({ preventScroll: true });
-    return Boolean(node);
+    frame?.contentDocument?.querySelector<HTMLElement>(`[data-builder-id="${CSS.escape(id)}"]`)
+      ?.focus({ preventScroll: true });
   }
 
   function canRestoreFocus(element: HTMLElement) {
@@ -128,9 +127,10 @@
       if (firstBlock && canRestoreFocus(firstBlock)) firstBlock.focus({ preventScroll: true });
       return;
     }
-    if (selectedId !== id || !frame || !canRestoreFocus(frame) || focusNode(id)) return;
+    if (selectedId !== id || !frame || !canRestoreFocus(frame)) return;
+    focusNode(id);
 
-    // A duplicated block appears only after the iframe reloads.
+    // The action may change the block's position in the next iframe document.
     const controller = new AbortController();
     requestedFocus = { id, document, controller };
     const cancelOnInteraction = { capture: true, signal: controller.signal };
@@ -224,7 +224,8 @@
     if (!inner || inner.URL !== 'about:srcdoc') return;
 
     const request = requestedFocus;
-    const focusId = request?.document === document && request.id === selectedId ? request.id : savedFocus;
+    const revealFocus = request?.document === document && request.id === selectedId;
+    const focusId = revealFocus ? request.id : savedFocus;
     cancelFocusRequest();
 
     for (const control of inner.querySelectorAll('a, button, input, select, textarea, [tabindex], [contenteditable]')) {
@@ -326,7 +327,10 @@
     }, capture);
 
     frame?.contentWindow?.scrollTo(scroll.x, scroll.y);
-    if (focus && frame && canRestoreFocus(frame)) focus.focus({ preventScroll: true });
+    if (focus && frame && canRestoreFocus(frame)) {
+      focus.focus({ preventScroll: true });
+      if (revealFocus) focus.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    }
     savedFocus = null;
   }
 

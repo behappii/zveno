@@ -192,6 +192,28 @@ async function checkContextFocus(page: Page) {
   }
 }
 
+async function checkContextMove(page: Page) {
+  const canvas = page.frameLocator('iframe[title="Предпросмотр страницы"]');
+  const heading = canvas.getByRole('button', { name: 'Заголовок', exact: true }).last();
+  const menu = page.getByRole('menu', { name: 'Действия блока' });
+  const moveDown = menu.getByRole('menuitem', { name: 'Переместить блок ниже', exact: true });
+
+  await heading.press('Shift+F10');
+  await menu.waitFor();
+  if (!(await moveDown.evaluate(el => el === document.activeElement))) await page.keyboard.press('ArrowDown');
+  assert.ok(await moveDown.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Enter');
+  await menu.waitFor({ state: 'hidden' });
+
+  // The heading is now after the long paragraph.
+  const moved = heading.and(canvas.locator('section:last-child'));
+  await moved.waitFor();
+  assert.ok(await moved.evaluate(el => {
+    const bounds = el.getBoundingClientRect();
+    return el.matches(':focus') && bounds.bottom > 0 && bounds.top < window.innerHeight;
+  }), 'The moved heading must remain focused and intersect the canvas viewport');
+}
+
 const widths = [320, 390, 1280, 1440] as const;
 const scenarios = [
   { mode: 'page', viewports: widths },
@@ -366,6 +388,7 @@ for (const { mode, viewports } of scenarios) {
   try {
     await checkContextAutosave(page);
     await checkContextFocus(page);
+    await checkContextMove(page);
   } finally {
     await close();
   }
