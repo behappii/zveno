@@ -33,9 +33,13 @@ COPY --from=production-deps /app/node_modules/ ./node_modules/
 COPY package.json bun.lock cms.config.ts site.config.ts ./
 COPY LICENSE TRADEMARKS.md TRADEMARKS.ru.md THIRD_PARTY_NOTICES ./
 COPY packages/db/ ./packages/db/
+COPY packages/block-kit/ ./packages/block-kit/
 COPY packages/kernel/ ./packages/kernel/
 COPY packages/module-kit/ ./packages/module-kit/
 COPY packages/theme-kit/ ./packages/theme-kit/
+COPY modules/builder/package.json ./modules/builder/
+COPY modules/builder/src/ ./modules/builder/src/
+COPY modules/builder/migrations/ ./modules/builder/migrations/
 COPY modules/cms/package.json ./modules/cms/
 COPY modules/cms/src/ ./modules/cms/src/
 COPY modules/cms/migrations/ ./modules/cms/migrations/

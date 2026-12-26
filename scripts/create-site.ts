@@ -9,7 +9,7 @@ const templateFiles = [
   'compose.deploy.yml', 'docker-compose.yml', 'package.json', 'site.config.ts',
   'svelte.config.js', 'tsconfig.json', 'tsconfig.svelte.json',
 ];
-const sourceDirectories = ['design', 'scripts', 'tests', 'types'];
+const sourceDirectories = ['design', 'examples', 'scripts', 'tests', 'types'];
 const workspaceDirectories = ['modules', 'packages'];
 const templateDirectories = [...sourceDirectories, ...workspaceDirectories];
 const templateDocs = ['DEPLOYMENT', 'DESIGN', 'SITE_TRANSFER', 'THEME_AUTHORING']

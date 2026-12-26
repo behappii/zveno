@@ -15,6 +15,7 @@
   "include": [
     "site.config.ts",
     "cms.config.ts",
+    "examples/**/*.ts",
     "packages/**/*.ts",
     "modules/**/*.ts",
     "scripts/**/*.ts",

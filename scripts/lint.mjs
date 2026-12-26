@@ -1,7 +1,7 @@
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const roots = ['packages', 'modules', 'scripts', 'tests'];
+const roots = ['packages', 'modules', 'examples', 'scripts', 'tests'];
 const files = [];
 
 async function visit(path) {

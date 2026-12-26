@@ -33,6 +33,7 @@ test('create-site builds an independent source tree at a relative path with spac
     'tsconfig.svelte.json', 'scripts/cms.mjs', 'packages/db/migrations/0000_core.sql',
     'LICENSE', 'TRADEMARKS.md', 'THIRD_PARTY_NOTICES', 'design/fonts/OFL.txt',
     'modules/cms/migrations/0000_content.sql', 'design/system/tokens.css', 'docs/DEPLOYMENT.md',
+    'packages/block-kit/src/catalog.ts', 'examples/real-estate/index.ts',
   ]) await access(join(target, required));
   for (const suffix of ['.md', '.ru.md']) {
     const readme = await readFile(join(target, 'README' + suffix), 'utf8');
@@ -98,6 +99,7 @@ test('create-site refuses data directories that would remove required source', a
     { THEMES_DIR: 'packages/theme-default' },
     { UPLOADS_DIR: 'modules/cms' },
     { UPLOADS_DIR: 'packages/db/migrations' },
+    { UPLOADS_DIR: 'examples/real-estate' },
   ]) {
     const result = cli(root, ['create-site', 'broken'], launcher, env);
     assert.equal(result.status, 1, result.output);

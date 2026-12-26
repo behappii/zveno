@@ -47,6 +47,9 @@
         "vite": "^7.1.7",
       },
     },
+    "modules/builder": {
+      "name": "@zveno/builder",
+    },
     "modules/cms": {
       "name": "@zveno/cms",
     },
@@ -55,6 +58,9 @@
     },
     "packages/admin": {
       "name": "@zveno/admin",
+    },
+    "packages/block-kit": {
+      "name": "@zveno/block-kit",
     },
     "packages/db": {
       "name": "@zveno/db",
@@ -377,6 +383,10 @@
     "@xmldom/xmldom": ["@xmldom/xmldom@0.9.12", "", {}, "sha512-5AXjrcMClTryPe9LgZrygpB1lj7s0S9E0+W+AHaVKAVyHanafK86iPSvG5xHVSp/jC+VH1UXu0TAEmY279xH7A=="],
 
     "@zveno/admin": ["@zveno/admin@workspace:packages/admin"],
+
+    "@zveno/block-kit": ["@zveno/block-kit@workspace:packages/block-kit"],
+
+    "@zveno/builder": ["@zveno/builder@workspace:modules/builder"],
 
     "@zveno/cms": ["@zveno/cms@workspace:modules/cms"],
 
