@@ -8,11 +8,17 @@ import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 const [cli, server, flag] = process.argv.slice(2);
-assert(flag === undefined || flag === '--long');
+assert([undefined, '--long', '--concurrent'].includes(flag));
+const load = flag === '--concurrent' ? await import('./lib/benchmark-load.mjs') : null;
 const long = flag === '--long';
 assert(cli && server && process.env.BENCH_DATABASE_URL, 'Set BENCH_DATABASE_URL and pass the AOT CLI and server paths');
 const requests = 1000;
-const rounds = long ? 3 : 10;
+if (load) {
+  const db = new URL(process.env.BENCH_DATABASE_URL);
+  assert(['localhost', '127.0.0.1'].includes(db.hostname) && /^\/zveno_bench_\w+$/.test(db.pathname) && !db.search,
+    'Concurrent mode needs a new local zveno_bench_* database');
+}
+const rounds = long || load ? 3 : 10;
 const dir = await mkdtemp(join(tmpdir(), 'zveno-bench-'));
 const env = {
   PATH: process.env.PATH, DATABASE_URL: process.env.BENCH_DATABASE_URL,
@@ -69,6 +75,7 @@ async function measure(mode, round) {
   const migrateMs = performance.now() - start;
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Applied migrations for Zveno/);
+  if (load && round === 1 && mode.name === 'AOT') await load.seedLoad(env.DATABASE_URL);
   start = performance.now();
   const child = spawn(mode.server[0], mode.server.slice(1), { env, stdio: ['ignore', 'ignore', 'inherit'] });
   let spawnError;
@@ -86,6 +93,7 @@ async function measure(mode, round) {
     }
     const readyMs = performance.now() - start;
     assert.equal(JSON.parse(health).service, 'zveno-kernel');
+    if (load) return await load.concurrent(get, child.pid, mode.name, round);
     reference ??= await get('/blog');
     if (long) return await sustained(mode.name, round);
     for (let i = 0; i < 500; i++) assert.equal(await get('/blog'), reference);
@@ -104,8 +112,9 @@ try {
   const probe = createServer();
   await new Promise((resolve, reject) => probe.on('error', reject).listen(39751, env.HOST, resolve));
   await new Promise(resolve => probe.close(resolve));
+  if (load) await load.requireEmptyDatabase(env.DATABASE_URL);
   await cp(env.BUILTIN_THEME_DIR, join(env.THEMES_DIR, 'default', '1.0.0'), { recursive: true });
-  for (let round = long ? 1 : 0; round <= rounds; round++) {
+  for (let round = long || load ? 1 : 0; round <= rounds; round++) {
     for (const mode of round % 2 ? modes.toReversed() : modes) {
       const row = await measure(mode, round);
       if (round) samples[mode.name].push(row);
