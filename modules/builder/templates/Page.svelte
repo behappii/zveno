@@ -7,6 +7,10 @@
   $: title = props.builderPage?.title ?? props.entry?.title ?? props.site.name;
 </script>
 
+<svelte:head>
+  <link rel="stylesheet" href={`${props.assetBase}/builder.css`} />
+</svelte:head>
+
 <article data-template="builder/page">
   <h1>{title}</h1>
   <BuilderTree roots={props.builderPage?.roots ?? []} registry={builderComponents} locale={props.locale} assetBase={props.assetBase} />

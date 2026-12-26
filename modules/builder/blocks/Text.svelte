@@ -8,11 +8,4 @@
   $: text = typeof props.text === 'string' && props.text.trim() ? props.text : placeholder;
 </script>
 
-<p>{text}</p>
-
-<style>
-  p {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-</style>
+<p class="zv-builder-text">{text}</p>
