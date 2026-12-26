@@ -29,7 +29,8 @@ export function collectBlocks(modules: readonly ModuleDefinition[]): Catalog {
   return catalog;
 }
 
-export type CatalogItem = Pick<BuilderBlock, 'label' | 'category' | 'version' | 'fields'> & { key: string };
+export type CatalogItem = Pick<BuilderBlock, 'label' | 'category' | 'version' | 'fields' | 'target' | 'container'>
+  & { key: string };
 
 // Определения могут содержать дополнительные параметры модуля даже внутри групп и списков.
 function describeScalar(field: ScalarField): ScalarField {
@@ -57,7 +58,8 @@ function describeField(field: BlockField): BlockField {
 }
 
 export function describeCatalog(catalog: Catalog): CatalogItem[] {
-  return Array.from(catalog, ([key, { version, label, category, fields }]) => ({
+  return Array.from(catalog, ([key, { version, label, category, fields, target, container }]) => ({
     key, version, label, category, fields: fields.map(describeField),
+    ...(target && { target }), ...(container && { container }),
   }));
 }

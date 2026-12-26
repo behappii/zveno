@@ -6,10 +6,11 @@
   import { createPreviewRequester } from './preview.ts';
   import type { Width } from './Toolbar.svelte';
 
-  let { endpoint, document, title, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock }: {
+  let { endpoint, document, title, slug, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock }: {
     endpoint: string;
     document: BuilderDocument;
     title: string;
+    slug?: string;
     width: Width;
     selectedId: string | null;
     disabled: boolean;
@@ -32,6 +33,7 @@
   const preview = createPreviewRequester((input) => api.post<{ html: string }>(endpoint, input), (result) => {
     pending = result.pending;
     error = result.error ?? '';
+    if (slug && result.error) html = '';
     if (result.html !== undefined && result.html !== html) {
       const currentWindow = frame?.contentWindow;
       if (currentWindow && frame?.contentDocument?.URL === 'about:srcdoc') {
@@ -49,7 +51,7 @@
       html = '';
       return;
     }
-    const input = { document, title };
+    const input = { document, title, slug };
     pending = true;
     const timer = setTimeout(() => { void preview.request(input); }, 250);
     return () => {

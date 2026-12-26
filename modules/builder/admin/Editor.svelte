@@ -9,10 +9,11 @@
   import Inspector from './Inspector.svelte';
   import Layers from './Layers.svelte';
   import Library from './Library.svelte';
+  import Samples from './Samples.svelte';
   import Toolbar, { type Width } from './Toolbar.svelte';
   import { locate, subtreeIds } from './commands.ts';
   import type { DraggedBlock } from './drag.ts';
-  import { catalogPath, documentsPath, editableField, pagesPath, publicPath, type CatalogResponse } from './pages.ts';
+  import { availableBlocks, catalogPath, documentsPath, editableField, pagesPath, publicPath, type CatalogResponse } from './pages.ts';
   import { createEditorSession, type EditorSession } from './session.ts';
 
   let { params }: { params: { id: string } } = $props();
@@ -23,6 +24,7 @@
   let editor = $state<EditorSession>();
   let catalog = $state<CatalogResponse>();
   let record = $state<DocumentRecord>();
+  let slug = $state<string>();
   let loadError = $state('');
   let reloadError = $state('');
   let loadAttempt = $state(0);
@@ -61,6 +63,8 @@
       api.get<CatalogResponse>(catalogPath),
     ]).then(([document, descriptions]) => {
       if (!active) return;
+      descriptions.blocks = availableBlocks(descriptions, document);
+      slug = undefined;
       current = createEditorSession(document, {
         save: (input) => api.put<DocumentRecord>(`${url}/draft`, input),
         publish: (expectedRevision) => api.post<DocumentRecord>(`${url}/publish`, { expectedRevision }),
@@ -293,7 +297,7 @@
 {:else if editor && $editor && record && catalog}
   <div class="editor">
     <Toolbar {backButton} title={$editor.history.title} titleError={$editor.error?.fields?.title}
-      locale={record.locale} url={publicPath(record)} state={$editor.state} dirty={$editor.dirty}
+      locale={record.locale} url={publicPath(record, catalog, slug)} state={$editor.state} dirty={$editor.dirty}
       revision={$editor.revision} publishedRevision={$editor.publishedRevision} publishing={$editor.publishing}
       {disabled} {canPublish} {width} canUndo={Boolean($editor.history.past.length)} canRedo={Boolean($editor.history.future.length)}
       onwidth={(value) => { widthChosen = true; width = value; }} ontitle={(title) => editor?.rename(title)} onblur={() => editor?.endEdit()}
@@ -328,9 +332,18 @@
         <Layers {roots} selectedId={$editor.history.selectedId} beforeId={insertion?.beforeId} bind:this={layers}
           {disabled} {labelFor} onselect={(id) => editor?.select(id)} oninsert={openLibrary} ondropblock={dropBlock} />
       </div>
-      <Canvas endpoint={`${endpoint}/preview`} document={$editor.history.document} title={$editor.history.title} {width} {disabled}
-        selectedId={$editor.history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor?.select(id); }}
-        onfirst={() => openLibrary()} ondropblock={dropBlock} />
+      <div class="preview">
+        {#if record.kind === 'template'}
+          <Samples target={record.key} locale={record.locale} bind:slug />
+        {/if}
+        {#if record.kind === 'page' || slug}
+          {#key slug}
+            <Canvas endpoint={`${endpoint}/preview`} document={$editor.history.document} title={$editor.history.title} {slug} {width} {disabled}
+              selectedId={$editor.history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor?.select(id); }}
+              onfirst={() => openLibrary()} ondropblock={dropBlock} />
+          {/key}
+        {/if}
+      </div>
       <div class="properties">
         <Inspector node={selected?.node} block={selected && blocks.get(selected.node.type)} errors={selectedErrors}
           disabled={disabled || cannotEditSelection} canMoveUp={position > 0}
@@ -365,6 +378,8 @@
     background: var(--bg);
     min-width: 0;
   }
+
+  .preview { display: grid; min-width: 0; gap: var(--space-12); }
 
   .error-card {
     display: grid;

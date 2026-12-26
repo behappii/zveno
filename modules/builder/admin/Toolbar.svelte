@@ -49,7 +49,7 @@
     {@render backButton()}
     <div class="identity">
       <span class="zv-chip zv-chip--lang">{locale.toUpperCase()}</span>
-      {#if publishedRevision !== null}
+      {#if publishedRevision !== null && url}
         <a href={url} class="zv-link">{url}</a>
       {:else}
         <span>{url}</span>

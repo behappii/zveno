@@ -47,7 +47,7 @@ export async function renderDocument(input: RenderInput): Promise<PublicRenderRe
   const resolved = resolveImages(blocks, registry, files, locale);
   await Promise.all(available.map(async ({ block, rendered, definition }, index) => {
     rendered.props = resolved[index].props;
-    if (definition.load) rendered.data = await definition.load({ props: structuredClone(block.props), locale });
+    if (definition.load) rendered.data = await definition.load({ props: structuredClone(block.props), locale, query: {} });
   }));
 
   const props: TemplateProps = {

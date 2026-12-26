@@ -284,3 +284,32 @@ test('network failure leaves a dirty draft available for retry and blocks public
     session.dispose();
   }
 });
+
+test('the editor only offers compatible blocks and links to the selected localized example', async () => {
+  const template = { ...original, kind: 'template' as const, key: 'real-estate/property' };
+  const { availableBlocks, publicPath } = await import('../modules/builder/admin/pages.ts');
+  const block = { key: 'builder/heading', version: 1, category: 'Основные', label: 'Заголовок', fields: [] };
+  const price = { ...block, key: 'real-estate/price', target: template.key };
+  const catalog = {
+    blocks: [block, price, { ...price, key: 'shop/price', target: 'shop/product' }],
+    locales: ['ru', 'en'], defaultLocale: 'ru',
+    targets: [{ key: template.key, label: 'Квартира', path: '/properties/:slug' }],
+  };
+  assert.deepEqual(availableBlocks(catalog, template), [block, price]);
+  assert.deepEqual(availableBlocks(catalog, { ...template, kind: 'page' }), [block]);
+  assert.equal(publicPath(template, catalog), '');
+  assert.equal(publicPath(template, catalog, 'sea'), '/properties/sea');
+  assert.equal(publicPath({ ...template, locale: 'en' }, catalog, 'park'), '/en/properties/park');
+});
+
+test('a late sample preview cannot replace the selected property', async () => {
+  const sea = deferred<{ html: string }>();
+  const frames: string[] = [];
+  const preview = createPreviewRequester(async ({ slug }) => slug === 'sea' ? sea.promise : { html: String(slug) },
+    ({ html }) => { if (html) frames.push(html); });
+  const slow = preview.request({ ...original, slug: 'sea' });
+  await preview.request({ ...original, slug: 'park' });
+  sea.resolve({ html: 'sea' });
+  await slow;
+  assert.deepEqual(frames, ['park']);
+});
