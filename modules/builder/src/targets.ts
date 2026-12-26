@@ -1,0 +1,35 @@
+import { z } from 'zod';
+import type { Catalog } from '../../../packages/block-kit/src/catalog.ts';
+import type { BuilderTarget, ModuleDefinition } from '../../../packages/module-kit/src/index.ts';
+import type { DocumentSummary } from './store.ts';
+
+export type Targets = ReadonlyMap<string, BuilderTarget>;
+
+// One public URL segment, shared by the router, samples and preview.
+export const sampleSlug = z.string().max(100).regex(/^[\p{L}\p{N}_-]+$/u);
+
+export function collectTargets(modules: readonly ModuleDefinition[]): Targets {
+  const targets = new Map<string, BuilderTarget>();
+  const paths = new Map<string, string>();
+  for (const owner of modules) {
+    for (const target of owner.builder?.targets ?? []) {
+      const key = owner.name + '/' + target.name;
+      if (!/^[a-z][a-z0-9-]*$/.test(target.name)) throw new Error('Invalid builder target: ' + key);
+      if (targets.has(key)) throw new Error('Duplicate builder target: ' + key);
+      // A single fixed prefix leaves /:locale/... unambiguous in every site language.
+      const { path } = target;
+      if (!/^\/[a-z][a-z0-9-]*\/:slug$/.test(path) || /^\/(pages|api|admin|themes|media)\//.test(path)) {
+        throw new Error(`Invalid builder target path for ${key}: ${path}`);
+      }
+      if (paths.has(path)) throw new Error(`Duplicate builder target path ${path}: ${paths.get(path)}, ${key}`);
+      paths.set(path, key);
+      targets.set(key, target);
+    }
+  }
+  return targets;
+}
+
+export function documentCatalog(catalog: Catalog, document?: Pick<DocumentSummary, 'kind' | 'key'>): Catalog {
+  const key = document?.kind === 'template' ? document.key : undefined;
+  return new Map([...catalog].filter(([, block]) => !block.target || block.target === key));
+}

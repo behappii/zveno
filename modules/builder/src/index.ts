@@ -9,6 +9,7 @@ import { registerBuilderPublic } from './public.ts';
 import { builderMigrations } from './schema.ts';
 import { PostgresBuilderStore } from './store-postgres.ts';
 import type { BuilderStore } from './store.ts';
+import { collectTargets } from './targets.ts';
 
 export function withBuilder(
   modules: readonly ModuleDefinition[],
@@ -35,14 +36,15 @@ export function withBuilder(
     blocks: builderComponents,
     builder: { blocks: builderBlocks },
     register(app, context) {
-      registerBuilderApi(app, context, storeFor(context), catalog);
+      registerBuilderApi(app, context, storeFor(context), catalog, targets);
     },
     public(app, context) {
-      return registerBuilderPublic(app, context, storeFor(context), catalog);
+      return registerBuilderPublic(app, context, storeFor(context), catalog, targets);
     },
   });
   const siteModules = [...modules.map((owner) => owner.builder?.activate?.(owner) ?? owner), module];
   const catalog = collectBlocks(siteModules);
+  const targets = collectTargets(siteModules);
   const storeFor = (context: ModuleContext): BuilderStore =>
     options.store ?? new PostgresBuilderStore(context.db as Database);
   return siteModules;

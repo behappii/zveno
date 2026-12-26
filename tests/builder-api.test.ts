@@ -52,7 +52,8 @@ test('requires a builder permission before reading or mutating documents', async
   assert.equal(catalog.statusCode, 200, catalog.body);
   const { blocks, locales, defaultLocale } = catalog.json();
   assert.deepEqual(blocks.map((block: { key: string }) => block.key).sort(), [
-    'builder/button', 'builder/heading', 'builder/text', 'real-estate/catalog',
+    'builder/button', 'builder/column', 'builder/columns', 'builder/heading', 'builder/section', 'builder/text',
+    'real-estate/catalog', 'real-estate/filter', 'real-estate/gallery', 'real-estate/price',
   ]);
   assert.deepEqual(locales, ['ru', 'ja']);
   assert.equal(defaultLocale, 'ru');
@@ -128,13 +129,14 @@ test('publishes the selected revision and rejects concurrent and stale edits', a
   assert.equal((await app.inject({ url: documentsUrl + '/2147483648', headers: editor.headers })).statusCode, 400);
 });
 
-test('the page API keeps templates and pages in a removed locale inaccessible', async (t) => {
+test('the API keeps unavailable targets and documents in a removed locale inaccessible', async (t) => {
   const store = new MemoryBuilderStore();
   const { app, login } = await fixture(store);
   t.after(() => app.close());
   const { headers, user } = await login('admin@zveno.local');
   const records = [
-    await store.create({ ...page, kind: 'template', key: 'real-estate/property' }, user.id),
+    await store.create({ ...page, kind: 'template', key: 'removed/property' }, user.id),
+    await store.create({ ...page, kind: 'template', key: 'real-estate/property', locale: 'en' }, user.id),
     await store.create({ ...page, locale: 'en' }, user.id),
   ];
   const list = await app.inject({ url: documentsUrl, headers });
@@ -162,7 +164,8 @@ test('validates document fields, syntax, form sizes and UTF-16 before writing', 
   });
   const document = (patch: Partial<BuilderNode>) => ({ schemaVersion: 1, roots: [{ ...heading, ...patch }] });
   const invalidCases: Array<[Record<string, unknown>, string]> = [
-    [{ kind: 'template' }, 'kind'],
+    [{ kind: 'layout' }, 'kind'],
+    [{ kind: 'template' }, 'key'],
     [{ key: 'a--b' }, 'key'],
     [{ key: 'a\n' }, 'key'],
     [{ key: 'x'.repeat(101) }, 'key'],

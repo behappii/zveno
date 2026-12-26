@@ -7,6 +7,7 @@ import {
 } from '../../../packages/block-kit/src/document.ts';
 import { ApiError, MAX_DB_INTEGER, type ModuleContext } from '../../../packages/module-kit/src/index.ts';
 import { missingDocument, staleDocument, type BuilderStore, type DocumentSummary } from './store.ts';
+import { documentCatalog, sampleSlug, type Targets } from './targets.ts';
 
 const integer = z.number().int().positive().max(MAX_DB_INTEGER);
 const idParams = z.object({ id: z.string().regex(/^[1-9][0-9]*$/).transform(Number).pipe(integer) });
@@ -69,31 +70,36 @@ function validatedDocument(input: unknown, catalog: Catalog, previous?: BuilderD
   }
 }
 
-export function registerBuilderApi(app: FastifyInstance, context: ModuleContext, store: BuilderStore, catalog: Catalog) {
+export function registerBuilderApi(
+  app: FastifyInstance, context: ModuleContext, store: BuilderStore, catalog: Catalog, targets: Targets,
+) {
   const { auth, site, htmlCache } = context;
   const routes = app.withTypeProvider<ZodTypeProvider>();
   const canEdit = { onRequest: auth.requirePermission('builder.edit') };
   const canPublish = { onRequest: auth.requirePermission('builder.publish') };
   const createBody = z.strictObject({
-    kind: z.literal('page'),
-    key: pageKey,
+    kind: z.enum(['page', 'template']),
+    key: z.string(),
     locale: z.enum(site.locales),
     title: builderTitle,
     document: z.unknown(),
+  }).refine(input => input.kind === 'page' ? pageKey.safeParse(input.key).success : targets.has(input.key), {
+    path: ['key'], message: 'Проверьте адрес страницы или выберите доступный шаблон.',
   });
   const blocks = describeCatalog(catalog);
+  const descriptions = Array.from(targets, ([key, { label, path }]) => ({ key, label, path }));
 
   app.addHook('onRequest', async (_request, reply) => {
     reply.header('Cache-Control', 'no-store');
   });
 
-  function availablePage({ kind, locale }: Pick<DocumentSummary, 'kind' | 'locale'>) {
-    return kind === 'page' && site.locales.includes(locale);
+  function availableDocument({ kind, key, locale }: DocumentSummary) {
+    return site.locales.includes(locale) && (kind === 'page' || targets.has(key));
   }
 
   async function get(id: number) {
     const record = await store.get(id);
-    if (!record || !availablePage(record)) throw missingDocument();
+    if (!record || !availableDocument(record)) throw missingDocument();
     return record;
   }
 
@@ -103,9 +109,23 @@ export function registerBuilderApi(app: FastifyInstance, context: ModuleContext,
     return record;
   }
 
-  routes.get('/catalog', canEdit, async () => ({ blocks, locales: site.locales, defaultLocale: site.defaultLocale }));
+  routes.get('/catalog', canEdit, async () => ({
+    blocks, targets: descriptions, locales: site.locales, defaultLocale: site.defaultLocale,
+  }));
+  routes.get('/targets/:module/:name/samples', {
+    ...canEdit,
+    schema: {
+      params: z.object({ module: z.string(), name: z.string() }),
+      querystring: z.strictObject({ locale: z.enum(site.locales).default(site.defaultLocale) }),
+    },
+  }, async ({ params, query }) => {
+    const target = targets.get(params.module + '/' + params.name);
+    if (!target) throw missingDocument();
+    const samples = await target.samples(query.locale);
+    return { samples: samples.filter(item => sampleSlug.safeParse(item.slug).success).map(({ slug, label }) => ({ slug, label })) };
+  });
   routes.get('/documents', canEdit, async () => ({
-    documents: (await store.list()).filter(availablePage),
+    documents: (await store.list()).filter(availableDocument),
   }));
   routes.get('/documents/:id', { ...canEdit, schema: { params: idParams } }, async (request) => get(request.params.id));
 
@@ -113,7 +133,7 @@ export function registerBuilderApi(app: FastifyInstance, context: ModuleContext,
     ...canEdit, bodyLimit: MAX_BUILDER_DOCUMENT_BYTES, schema: { body: createBody },
   }, async (request, reply) => {
     const { document: submitted, ...input } = request.body;
-    const document = validatedDocument(submitted, catalog);
+    const document = validatedDocument(submitted, documentCatalog(catalog, input));
     const created = await store.create({ ...input, document }, request.user!.id);
     return reply.code(201).send(created);
   });
@@ -124,7 +144,7 @@ export function registerBuilderApi(app: FastifyInstance, context: ModuleContext,
     const { id } = request.params;
     const { expectedRevision, document: submitted, title } = request.body;
     const current = await getDraft(id, expectedRevision);
-    const document = validatedDocument(submitted, catalog, current.document);
+    const document = validatedDocument(submitted, documentCatalog(catalog, current), current.document);
     return store.save(id, expectedRevision, document, title, request.user!.id);
   });
 
@@ -134,7 +154,7 @@ export function registerBuilderApi(app: FastifyInstance, context: ModuleContext,
     const { id } = request.params;
     const { expectedRevision } = request.body;
     const current = await getDraft(id, expectedRevision);
-    requireValidBuilderDocument(current.document, catalog);
+    requireValidBuilderDocument(current.document, documentCatalog(catalog, current));
     const published = await store.publish(id, expectedRevision, request.user!.id);
     htmlCache?.invalidate();
     return published;
