@@ -3,7 +3,7 @@
 **English** · [Русский](THEME_AUTHORING.ru.md)
 
 Start from Plain, test your theme on a staging site and deliver a ZIP with
-the compiled server renderer. You need the Zveno source, Bun 1.4.4 and
+the compiled server renderer. You need the Zveno source, Bun 1.5.0 and
 `unzip` to inspect the archive. Follow the [quick start](../README.md#quick-start)
 to prepare the test site.
 

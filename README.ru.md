@@ -29,7 +29,7 @@ git clone https://github.com/behappii/zveno.git
 cd zveno
 ```
 
-Установите Bun 1.4.4 и подготовьте отдельную базу PostgreSQL 17 для этого
+Установите Bun 1.5.0 и подготовьте отдельную базу PostgreSQL 17 для этого
 сайта. Укажите название и подключённые модули в [site.config.ts](site.config.ts),
 языки в [cms.config.ts](cms.config.ts). Типы контента и таксономии определены
 в [конфигурации модуля CMS](modules/cms/src/config.ts).

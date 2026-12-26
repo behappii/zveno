@@ -2,7 +2,7 @@
 
 **English** · [Русский](DEPLOYMENT.ru.md)
 
-Compose runs one Bun 1.4.4 process and PostgreSQL 17. A reverse proxy on
+Compose runs one Bun 1.5.0 process and PostgreSQL 17. A reverse proxy on
 the host terminates HTTPS. PostgreSQL is available on the Compose network.
 Zveno publishes its port on the host's IPv4 loopback interface.
 

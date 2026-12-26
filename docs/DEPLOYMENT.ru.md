@@ -2,7 +2,7 @@
 
 [English](DEPLOYMENT.md) · **Русский**
 
-Compose запускает один процесс Bun 1.4.4 и PostgreSQL 17. HTTPS завершает
+Compose запускает один процесс Bun 1.5.0 и PostgreSQL 17. HTTPS завершает
 обратный прокси на хосте. PostgreSQL доступна в сети Compose, а порт Zveno
 опубликован на IPv4 loopback хоста.
 

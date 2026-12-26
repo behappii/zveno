@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.4-debian AS workspaces
+FROM oven/bun:1.5.0-debian AS workspaces
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
 COPY packages/ ./packages/
@@ -21,7 +21,7 @@ RUN bun run theme:build packages/theme-default \
 FROM workspaces AS production-deps
 RUN bun install --frozen-lockfile --production
 
-FROM oven/bun:1.4.4-debian AS runtime
+FROM oven/bun:1.5.0-debian AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \

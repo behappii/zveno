@@ -4,7 +4,7 @@
 
 ## Quick start
 
-Install Bun 1.4.4 and create a dedicated PostgreSQL 17 database for the site.
+Install Bun 1.5.0 and create a dedicated PostgreSQL 17 database for the site.
 Set the site name and enabled modules in [site.config.ts](../../site.config.ts).
 Set locales in [cms.config.ts](../../cms.config.ts). The [CMS configuration](../../modules/cms/src/config.ts)
 defines pages, posts, categories and tags.
