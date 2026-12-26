@@ -6,14 +6,14 @@
   import down from '../../../design/icons/chevron-down.svg';
   import { editableField } from './pages.ts';
 
-  let { node, block, disabled, errors, canMoveUp, canMoveDown, canDuplicate, onfield, onblur, onmove, onduplicate, onremove }: {
+  let { node, block, disabled, errors, canMoveUp, canMoveDown, canChangeSubtree, onfield, onblur, onmove, onduplicate, onremove }: {
     node: BuilderNode | undefined;
     block: CatalogItem | undefined;
     disabled: boolean;
     errors: Record<string, string>;
     canMoveUp: boolean;
     canMoveDown: boolean;
-    canDuplicate: boolean;
+    canChangeSubtree: boolean;
     onfield: (name: string, value: string | boolean, grouped: boolean) => void;
     onblur: () => void;
     onmove: (delta: -1 | 1) => void;
@@ -62,10 +62,14 @@
         <p class="adm-error" role="alert">{errors['']}</p>
       {/if}
       <div class="actions">
-        {#if canDuplicate}
+        {#if canChangeSubtree}
           <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" {disabled} onclick={onduplicate}>Дублировать</button>
         {/if}
-        <button class="zv-btn zv-btn--admin zv-btn--danger" type="button" {disabled} onclick={onremove}>Удалить</button>
+        <button class="zv-btn zv-btn--admin zv-btn--danger" type="button" disabled={disabled || !canChangeSubtree}
+          aria-describedby={!canChangeSubtree ? 'builder-remove-unavailable' : undefined} onclick={onremove}>Удалить</button>
+        {#if !canChangeSubtree}
+          <p class="adm-notice" id="builder-remove-unavailable">Для удаления нужны модули, которые поддерживают все блоки в этой части страницы.</p>
+        {/if}
       </div>
     {/key}
   {:else}
@@ -100,6 +104,8 @@
     min-width: 0;
     width: 100%;
   }
+
+  .actions p { flex-basis: 100%; }
 
   .actions {
     display: flex;

@@ -1,8 +1,8 @@
 import { writable } from 'svelte/store';
-import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
+import type { BuilderDocument, BuilderNode } from '../../../packages/block-kit/src/document.ts';
 import { ApiFailure } from '../../../packages/admin/src/lib/api.ts';
 import type { DocumentRecord } from '../src/store.ts';
-import { createHistory, endEdit, redo, rename, runCommand, undo, type Command, type History } from './commands.ts';
+import { createHistory, endEdit, locate, redo, rename, runCommand, undo, type Command, type History } from './commands.ts';
 
 export type DraftInput = { document: BuilderDocument; title: string; expectedRevision: number };
 export type EditorTransport = {
@@ -13,7 +13,9 @@ export type EditorTransport = {
 type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'conflict';
 type SessionError = { message: string; fields?: Record<string, string> };
 
-export function createEditorSession(record: DocumentRecord, transport: EditorTransport, delay = 1000) {
+export function createEditorSession(
+  record: DocumentRecord, transport: EditorTransport, blocks: ReadonlyMap<string, { version: number }>, delay = 1000,
+) {
   let history = createHistory(record.document, record.title);
   let acknowledged = record;
   let publishing = false;
@@ -65,20 +67,25 @@ export function createEditorSession(record: DocumentRecord, transport: EditorTra
     const input = { document, title, expectedRevision: acknowledged.revision };
     error = null;
     inFlight = Promise.resolve().then(async () => {
-      let success = false;
+      let continueSaving = false;
       try {
         const response = await transport.save(input);
         // Keep the exact local snapshot. The server may normalize metadata.
         acknowledged = { ...response, document, title };
-        success = true;
+        continueSaving = true;
         return true;
       } catch (cause) {
+        if (cause instanceof ApiFailure && (cause.status === 400 || cause.status === 413) && differs(input)) {
+          // A validation response applies to the submitted snapshot. Save the newer one independently.
+          continueSaving = true;
+          return true;
+        }
         failed(cause);
         return false;
       } finally {
         inFlight = undefined;
         emit();
-        if (success && !publishing && timer === undefined && differs(acknowledged)) void saveDraft();
+        if (continueSaving && !publishing && timer === undefined && differs(acknowledged)) void saveDraft();
       }
     });
     emit();
@@ -114,9 +121,35 @@ export function createEditorSession(record: DocumentRecord, transport: EditorTra
     return true;
   }
 
+  function knownVersion(node: BuilderNode) {
+    return blocks.get(node.type)?.version === node.version;
+  }
+
+  function knownSubtree(node: BuilderNode): boolean {
+    return knownVersion(node) && (node.children ?? []).every(knownSubtree);
+  }
+
+  function canChangeSubtree(id: string) {
+    const { roots } = history.document;
+    const source = locate(roots, id);
+    if (!source || !knownSubtree(source.node)) return false;
+    let parentId = source.parentId;
+    while (parentId) {
+      const parent = locate(roots, parentId);
+      if (!parent || !knownVersion(parent.node)) return false;
+      parentId = parent.parentId;
+    }
+    return true;
+  }
+
   return {
     subscribe: store.subscribe,
-    command: (command: Command, group?: string) => change(runCommand(history, command, group)),
+    canChangeSubtree,
+    command(command: Command, group?: string) {
+      // The server can only preserve unavailable data from the preceding revision.
+      if ((command.kind === 'remove' || command.kind === 'duplicate') && !canChangeSubtree(command.id)) return;
+      change(runCommand(history, command, group));
+    },
     select: (selectedId: string | null) => change({ ...endEdit(history), selectedId }),
     endEdit: () => change(endEdit(history)),
     rename: (title: string) => change(rename(history, title)),

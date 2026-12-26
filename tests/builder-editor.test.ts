@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { get } from 'svelte/store';
-import type { BuilderDocument, BuilderNode } from '../packages/block-kit/src/document.ts';
+import { validateDocument, type BuilderDocument, type BuilderNode } from '../packages/block-kit/src/document.ts';
+import type { Catalog } from '../packages/block-kit/src/catalog.ts';
 import { ApiFailure } from '../packages/admin/src/lib/api.ts';
 import {
   apply, createHistory, runCommand, undo, redo, endEdit,
@@ -15,6 +16,15 @@ const heading: BuilderNode = { id: id(1), type: 'builder/heading', version: 1, p
 const unknown: BuilderNode = {
   id: id(2), type: 'unavailable/card', version: 3, props: { data: { values: ['A', 1, false] } },
 };
+const catalog: Catalog = new Map([
+  [heading.type, {
+    name: 'heading', label: 'Заголовок', category: 'Основные', version: 1,
+    fields: [{ type: 'text', name: 'text', label: 'Текст заголовка' }],
+  }],
+  ['builder/group', {
+    name: 'group', label: 'Группа', category: 'Основные', version: 1, fields: [], container: true,
+  }],
+]);
 const initial: BuilderDocument = { schemaVersion: 1, roots: [heading, unknown] };
 const original: DocumentRecord = {
   id: 1, kind: 'page', key: 'hello', locale: 'ru', title: 'Привет',
@@ -96,7 +106,7 @@ test('autosave serializes edits during a save, and publication uses the last sav
       publications.push(revision);
       return { ...saved(drafts.at(-1)!), publishedRevision: revision };
     },
-  }, 0);
+  }, catalog, 0);
   try {
     session.command(update('Первый'));
     const first = await started.promise;
@@ -115,6 +125,45 @@ test('autosave serializes edits during a save, and publication uses the last sav
   }
 });
 
+for (const { status, retryFails, state } of [
+  { status: 400, retryFails: false, state: 'saved' },
+  { status: 400, retryFails: true, state: 'error' },
+  { status: 409, retryFails: false, state: 'conflict' },
+]) {
+  test(`autosave handles a newer edit after error ${status} with final state ${state}`, async () => {
+    const started = deferred<void>();
+    const failFirst = deferred<void>();
+    const drafts: DraftInput[] = [];
+    const session = createEditorSession(original, {
+      async save(input) {
+        drafts.push(input);
+        if (drafts.length === 1) {
+          started.resolve();
+          await failFirst.promise;
+          throw new ApiFailure(status, status === 409 ? 'conflict' : 'validation_failed', 'Ошибка');
+        }
+        if (retryFails) throw new ApiFailure(400, 'validation_failed', 'Проверьте исправленное значение.');
+        return saved(input);
+      },
+      publish: noPublish,
+    }, catalog, 0);
+    try {
+      session.command(update('Неверное значение'));
+      await started.promise;
+      session.command(update('Исправленное значение'));
+      await new Promise<void>((done) => setTimeout(done, 0));
+      failFirst.resolve();
+      await new Promise<void>((done) => setTimeout(done, 0));
+
+      assert.deepEqual(drafts.map(({ document }) => document.roots[0].props.text),
+        status === 400 ? ['Неверное значение', 'Исправленное значение'] : ['Неверное значение']);
+      assert.equal(get(session).state, state);
+    } finally {
+      session.dispose();
+    }
+  });
+}
+
 test('an edit undone to the original snapshot during autosave is saved again after the first response', async () => {
   const complete = deferred<DocumentRecord>();
   const started = deferred<DraftInput>();
@@ -128,7 +177,7 @@ test('an edit undone to the original snapshot during autosave is saved again aft
       }
       return saved(input);
     }, publish: noPublish,
-  });
+  }, catalog);
   try {
     session.command(update('Новый текст'));
     const saving = session.flush();
@@ -138,6 +187,39 @@ test('an edit undone to the original snapshot during autosave is saved again aft
     complete.resolve(saved(first));
     assert.equal(await saving, true);
     assert.deepEqual(drafts.map(({ document }) => document.roots[0].props.text), ['Новый текст', 'Привет']);
+  } finally {
+    session.dispose();
+  }
+});
+
+test('saving a removal and undoing it preserves unavailable blocks and their ancestors', async () => {
+  const group: BuilderNode = {
+    id: id(3), type: 'builder/group', version: 1, props: {},
+    children: [{ ...heading, id: id(4), version: 2 }],
+  };
+  const document = { ...initial, roots: [heading, unknown, group] };
+  let server = { ...original, document };
+  const session = createEditorSession(server, {
+    async save(input) {
+      const issues = validateDocument(input.document, catalog, server.document);
+      if (issues.length) throw new ApiFailure(400, issues[0].code, issues[0].code);
+      server = saved(input);
+      return server;
+    },
+    publish: noPublish,
+  }, catalog);
+  try {
+    session.command({ kind: 'remove', id: unknown.id });
+    session.command({ kind: 'remove', id: group.id });
+    session.command({ kind: 'remove', id: heading.id });
+    assert.equal(await session.flush(), true);
+    const persistedWithoutHeading = server.document;
+    session.undo();
+    session.undo();
+    session.undo();
+    assert.equal(await session.flush(), true);
+    assert.deepEqual(persistedWithoutHeading.roots, [unknown, group]);
+    assert.deepEqual(server.document, document);
   } finally {
     session.dispose();
   }
@@ -155,8 +237,8 @@ test('a concurrent tab keeps local changes on conflict until an explicit reload'
     },
     publish: noPublish,
   };
-  const editor = createEditorSession(original, transport);
-  const otherTab = createEditorSession(original, transport);
+  const editor = createEditorSession(original, transport, catalog);
+  const otherTab = createEditorSession(original, transport, catalog);
   try {
     editor.command(update('Сервер'));
     assert.equal(await editor.flush(), true);
@@ -186,7 +268,7 @@ test('network failure leaves a dirty draft available for retry and blocks public
       return saved(input);
     },
     async publish() { published = true; return original; },
-  });
+  }, catalog);
   try {
     session.command(update('Локальный текст'));
     assert.equal(await session.publish(), false);

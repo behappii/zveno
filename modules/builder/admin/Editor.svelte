@@ -39,6 +39,7 @@
   const position = $derived(selected ? selected.siblings.indexOf(selected.node) : -1);
   const disabled = $derived(Boolean($editor?.publishing || reloading || !canEdit));
   const cannotEditSelection = $derived(blockedByAncestor(selected?.parentId));
+  const canChangeSelection = $derived(Boolean(selected && editor?.canChangeSubtree(selected.node.id)));
   const selectedErrors = $derived(selected ? errorsAt(selected.path, $editor?.error?.fields) : {});
   const insertionNode = $derived(insertion?.beforeId ? locate(roots, insertion.beforeId)?.node : undefined);
   const insertionLabel = $derived(!insertion ? null
@@ -62,7 +63,7 @@
       current = createEditorSession(document, {
         save: (input) => api.put<DocumentRecord>(`${url}/draft`, input),
         publish: (expectedRevision) => api.post<DocumentRecord>(`${url}/publish`, { expectedRevision }),
-      });
+      }, new Map(descriptions.blocks.map((block) => [block.key, block])));
       record = document;
       catalog = descriptions;
       editor = current;
@@ -127,10 +128,6 @@
 
   function knownVersion(node: BuilderNode) {
     return blocks.get(node.type)?.version === node.version;
-  }
-
-  function canDuplicate(node: BuilderNode): boolean {
-    return knownVersion(node) && (node.children ?? []).every(canDuplicate);
   }
 
   function initialProps({ fields }: CatalogItem) {
@@ -211,14 +208,14 @@
   }
 
   function duplicate() {
-    if (!selected || disabled || cannotEditSelection || !canDuplicate(selected.node)) return;
+    if (!selected || disabled || !canChangeSelection) return;
     const ids = subtreeIds(selected.node).map(() => crypto.randomUUID());
     editor?.command({ kind: 'duplicate', id: selected.node.id, ids });
     void focusNode(ids[0]);
   }
 
   function remove() {
-    if (!selected || disabled || cannotEditSelection) return;
+    if (!selected || disabled || !canChangeSelection) return;
     const next = selected.siblings[position + 1] ?? selected.siblings[position - 1];
     editor?.command({ kind: 'remove', id: selected.node.id });
     if (next) {
@@ -316,7 +313,7 @@
         <Inspector node={selected?.node} block={selected && blocks.get(selected.node.type)} errors={selectedErrors}
           disabled={disabled || cannotEditSelection} canMoveUp={position > 0}
           canMoveDown={Boolean(selected && position < selected.siblings.length - 1)}
-          canDuplicate={Boolean(selected && canDuplicate(selected.node))} onfield={editField}
+          canChangeSubtree={canChangeSelection} onfield={editField}
           onblur={() => editor?.endEdit()} onmove={move} onduplicate={duplicate} onremove={remove} />
       </div>
     </div>
