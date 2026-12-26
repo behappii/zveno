@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { Database } from '../../../../packages/db/src/index.ts';
 import type { PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
 import { taxonomies } from '../config.ts';
-import { publicPath, slugPattern, taxonomyPath } from '../paths.ts';
+import { maxTermSlugLength, publicPath, slugPattern, taxonomyPath } from '../paths.ts';
 import { entries, revisions, terms } from '../schema.ts';
 import { renderCms, sendCmsHtml } from './render.ts';
 import { registerLocalizedPublicRoute } from './routes.ts';
@@ -17,9 +17,10 @@ export function registerTaxonomyRoutes(app: FastifyInstance, context: PublicModu
   const { locales, defaultLocale } = context.site;
   for (const taxonomy of taxonomies) {
     registerLocalizedPublicRoute(app, {
-      method: 'GET', path: `/${taxonomy.name}/:slug`, locales, defaultLocale,
+      // Fastify limits named parameters to 100 characters. Validate the entire suffix here.
+      method: 'GET', path: `/${taxonomy.name}/*`, locales, defaultLocale,
       async handler(request, reply, locale) {
-        const { slug } = request.params as { slug: string };
+        const slug = (request.params as { '*': string })['*'];
         const rawPage = (request.query as { page?: string }).page;
         const page = rawPage === undefined ? 1 : typeof rawPage === 'string' && /^\d+$/.test(rawPage) ? Number(rawPage) : NaN;
         const offset = (page - 1) * perPage;
@@ -29,7 +30,7 @@ export function registerTaxonomyRoutes(app: FastifyInstance, context: PublicModu
           entry: null, site: context.site,
           settings: siteData.values, menus: siteData.menus, locale, assetBase: theme.assetBase,
         };
-        const archive = slugPattern.test(slug) && page >= 1 && Number.isSafeInteger(offset)
+        const archive = slug.length <= maxTermSlugLength && slugPattern.test(slug) && page >= 1 && Number.isSafeInteger(offset)
           ? await db.transaction(async (tx) => {
             const [term] = await tx.select().from(terms).where(and(
               eq(terms.taxonomy, taxonomy.name), eq(terms.locale, locale), eq(terms.slug, slug),

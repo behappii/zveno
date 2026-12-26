@@ -178,6 +178,30 @@ test('revision images remain in use and missing files prevent restoration', asyn
   assert.deepEqual((await call('GET', `/entries/${entry.id}`)).json(), cleared);
 });
 
+test('restore rejects invalid numeric media references in unknown blocks before querying storage', async () => {
+  const editor = { id: 2, role: 'editor' } as const;
+  const verified: number[] = [];
+  const { service, commands } = createEntryOperations({
+    store: new MemoryEntryStore(), types: contentTypes, blocks: createBlockRegistry([]),
+    locales: ['ru'], defaultLocale: 'ru',
+    media: { async exists(ids, options) {
+      if (options?.verifyFiles) verified.push(...ids);
+      return new Set(ids);
+    } },
+  });
+  const editorial = createEditorialCommands(commands);
+  for (const [index, props] of [{ mediaId: 2147483648 }, { imageMediaId: 1.75 }, { mediaId: 0 }, { mediaId: -1 }].entries()) {
+    const entry = await service.create(editor, {
+      type: 'post', locale: 'ru', slug: `invalid-${index}`, title: 'Архив', data: {},
+      blocks: [{ type: 'future', version: 7, props }],
+    });
+    const { id } = (await editorial.revisionList(editor, entry.id)).items[0];
+    await assert.rejects(() => editorial.restore(editor, entry.id, id, entry.updatedAt.toISOString()), { status: 422 });
+    assert.equal((await editorial.revisionList(editor, entry.id)).total, 1);
+  }
+  assert.deepEqual(verified, []);
+});
+
 for (const action of ['update', 'publish'] as const) {
   test(`restore rechecks permissions and version after a concurrent ${action} during file verification`, async () => {
     const author = { id: 1, role: 'author' } as const;

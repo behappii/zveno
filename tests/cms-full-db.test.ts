@@ -223,6 +223,10 @@ test('default CMS publishes posts, translations, category and tag archives with 
   assert.ok(enCategory.html.includes('href="/en/blog/english-release"'));
   assert.ok(enCategory.html.includes('href="/category/news"'));
   assert.equal((await f.app.inject('/en/category/news')).statusCode, 404);
+  const longSlug = 'a'.repeat(200);
+  await f.write<Term>('PATCH', `/terms/${foreignCategory.id}`, { slug: longSlug });
+  assert.ok((await f.render(`/en/category/${longSlug}`)).html.includes('href="/en/blog/english-release"'));
+  assert.equal((await f.app.inject(`/en/category/${longSlug}/extra`)).statusCode, 404);
   const usedTerm = await f.call('DELETE', `/terms/${tag.id}`);
   assert.equal(usedTerm.statusCode, 409, usedTerm.body);
 });

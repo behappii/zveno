@@ -10,6 +10,7 @@ function isReservedNamespace(segment: string): boolean {
 }
 
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const maxTermSlugLength = 200;
 
 // Страница с таким адресом недостижима: адрес занят архивом, служебным разделом
 // или читается маршрутизатором как код языка (любые две латинские буквы).

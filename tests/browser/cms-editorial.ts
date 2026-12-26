@@ -169,6 +169,9 @@ async function checkTerms(page: Page) {
   assert.deepEqual((await creation).postDataJSON(), { name: 'Обзор', slug: 'obzor', parentId: null, locale: 'ru', taxonomy: 'tag' });
   await page.getByRole('link', { name: 'Обзор' }).click();
   await page.getByRole('link', { name: 'Добавить перевод' }).click();
+  await page.waitForURL(/\/terms\/4\/translate$/);
+  await page.goto(`${page.url()}/`);
+  assert.equal(await page.getByRole('textbox', { name: 'Название' }).inputValue(), '');
   await page.getByRole('textbox', { name: 'Название' }).fill('Review');
   const translation = posted(page, '/api/cms/terms/4/translations');
   await page.getByRole('button', { name: 'Сохранить' }).click();

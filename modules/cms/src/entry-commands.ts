@@ -1,4 +1,4 @@
-import { ApiError } from '../../../packages/module-kit/src/index.ts';
+import { ApiError, MAX_DB_INTEGER } from '../../../packages/module-kit/src/index.ts';
 import { upgradeBlocks } from './blocks/registry.ts';
 import { assertEditToken, type CmsMutationTransaction } from './entries/mutations.ts';
 import type { Actor, EntryCommands } from './entries/service.ts';
@@ -100,6 +100,11 @@ export function createEditorialCommands(commands: EntryCommands) {
       const fields: Fields = {};
       const blocks = upgradeBlocks(blockRegistry, snapshot.blocks, { entryId: id, log });
       const ids = revisionMediaIds(snapshot, blocks);
+      if (ids.some((id) => !Number.isInteger(id) || id < 1 || id > MAX_DB_INTEGER)) {
+        throw new ApiError(422, 'validation_failed', 'Невозможно восстановить версию.', {
+          media: 'Некорректный идентификатор файла в версии.',
+        });
+      }
       const existing = await media.exists(ids, { verifyFiles: true });
       const seo = await checkSeo(snapshot.seo, fields);
 

@@ -7,7 +7,7 @@
 
   let { params }: { params: Record<string, string> } = $props();
   const id = untrack(() => params.id);
-  const translating = untrack(() => $location.pathname.endsWith('/translate'));
+  const translating = untrack(() => /\/translate\/*$/.test($location.pathname));
   const allowed = $derived(can($session?.user ?? null, 'terms.manage'));
   let config = $state<TypesResponse | null>(null);
   let source = $state<TermInfo | null>(null);
