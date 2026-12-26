@@ -107,3 +107,16 @@ test('invalid layout commands do not mark a draft dirty or trigger a save', () =
     session.dispose();
   }
 });
+
+test('style edits use only recognized settings and can be reverted to the theme defaults', () => {
+  const tree = doc(group(1, 'section', heading(2)));
+  const initial = createHistory(tree, 'Page');
+  const styled = runCommand(initial, { kind: 'style', id: id(1), style: { tone: 'accent', gap: 'none' } });
+  assert.deepEqual(styled.document.roots[0].style, { tone: 'accent', gap: 'none' });
+  assert.deepEqual(validateDocument(styled.document, catalog), []);
+  assert.equal(undo(styled).document, tree);
+  const invalid = { align: 'center', css: 'background: maroon' } as unknown as BuilderNode['style'];
+  assert.equal(runCommand(styled, { kind: 'style', id: id(1), style: invalid }), styled);
+  const reset = runCommand(styled, { kind: 'style', id: id(1), style: {} });
+  assert.deepEqual(reset.document, tree);
+});

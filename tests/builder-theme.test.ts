@@ -10,6 +10,7 @@ import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
 import { ThemeHost } from '../packages/kernel/src/themes/host.ts';
 import { MemoryThemeStore } from '../packages/kernel/src/themes/store.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
+import { builderBlocks, builderComponents } from '../modules/builder/src/blocks.ts';
 import { buildSiteAdmin, buildSiteTheme } from '../scripts/lib/build-site-assets.ts';
 import { zip } from './helpers/zip.ts';
 
@@ -78,6 +79,8 @@ test('builder-only assets contain a working builder template in both themes and 
     {
       name: 'builder', version: '1.0.0',
       templates: { page: resolve('modules/builder/templates/Page.svelte') },
+      blocks: builderComponents,
+      builder: { blocks: builderBlocks },
       admin: { group: { label: 'Builder' }, pages: [{ path: 'pages', component: adminPage }], menu: [{ path: 'pages', label: 'Builder pages' }] },
     },
     { name: 'homes', version: '1.0.0', blocks: { card }, builder: { blocks: [{ name: 'card' }] } },
@@ -129,6 +132,30 @@ test('builder-only assets contain a working builder template in both themes and 
     assert.doesNotMatch(preview.body, /\sstyle="/, 'the admin CSP blocks style attributes inside srcdoc');
     assert.match(preview.body, /data-builder-accent="#1F7A4D"/);
     assert.match(preview.body.replace(/<!--.*?-->/gs, ''), /<div data-builder-id="preview-parent">(?:\s*<a[^>]*>Apartment 250000<\/a>){3}\s*<\/div>/);
+
+    const layout = {
+      type: 'builder/section', props: {}, style: { tone: 'accent', gap: 'lg' } as const,
+      children: [{
+        type: 'builder/columns', props: {},
+        children: [
+          { type: 'builder/column', props: {}, children: [leaf] },
+          { type: 'builder/column', props: {}, style: { align: 'end' } as const, children: [leaf] },
+        ],
+      }],
+    };
+    const nested = await services.render('builder/page', {
+      ...props, builderPage: { ...props.builderPage!, roots: [layout] },
+    });
+    const clean = nested.body.replace(/<!--.*?-->/gs, '');
+    assert.match(clean, /<section class="zv-builder-section zv-builder-gap--lg zv-builder-tone--accent">\s*<div class="zv-builder-columns">/);
+    assert.match(clean, /<div class="zv-builder-column">\s*<a[^>]*>Apartment 250000<\/a>\s*<\/div>/);
+    assert.match(clean, /<div class="zv-builder-column zv-builder-align--end">\s*<a[^>]*>Apartment 250000<\/a>\s*<\/div>/);
+    assert.doesNotMatch(clean, /data-builder-id=/);
+    const layoutPreview = await services.render('builder/page', {
+      ...props, builderPage: { ...props.builderPage!, roots: [{ ...layout, id: 'preview-section' }] },
+    });
+    assert.match(layoutPreview.body, /<section[^>]*data-builder-id="preview-section"/);
+    assert.doesNotMatch(layoutPreview.body, /\sstyle="/, 'layout styling works without inline styles in srcdoc');
   }
   const outDir = join(root, 'admin');
   await buildSiteAdmin({ modules, outDir });
