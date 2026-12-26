@@ -3,7 +3,7 @@
 **English** · [Русский](README.ru.md)
 
 Zveno is a modular content management system built with TypeScript, Bun and
-PostgreSQL. Editors manage pages and media in the admin panel. Developers
+PostgreSQL. Editors manage pages, posts and media in the admin panel. Developers
 configure content types, locales and modules for each site.
 
 Zveno includes the server core, the CMS module, a Svelte admin panel
@@ -29,7 +29,8 @@ cd zveno
 
 Install Bun 1.4.4 and create a dedicated PostgreSQL 17 database for the site.
 Set the site name and enabled modules in [site.config.ts](site.config.ts).
-Define locales and content types in [cms.config.ts](cms.config.ts).
+Set locales in [cms.config.ts](cms.config.ts). The [CMS configuration](modules/cms/src/config.ts)
+defines content types and taxonomies.
 
 From the site root, install dependencies and create the environment file.
 
@@ -65,12 +66,31 @@ Run `bun run cms create-site /path/to/site` to create a separate site from
 this template. See the [theme guide](docs/THEME_AUTHORING.md) to build your
 own theme. Site search is available at `/search`.
 
+## Using the CMS
+
+Use Pages (Страницы) for standalone pages, including `home` for the front page.
+Use Posts (Записи) for the blog. Editors manage nested categories and tags in
+Terms (Термины). Authors can assign them to their posts. Save a draft to preview
+it, create a translation or browse revision history. Translations start as drafts.
+Select terms in the target language and review SEO settings, including the social
+image and indexing preferences. Restoring a revision updates the working copy.
+Publish it to change the public version.
+
+The blog lives at `/blog`, with posts at `/blog/:slug`, term archives at
+`/category/:slug` and `/tag/:slug`, and RSS at `/rss.xml`. Russian is the default.
+English URLs use the `/en/` prefix. For a single-language site, keep
+`export const locales = [defaultLocale] as const;` in `cms.config.ts`.
+When upgrading, check contact form consent for every enabled language, rebuild
+assets, run `bun run cms migrate` and restart the server. To enable the visual
+editor, see the [builder guide in Russian](docs/page-builder.ru.md).
+
 ## Project checks
 
 `bun run check` checks types and source files, builds both themes, the admin
 panel and client components, then runs the tests. PostgreSQL and S3 integration
 tests require separate test resources. Run them with `bun run test:auth-db`,
-`bun run test:media-db` and `bun run test:s3`.
+`bun run test:media-db`, `bun run test:cms-db` and `bun run test:s3`.
+For CMS tests set `DATABASE_URL` to a separate database with permission to create schemas.
 
 ## Contact form
 
@@ -82,13 +102,14 @@ createCmsModule({
   contact: {
     enabled: true,
     consent: {
-      [defaultLocale]: { text: consentText, privacyUrl: publishedPrivacyPath },
+      ru: { text: consentTextRu, privacyUrl: '/privacy' },
+      en: { text: consentTextEn, privacyUrl: '/en/privacy' },
     },
   },
 })
 ```
 
-Define `consentText` and `publishedPrivacyPath` in the site configuration.
+Define `consentTextRu` and `consentTextEn` and replace the example paths with your own.
 Generate a unique `REQUEST_TOKEN_SECRET` for this installation with
 `openssl rand -hex 32`. Restart the site and open `/contact`. Administrators
 can review submissions in the admin panel under “Обращения” (Inquiries).
