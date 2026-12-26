@@ -10,6 +10,7 @@ import { siteConfig } from '../examples/real-estate/site.config.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { adminViteConfig } from '../packages/admin/src/build/config.ts';
+import { buildAdminRegistrySource } from '../packages/admin/src/build/registry-source.ts';
 import type { ModuleDefinition } from '../packages/module-kit/src/index.ts';
 import { themeViteConfig } from '../packages/theme-kit/src/build.ts';
 
@@ -18,6 +19,12 @@ async function imports(config: InlineConfig) {
   if (!('output' in built)) throw new Error('Expected a single application build');
   return built.output.flatMap((file) => file.type === 'chunk' ? Object.keys(file.modules) : []).join('\n');
 }
+
+test('only the editor opens without admin navigation in the builder example', () => {
+  const source = buildAdminRegistrySource(siteConfig.modules);
+  assert.match(source, /pattern: "\/builder\/pages", component: Page\d+ }/);
+  assert.match(source, /pattern: "\/builder\/pages\/:id", component: Page\d+, standalone: true }/);
+});
 
 test('the builder example has a standalone server graph', async (t) => {
   const temp = await mkdtemp(join(tmpdir(), 'zveno-server-graph-'));

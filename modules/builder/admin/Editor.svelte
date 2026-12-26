@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { get } from 'svelte/store';
-  import { ApiFailure, api, can, link, session, setNavigationGuard } from '../../../packages/admin/src/kit/index';
+  import { ApiFailure, api, can, navigate, session, setNavigationGuard } from '../../../packages/admin/src/kit/index';
   import type { BuilderNode } from '../../../packages/block-kit/src/document.ts';
   import type { CatalogItem } from '../../../packages/block-kit/src/catalog.ts';
   import type { DocumentRecord } from '../src/store.ts';
@@ -27,6 +27,7 @@
   let reloadError = $state('');
   let loadAttempt = $state(0);
   let reloading = $state(false);
+  let leaving = $state(false);
   let width = $state<Width>('768');
   let widthChosen = false;
   let insertion = $state<{ beforeId?: string } | null>(null);
@@ -37,7 +38,7 @@
   const roots = $derived($editor?.history.document.roots ?? []);
   const selected = $derived($editor?.history.selectedId ? locate(roots, $editor.history.selectedId) : undefined);
   const position = $derived(selected ? selected.siblings.indexOf(selected.node) : -1);
-  const disabled = $derived(Boolean($editor?.publishing || reloading || !canEdit));
+  const disabled = $derived(Boolean($editor?.publishing || reloading || leaving || !canEdit));
   const cannotEditSelection = $derived(blockedByAncestor(selected?.parentId));
   const canChangeSelection = $derived(Boolean(selected && editor?.canChangeSubtree(selected.node.id)));
   const selectedErrors = $derived(selected ? errorsAt(selected.path, $editor?.error?.fields) : {});
@@ -92,11 +93,25 @@
     setNavigationGuard(() => !dirty() || window.confirm('Уйти со страницы и потерять несохранённые изменения?'));
     window.addEventListener('beforeunload', beforeUnload);
     return () => {
+      leaving = false;
       setNavigationGuard(null);
       narrow.removeEventListener('change', fitViewport);
       window.removeEventListener('beforeunload', beforeUnload);
     };
   });
+
+  async function backToAdmin() {
+    if (leaving) return;
+    if (editor && $editor?.dirty && !$editor.error) {
+      leaving = true;
+      const saved = await editor.flush();
+      if (!leaving) return; // Страница уже закрыта другим переходом.
+      leaving = false;
+      if (!saved) return;
+    }
+    // При повторном выходе после ошибки сработает защита несохранённых правок.
+    navigate(pagesPath);
+  }
 
   function labelFor(node: BuilderNode) {
     return blocks.get(node.type)?.label ?? node.type;
@@ -257,23 +272,30 @@
   }
 </script>
 
+{#snippet backButton()}
+  <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary"
+    disabled={leaving || reloading || $editor?.publishing} onclick={backToAdmin}>
+    <span aria-hidden="true">←&nbsp;</span>Назад в админку
+  </button>
+{/snippet}
+
 {#if !canEdit}
+  <div class="adm-actions">{@render backButton()}</div>
   <p class="adm-error" role="alert">У вас нет доступа к страницам конструктора.</p>
-  <a class="zv-link" href={pagesPath} use:link>← Страницы</a>
 {:else if loadError}
   <p class="adm-error" role="alert">{loadError}</p>
   <div class="adm-actions">
-    <a class="zv-btn zv-btn--admin zv-btn--secondary" href={pagesPath} use:link>Страницы</a>
+    {@render backButton()}
     <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" onclick={() => { loadError = ''; loadAttempt++; }}>
       Повторить
     </button>
   </div>
 {:else if editor && $editor && record && catalog}
   <div class="editor">
-    <Toolbar title={$editor.history.title} titleError={$editor.error?.fields?.title}
+    <Toolbar {backButton} title={$editor.history.title} titleError={$editor.error?.fields?.title}
       locale={record.locale} url={publicPath(record)} state={$editor.state} dirty={$editor.dirty}
       revision={$editor.revision} publishedRevision={$editor.publishedRevision} publishing={$editor.publishing}
-      {reloading} {canPublish} {width} canUndo={Boolean($editor.history.past.length)} canRedo={Boolean($editor.history.future.length)}
+      {disabled} {canPublish} {width} canUndo={Boolean($editor.history.past.length)} canRedo={Boolean($editor.history.future.length)}
       onwidth={(value) => { widthChosen = true; width = value; }} ontitle={(title) => editor?.rename(title)} onblur={() => editor?.endEdit()}
       onundo={() => editor?.undo()} onredo={() => editor?.redo()} onsave={() => { void editor?.flush(); }}
       onpublish={() => { if (canPublish) void editor?.publish(); }} />
@@ -319,6 +341,7 @@
     </div>
   </div>
 {:else}
+  <div class="adm-actions">{@render backButton()}</div>
   <p class="adm-notice" role="status">Загружаем страницу…</p>
 {/if}
 

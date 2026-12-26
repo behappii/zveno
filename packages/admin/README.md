@@ -16,7 +16,9 @@ The admin panel is a Svelte 5 and Vite application. The build writes to
 Modules enabled in `site.config.ts` provide menus and pages through
 `defineModule({ admin })`. The build collects them in the virtual module
 `virtual:zveno-admin` as `menuGroups` and `pages`. Use absolute paths for
-page components.
+page components. A page with `standalone: true` uses the full width without
+the sidebar. Provide a way back to the admin panel on that page, including
+its loading and error states.
 
 ## Styling
 

@@ -36,7 +36,8 @@ export function buildAdminRegistrySource(modules: readonly AdminBuildModule[]): 
         variables.set(page.component, variable);
         imports.push(`import ${variable} from ${JSON.stringify(page.component)};`);
       }
-      pages.push(`{ pattern: ${JSON.stringify(pattern)}, component: ${variable} }`);
+      const standalone = page.standalone ? ', standalone: true' : '';
+      pages.push(`{ pattern: ${JSON.stringify(pattern)}, component: ${variable}${standalone} }`);
     }
 
     for (const item of admin.menu) {

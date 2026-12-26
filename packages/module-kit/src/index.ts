@@ -178,7 +178,11 @@ export type PublicModuleContext = ModuleContext & {
 };
 
 export type AdminMenuItem = { label: string; path: string; permission?: string };
-export type AdminPage = { path: string; component: string }; // component — абсолютный путь к .svelte
+export type AdminPage = {
+  path: string;
+  component: string; // Абсолютный путь к .svelte
+  standalone?: boolean; // Без боковой навигации. Страница сама предоставляет выход в админку.
+};
 export type AdminDefinition = {
   group: { label: string };
   menu: readonly AdminMenuItem[];

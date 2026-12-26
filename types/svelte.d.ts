@@ -26,6 +26,7 @@ declare module 'virtual:zveno-admin' {
   }>;
   export const pages: ReadonlyArray<{
     pattern: string;
+    standalone?: boolean;
     component: Component<{ params: Record<string, string> }>;
   }>;
 }

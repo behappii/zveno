@@ -6,6 +6,6 @@ export const builderAdmin: AdminDefinition = {
   menu: [{ label: 'Страницы', path: 'pages', permission: 'builder.edit' }],
   pages: [
     { path: 'pages', component: fileURLToPath(new URL('../admin/Pages.svelte', import.meta.url)) },
-    { path: 'pages/:id', component: fileURLToPath(new URL('../admin/Editor.svelte', import.meta.url)) },
+    { path: 'pages/:id', component: fileURLToPath(new URL('../admin/Editor.svelte', import.meta.url)), standalone: true },
   ],
 };

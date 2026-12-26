@@ -18,6 +18,7 @@
   const builtinPages = [{ pattern: '/media', component: MediaPage }, { pattern: '/themes', component: ThemesPage }];
   // Встроенные страницы оболочки проверяются раньше страниц модулей.
   const match = $derived(matchRoute(builtinPages, path) ?? matchRoute(pages, path));
+  const standalone = $derived(match && 'standalone' in match.route && match.route.standalone);
   const siteGroup = $derived({
     module: 'site',
     label: 'Сайт',
@@ -62,7 +63,9 @@
   <LoginPage />
 {:else}
   <div class="zv-shell adm-shell">
-    <Sidebar {groups} current={$location.pathname} />
+    {#if !standalone}
+      <Sidebar {groups} current={$location.pathname} />
+    {/if}
     <main class="zv-main">
       {#if match}
         {#key path}
