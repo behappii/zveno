@@ -14,6 +14,7 @@ PostgreSQL. Редакторы работают со страницами и м�
 [Исходный код на GitHub](https://github.com/behappii/zveno) ·
 [Развёртывание](docs/DEPLOYMENT.ru.md) ·
 [Создание темы](docs/THEME_AUTHORING.ru.md) ·
+[Визуальный конструктор страниц](docs/page-builder.ru.md) ·
 [Перенос сайта](docs/SITE_TRANSFER.ru.md)
 
 GitHub служит публичным зеркалом основного репозитория в Gitea.
