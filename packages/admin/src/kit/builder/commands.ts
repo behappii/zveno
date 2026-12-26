@@ -156,9 +156,11 @@ function editDocument(document: BuilderDocument, command: Command, blocks?: Layo
   }
 }
 
-export function apply(document: BuilderDocument, command: Command, blocks?: LayoutCatalog): BuilderDocument {
+export function apply(document: BuilderDocument, command: Command, blocks?: LayoutCatalog, flat = false): BuilderDocument {
   const next = editDocument(document, command, blocks);
   if (next === document || command.kind === 'update' || command.kind === 'style') return next;
+  // Flat CMS entries use their own storage limits and cannot contain layout blocks.
+  if (flat) return next.roots.every(node => !node.children && !node.style) ? next : document;
   return validLayout(next, blocks) ? next : document;
 }
 
@@ -181,9 +183,9 @@ function record(history: History, next: Snapshot, group: string | null): History
 }
 
 export function runCommand(
-  history: History, command: Command, group: string | null = null, blocks?: LayoutCatalog,
+  history: History, command: Command, group: string | null = null, blocks?: LayoutCatalog, flat = false,
 ): History {
-  const document = apply(history.document, command, blocks);
+  const document = apply(history.document, command, blocks, flat);
   if (document === history.document) return history;
   let { selectedId } = history;
   if (command.kind === 'insert') selectedId = command.node.id;
@@ -257,12 +259,12 @@ export function editorCommands(
 
   return {
     canChangeSubtree,
-    canApply: (command: Command) => permits(command) && apply(read().document, command, blocks) !== read().document,
+    canApply: (command: Command) => permits(command) && apply(read().document, command, blocks, flat) !== read().document,
     command(command: Command, group?: string) {
       // The server can only preserve unavailable data from the preceding revision.
       if (!permits(command)) return false;
       const history = read();
-      const next = runCommand(history, command, group, blocks);
+      const next = runCommand(history, command, group, blocks, flat);
       if (next === history) return false;
       change(next);
       return true;
