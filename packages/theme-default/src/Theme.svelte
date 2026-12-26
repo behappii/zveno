@@ -18,10 +18,13 @@
   $: footerLogo = logo.src === `${props.assetBase}/zveno-logo.svg` ? { ...logo, src: `${props.assetBase}/zveno-logo-dark.svg` } : logo;
   $: accent = typeof props.themeSettings?.accent === 'string' ? props.themeSettings.accent : '#2F5BEA';
   $: strings = copy[props.locale as keyof typeof copy] ?? copy.ru;
-  $: title = template === 'cms/contact' ? contactCopy(props.locale).title : props.taxonomy?.title ?? (props.entry?.title ?? (template.endsWith('archive') ? strings.archive : strings.missing));
+  $: title = template === 'builder/page'
+    ? props.builderPage?.title ?? props.entry?.title ?? siteName
+    : template === 'cms/contact' ? contactCopy(props.locale).title : props.taxonomy?.title ?? (props.entry?.title ?? (template.endsWith('archive') ? strings.archive : strings.missing));
   $: activeTemplate = templateComponents[template] ?? templateComponents['cms/404'];
   $: homePath = props.locale === props.site.defaultLocale ? '/' : `/${props.locale}/`;
   $: journalPath = props.locale === props.site.defaultLocale ? '/blog' : `/${props.locale}/blog`;
+  $: showJournal = props.site.archiveEnabled !== false && Object.hasOwn(templateComponents, 'cms/archive');
   $: alternate = props.translations?.filter((translation) => translation.locale !== props.locale) ?? [];
 </script>
 
@@ -43,7 +46,7 @@
     {#if props.menus}
       {#each props.menus.header as item}<a href={safeUrl(item.href)}>{item.label}</a>{/each}
     {:else}
-    {#if props.site.archiveEnabled !== false}<a href={journalPath}>{strings.journal}</a>{/if}
+      {#if showJournal}<a href={journalPath}>{strings.journal}</a>{/if}
     {/if}
     <div class="language-switch" role="group" aria-label={props.locale === 'en' ? 'Site language' : 'Язык сайта'}>
       {#each props.site.locales.filter((locale) => locale === props.locale || alternate.some((item) => item.locale === locale)) as locale, index}
@@ -59,7 +62,7 @@
   </nav>
 </header>
 
-<main id="content" class:home-page={props.entry?.slug === 'home' && props.entry.type === 'page'} class:not-found-page={template.endsWith('404')}>
+<main id="content" tabindex="-1" class:home-page={props.entry?.slug === 'home' && props.entry.type === 'page'} class:not-found-page={template.endsWith('404')}>
   <svelte:component this={activeTemplate} {props} />
 </main>
 
@@ -71,7 +74,7 @@
         {#each props.menus.footer as item}<a href={safeUrl(item.href)}>{item.label}</a>{/each}
       {:else}
       <a href={homePath}>{strings.home}</a>
-      {#if props.site.archiveEnabled !== false}<a href={journalPath}>{strings.journal}</a>{/if}
+      {#if showJournal}<a href={journalPath}>{strings.journal}</a>{/if}
       {/if}
     </nav>
     <div class="language-switch">

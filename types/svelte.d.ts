@@ -6,13 +6,14 @@ declare module '*.svelte' {
 
 declare module 'virtual:zveno-registry' {
   import type { Component } from 'svelte';
-  import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
+  import type { BuilderBlockProps, TemplateProps } from '../packages/theme-kit/src/index.ts';
   export const templateComponents: Record<string, Component<{ props: TemplateProps }>>;
   export const blockComponents: Record<string, Component<{
     props: Record<string, unknown>;
     locale: string;
     assetBase: string;
   }>>;
+  export const builderComponents: Record<string, Component<BuilderBlockProps>>;
   export const templateSources: Record<string, 'theme' | 'module'>;
 }
 

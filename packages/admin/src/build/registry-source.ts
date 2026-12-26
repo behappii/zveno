@@ -1,10 +1,12 @@
 import { isAbsolute } from 'node:path';
 import type { ModuleDefinition } from '../../../module-kit/src/index.ts';
 
+export type AdminBuildModule = Pick<ModuleDefinition, 'name' | 'admin'>;
+
 const pathPattern = /^[a-z0-9-]+(?:\/:?[a-z0-9-]+)*$/;
 
 // Текст виртуального модуля virtual:zveno-admin: меню и страницы всех модулей.
-export function buildAdminRegistrySource(modules: readonly ModuleDefinition[]): string {
+export function buildAdminRegistrySource(modules: readonly AdminBuildModule[]): string {
   const imports: string[] = [];
   const variables = new Map<string, string>();
   const groups: unknown[] = [];

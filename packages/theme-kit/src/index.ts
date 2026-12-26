@@ -57,6 +57,25 @@ export type TranslationLink = {
   href: string;
 };
 
+export type BuilderBlockProps = {
+  props: Record<string, unknown>;
+  data?: unknown;
+  locale: string;
+  assetBase: string;
+};
+
+export type BuilderRenderNode = Pick<BuilderBlockProps, 'props' | 'data'> & {
+  type: string;
+  // The server provides IDs only for the editor preview.
+  id?: string;
+  children?: readonly BuilderRenderNode[];
+};
+
+export type BuilderPageData = {
+  title: string;
+  roots: readonly BuilderRenderNode[];
+};
+
 export function formatDate(value: string | Date | null | undefined, locale: string): string {
   if (!value) return '';
   const date = new Date(value);
@@ -92,6 +111,7 @@ export type ContactCopy = {
 };
 
 export type TemplateProps = {
+  builderPage?: BuilderPageData;
   form?: ContactFormData;
   search?: {
     q: string; page: number; perPage: number; total: number;

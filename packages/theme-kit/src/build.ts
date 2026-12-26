@@ -1,15 +1,41 @@
 import { sourceNotice } from './source-notice.ts';
 import { resolve } from 'node:path';
 import { existsSync } from 'node:fs';
-import type { InlineConfig } from 'vite';
+import type { InlineConfig, Plugin } from 'vite';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-export type BuildModule = { name: string; templates?: Record<string, string>; optionalTemplates?: Record<string, string>; blocks?: Record<string, string> };
-type Options = { packageDir: string; outDir: string; modules: readonly BuildModule[]; blocks: readonly string[] };
+export type BuildModule = {
+  name: string;
+  templates?: Readonly<Record<string, string>>;
+  optionalTemplates?: Readonly<Record<string, string>>;
+  blocks?: Readonly<Record<string, string>>;
+  builder?: { blocks?: readonly { name: string }[] };
+};
+type Options = {
+  packageDir: string;
+  outDir: string;
+  modules: readonly BuildModule[];
+  blocks: readonly string[];
+  templates?: readonly string[];
+};
 
 const virtualModuleId = 'virtual:zveno-registry';
 const resolvedVirtualModuleId = `\0${virtualModuleId}`;
 
-function registryPlugin(options: Options) {
+export function moduleTemplates(modules: readonly BuildModule[]): ReadonlyMap<string, string> {
+  const templates = new Map<string, string>();
+  for (const module of modules) {
+    for (const collection of [module.templates, module.optionalTemplates]) {
+      for (const [key, source] of Object.entries(collection ?? {})) {
+        const name = `${module.name}/${key}`;
+        if (templates.has(name)) throw new Error(`Duplicate template identifier: ${name}`);
+        templates.set(name, source);
+      }
+    }
+  }
+  return templates;
+}
+
+function registryPlugin(options: Options): Plugin {
   return {
     name: 'zveno-theme-registry',
     resolveId(id: string) {
@@ -17,53 +43,60 @@ function registryPlugin(options: Options) {
     },
     load(id: string) {
       if (id !== resolvedVirtualModuleId) return undefined;
-      const names = new Set<string>();
-      for (const module of options.modules) {
-        for (const collection of [module.templates, module.optionalTemplates]) {
-          for (const key of Object.keys(collection ?? {})) {
-            const name = `${module.name}/${key}`;
-            if (names.has(name)) throw new Error(`Duplicate template identifier: ${name}`);
-            names.add(name);
-          }
-        }
-      }
       const imports: string[] = [];
-      const templates: string[] = [];
-      const blocks: string[] = [];
-      const sources: string[] = [];
-      let index = 0;
+      const components = new Map<string, string>();
+      const templates = new Map<string, string>();
+      const blocks = new Map<string, string>();
+      const builderBlocks = new Map<string, string>();
+      const sources: [string, 'theme' | 'module'][] = [];
 
+      const importComponent = (path: string) => {
+        const existing = components.get(path);
+        if (existing) return existing;
+        const variable = `Component${components.size}`;
+        components.set(path, variable);
+        imports.push(`import ${variable} from ${JSON.stringify(path)};`);
+        return variable;
+      };
+
+      for (const [name, source] of moduleTemplates(options.modules)) {
+        if (options.templates && !options.templates.includes(name)) continue;
+        const override = resolve(options.packageDir, 'templates', `${name}.svelte`);
+        const fromTheme = existsSync(override);
+        templates.set(name, importComponent(fromTheme ? override : source));
+        sources.push([name, fromTheme ? 'theme' : 'module']);
+      }
       for (const module of options.modules) {
-        for (const [template, source] of Object.entries({ ...module.templates, ...module.optionalTemplates })) {
-          const override = resolve(
-            options.packageDir,
-            'templates',
-            module.name,
-            `${template}.svelte`,
-          );
-          const selected = existsSync(override) ? override : source;
-          const variable = `Template${index++}`;
-          imports.push(`import ${variable} from ${JSON.stringify(selected)};`);
-          const qualifiedName = `${module.name}/${template}`;
-          templates.push(`${JSON.stringify(qualifiedName)}: ${variable}`);
-          sources.push(`${JSON.stringify(qualifiedName)}: ${JSON.stringify(existsSync(override) ? 'theme' : 'module')}`);
+        const builderNames = new Set<string>();
+        for (const { name } of module.builder?.blocks ?? []) {
+          const qualified = `${module.name}/${name}`;
+          if (builderBlocks.has(qualified)) throw new Error(`Duplicate builder block identifier: ${qualified}`);
+          const source = module.blocks?.[name];
+          if (!module.blocks || !Object.hasOwn(module.blocks, name) || !source) {
+            throw new Error(`Missing component for builder block: ${qualified}`);
+          }
+          const override = resolve(options.packageDir, 'blocks', `${qualified}.svelte`);
+          builderBlocks.set(qualified, importComponent(existsSync(override) ? override : source));
+          builderNames.add(name);
         }
         for (const [block, source] of Object.entries(module.blocks ?? {})) {
           if (!options.blocks.includes(block)) continue;
+          // CMS templates still address CMS blocks by their old short keys.
+          if (module.name !== 'cms' && builderNames.has(block)) continue;
+          if (blocks.has(block)) throw new Error(`Duplicate block identifier: ${block}`);
           const override = resolve(options.packageDir, 'blocks', module.name, `${block}.svelte`);
-          const variable = `Block${index++}`;
-          imports.push(`import ${variable} from ${JSON.stringify(existsSync(override) ? override : source)};`);
-          if (blocks.some((entry) => entry.startsWith(`${JSON.stringify(block)}:`))) {
-            throw new Error(`Duplicate block identifier: ${block}`);
-          }
-          blocks.push(`${JSON.stringify(block)}: ${variable}`);
+          blocks.set(block, importComponent(existsSync(override) ? override : source));
         }
       }
 
+      const registry = (entries: ReadonlyMap<string, string>) => Array.from(
+        entries, ([name, variable]) => `[${JSON.stringify(name)}]: ${variable}`,
+      ).join(', ');
       return `${imports.join('\n')}
-export const templateComponents = { ${templates.join(', ')} };
-export const blockComponents = { ${blocks.join(', ')} };
-export const templateSources = { ${sources.join(', ')} };`;
+export const templateComponents = { ${registry(templates)} };
+export const blockComponents = { ${registry(blocks)} };
+export const builderComponents = { ${registry(builderBlocks)} };
+export const templateSources = ${JSON.stringify(Object.fromEntries(sources))};`;
     },
   };
 }

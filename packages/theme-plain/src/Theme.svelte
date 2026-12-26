@@ -13,9 +13,12 @@
     en: { home: 'Home', journal: 'Journal', navigation: 'Site navigation', skip: 'Skip to content', archive: 'Posts', missing: 'Page not found', language: 'Site language' },
   } as const;
   $: strings = copy[props.locale as keyof typeof copy] ?? copy.ru;
-  $: title = template === 'cms/contact' ? contactCopy(props.locale).title : props.taxonomy?.title ?? (template === 'cms/404' ? strings.missing : template === 'cms/archive' ? strings.archive : props.entry?.title ?? siteName);
+  $: title = template === 'builder/page'
+    ? props.builderPage?.title ?? props.entry?.title ?? siteName
+    : template === 'cms/contact' ? contactCopy(props.locale).title : props.taxonomy?.title ?? (template === 'cms/404' ? strings.missing : template === 'cms/archive' ? strings.archive : props.entry?.title ?? siteName);
   $: home = props.locale === props.site.defaultLocale ? '/' : `/${props.locale}/`;
   $: journal = props.locale === props.site.defaultLocale ? '/blog' : `/${props.locale}/blog`;
+  $: showJournal = props.site.archiveEnabled !== false && Object.hasOwn(templateComponents, 'cms/archive');
   $: activeTemplate = templateComponents[template];
   $: accent = typeof props.themeSettings?.accent === 'string' ? props.themeSettings.accent : '#7A4DE8';
   $: logo = typeof props.themeSettings?.logo === 'object' ? props.themeSettings.logo : { src: `${props.assetBase}/plain-logo.png`, width: 48, height: 48, alt: siteName };
@@ -42,7 +45,7 @@
         {#each props.menus.header as item}<a href={safeUrl(item.href)}>{item.label}</a>{/each}
       {:else}
         <a href={home}>{strings.home}</a>
-        {#if props.site.archiveEnabled !== false}<a href={journal}>{strings.journal}</a>{/if}
+        {#if showJournal}<a href={journal}>{strings.journal}</a>{/if}
       {/if}
     </nav>
     <nav aria-label={strings.language}>
