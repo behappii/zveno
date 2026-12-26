@@ -1,4 +1,5 @@
 import type { ZodType } from 'zod';
+import type { ModuleDefinition } from './index.ts';
 import type { BlockDefinition } from '../../block-kit/src/types.ts';
 
 export type Props = Record<string, unknown>;
@@ -28,6 +29,8 @@ export type BuilderBlock = BlockDefinition & {
 };
 
 export type BuilderDefinition = {
+  // Opt in to extra routes or editor pages only when composed with withBuilder.
+  activate?: (owner: ModuleDefinition) => ModuleDefinition;
   blocks?: readonly BuilderBlock[];
   targets?: readonly BuilderTarget[];
 };

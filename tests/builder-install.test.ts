@@ -62,3 +62,17 @@ test('each site builds only the admin pages and public components it uses', { ti
     if (!hasCms) assert.doesNotMatch(admin + '\n' + theme, /modules\/cms\//);
   }
 });
+
+test('builder activation can augment a module without changing its standalone installation', () => {
+  const component = '/custom/Editor.svelte';
+  const module: ModuleDefinition = {
+    name: 'custom', version: '1',
+    builder: {
+      activate: (owner) => ({
+        ...owner, admin: { group: { label: 'Custom' }, menu: [], pages: [{ path: 'visual', component }] },
+      }),
+    },
+  };
+  assert.equal(withBuilder([module])[0].admin?.pages[0].component, component);
+  assert.equal(module.admin, undefined);
+});

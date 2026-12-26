@@ -41,7 +41,7 @@ export function withBuilder(
       return registerBuilderPublic(app, context, storeFor(context), catalog);
     },
   });
-  const siteModules = [...modules, module];
+  const siteModules = [...modules.map((owner) => owner.builder?.activate?.(owner) ?? owner), module];
   const catalog = collectBlocks(siteModules);
   const storeFor = (context: ModuleContext): BuilderStore =>
     options.store ?? new PostgresBuilderStore(context.db as Database);
