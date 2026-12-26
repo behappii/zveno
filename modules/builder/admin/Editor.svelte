@@ -23,6 +23,7 @@
   let loadAttempt = $state(0);
   let reloading = $state(false);
   let leaving = $state(false);
+  let inlineDirty = $state(false);
   let width = $state<Width>('768');
   let widthChosen = false;
   const disabled = $derived(Boolean($editor?.publishing || reloading || leaving || !canEdit));
@@ -67,7 +68,7 @@
     };
     fitViewport();
     narrow.addEventListener('change', fitViewport);
-    const dirty = () => editor ? get(editor).dirty : false;
+    const dirty = () => inlineDirty || Boolean(editor && get(editor).dirty);
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!dirty()) return;
       event.preventDefault();
@@ -147,7 +148,8 @@
 {:else if editor && $editor && record && catalog}
   <div class="editor">
     <Toolbar {backButton} title={$editor.history.title} titleError={$editor.error?.fields?.title}
-      locale={record.locale} url={publicPath(record, catalog, slug)} state={$editor.state} dirty={$editor.dirty}
+      locale={record.locale} url={publicPath(record, catalog, slug)}
+      state={inlineDirty && $editor.state === 'saved' ? 'dirty' : $editor.state} dirty={inlineDirty || $editor.dirty}
       revision={$editor.revision} publishedRevision={$editor.publishedRevision} publishing={$editor.publishing}
       {disabled} {canPublish} {width} canUndo={Boolean($editor.history.past.length)} canRedo={Boolean($editor.history.future.length)}
       onwidth={(value) => { widthChosen = true; width = value; }} ontitle={(title) => editor?.rename(title)} onblur={() => editor?.endEdit()}
@@ -177,7 +179,7 @@
 
     {#key record}
       <Workspace {editor} history={$editor.history} catalog={catalog.blocks} endpoint={`${endpoint}/preview`}
-        title={$editor.history.title} locale={record.locale} errors={$editor.error?.fields}
+        title={$editor.history.title} locale={record.locale} errors={$editor.error?.fields} oninlinedirty={(value) => { inlineDirty = value; }}
         {width} {disabled} {slug} showPreview={record.kind === 'page' || Boolean(slug)}>
         {#snippet samples()}
           {#if record?.kind === 'template'}

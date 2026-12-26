@@ -14,6 +14,7 @@
 
   let {
     editor, history, catalog, endpoint, title, locale, width, disabled, errors, flat = false, slug, data, samples, showPreview = true,
+    oninlinedirty,
   }: {
     editor: EditorCommands;
     history: History;
@@ -29,6 +30,7 @@
     data?: Record<string, unknown>;
     samples?: Snippet;
     showPreview?: boolean;
+    oninlinedirty?: (dirty: boolean) => void;
   } = $props();
 
   let insertion = $state<Destination | null>(null);
@@ -246,7 +248,7 @@
           <Canvas {endpoint} document={history.document} {title} {slug} {data} {width} {disabled}
             selectedId={history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor.select(id); }}
             onfirst={() => openLibrary()} ondropblock={dropBlock} canAppend={canAppendTo}
-            {inlineText} ontext={saveInlineText} />
+            {inlineText} ontext={saveInlineText} {oninlinedirty} />
         {/key}
       {/if}
     </div>

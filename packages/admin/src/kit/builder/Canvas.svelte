@@ -12,7 +12,7 @@
 
   let {
     endpoint, document, title, slug, data, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock,
-    canAppend, inlineText, ontext,
+    canAppend, inlineText, ontext, oninlinedirty,
   }: {
     endpoint: string;
     document: BuilderDocument;
@@ -29,6 +29,7 @@
     canAppend: (id: string) => boolean;
     inlineText: (id: string) => InlineText | undefined;
     ontext: (id: string, value: string) => boolean;
+    oninlinedirty?: (dirty: boolean) => void;
   } = $props();
 
   const selector = '[data-builder-id]';
@@ -104,6 +105,7 @@
     const { id, node, surface, field } = editing;
     editing = undefined;
     const changed = save && ontext(id, field.value);
+    oninlinedirty?.(false);
     field.remove();
     surface.classList.remove('zv-builder-inline-source');
     node.setAttribute('role', 'button');
@@ -136,6 +138,7 @@
       : 'Enter сохраняет заголовок. Escape отменяет правку.');
     if (input.maxLength !== undefined) field.maxLength = input.maxLength;
     field.value = input.text;
+    field.addEventListener('input', () => oninlinedirty?.(field.value !== input.text));
     let composing = false;
     field.addEventListener('compositionstart', () => { composing = true; });
     field.addEventListener('compositionend', () => { composing = false; });
@@ -264,6 +267,7 @@
   });
 
   onDestroy(() => {
+    if (editing) oninlinedirty?.(false);
     cleanFrame?.();
     preview.invalidate();
   });
