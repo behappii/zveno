@@ -1,3 +1,4 @@
+import { collectBlocks, describeCatalog } from '../../../packages/block-kit/src/catalog.ts';
 import { createFormService } from './forms/service.ts';
 import { PostgresFormSubmissionStore } from './forms/store-postgres.ts';
 import { registerContactRoutes, validateContactConfig } from './forms/routes.ts';
@@ -23,7 +24,7 @@ import { PostgresEntryStore } from './entries/store-postgres.ts';
 import type { EntryStore } from './entries/store.ts';
 import { PostgresPublicContentStore } from './public/store-postgres.ts';
 import { registerPublicRoutes } from './public.ts';
-import { registerDraftPreview } from './revisions/preview.ts';
+import { registerCanvasPreview, registerDraftPreview } from './revisions/preview.ts';
 import { createRedirectAdminService } from './redirects/admin-service.ts';
 import { registerRedirectsApi } from './redirects/api.ts';
 import { entries, terms, revisions, entryTerms, redirects, entrySearch, formSubmissions, formSubmissionNonces } from './schema.ts';
@@ -48,6 +49,14 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     advancedSeo: extension !== undefined,
   });
   const blocks = createBlockRegistry(options.blocks ?? cmsBlocks, { richText: richTextSchema });
+  const components = {
+    hero: fileURLToPath(new URL('../blocks/Hero.svelte', import.meta.url)),
+    'rich-text': fileURLToPath(new URL('../blocks/RichText.svelte', import.meta.url)),
+    image: fileURLToPath(new URL('../blocks/Image.svelte', import.meta.url)),
+    cta: fileURLToPath(new URL('../blocks/Cta.svelte', import.meta.url)),
+    cards: fileURLToPath(new URL('../blocks/Cards.svelte', import.meta.url)),
+    code: fileURLToPath(new URL('../blocks/Code.svelte', import.meta.url)),
+  };
   const editorComponent = extension?.editorComponent
     ?? fileURLToPath(new URL('../admin/EntryPage.svelte', import.meta.url));
   let store = options.entryStore;
@@ -138,13 +147,37 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       search: fileURLToPath(new URL('../templates/Search.svelte', import.meta.url)),
       taxonomy: fileURLToPath(new URL('../templates/Taxonomy.svelte', import.meta.url)),
     },
-    blocks: {
-      hero: fileURLToPath(new URL('../blocks/Hero.svelte', import.meta.url)),
-      'rich-text': fileURLToPath(new URL('../blocks/RichText.svelte', import.meta.url)),
-      image: fileURLToPath(new URL('../blocks/Image.svelte', import.meta.url)),
-      cta: fileURLToPath(new URL('../blocks/Cta.svelte', import.meta.url)),
-      cards: fileURLToPath(new URL('../blocks/Cards.svelte', import.meta.url)),
-      code: fileURLToPath(new URL('../blocks/Code.svelte', import.meta.url)),
+    blocks: components,
+    builder: {
+      activate(owner) {
+        if (extension || !owner.admin) return owner;
+        const visualEditor = fileURLToPath(new URL('../admin/VisualEntryPage.svelte', import.meta.url));
+        const catalog = describeCatalog(collectBlocks([owner]));
+        if (!catalog.length) return owner;
+        return {
+          ...owner,
+          admin: {
+            ...owner.admin,
+            pages: owner.admin.pages.map((page) => page.path === 'pages/:id' && page.component === editorComponent
+              ? { ...page, component: visualEditor } : page),
+          },
+          async register(app, context) {
+            await owner.register?.(app, context);
+            app.get('/canvas', { onRequest: context.auth.requirePermission('entries.edit') }, async () => ({ blocks: catalog }));
+          },
+          async public(app, context) {
+            await owner.public?.(app, context);
+            const { locales, defaultLocale, types } = profileFor(context.site);
+            const site = { ...context.site, locales, defaultLocale, archiveEnabled: false };
+            registerCanvasPreview(app, { ...context, site }, storeFor(context), blocks, {
+              locales, defaultLocale, types: types.map(({ name }) => name),
+            });
+          },
+        };
+      },
+      blocks: blocks.list()
+        .filter(({ name }) => Object.hasOwn(components, name))
+        .map((block) => ({ ...block, category: 'CMS', richText: richTextSchema })),
     },
     permissions: [
       { name: 'forms.read', minRole: 'admin' },

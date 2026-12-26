@@ -65,3 +65,18 @@ export type EntryTermsContext = {
   disabled: boolean;
   setTermIds: (ids: number[]) => void;
 };
+
+export type VisualEntryContext = {
+  entry: EntryDetails;
+  title: string;
+  blocks: StoredBlock[];
+  errors: Record<string, string>;
+  busy: boolean;
+  dirty: boolean;
+  failure: string | null;
+  notice: string | null;
+  onchange: (blocks: StoredBlock[]) => void;
+  onclose: () => void;
+  onsave: () => void;
+  onpublish?: () => void;
+};

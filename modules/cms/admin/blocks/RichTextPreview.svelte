@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { richTextSummary } from '../lib/blocks';
+  import type { ComponentProps } from 'svelte';
+  import RichTextPreview from '../../../../packages/admin/src/kit/block-fields/RichTextPreview.svelte';
 
-  let { label, doc }: { label: string; doc: unknown } = $props();
+  let props: ComponentProps<typeof RichTextPreview> = $props();
 </script>
 
-<div class="zv-field">
-  {label}
-  <p class="adm-rich-preview">{richTextSummary(doc) || 'Пусто'}</p>
-</div>
+<RichTextPreview {...props} />

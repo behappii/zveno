@@ -4,11 +4,11 @@
 
 <script lang="ts">
   import { onDestroy } from 'svelte';
-  import { EmptyState, api } from '../../../packages/admin/src/kit/index';
-  import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
+  import { EmptyState, api } from '../index';
+  import type { BuilderDocument } from '../../../../block-kit/src/document.ts';
   import { acceptsDrag, droppedBlock, dropPlacement, startDrag, type DraggedBlock, type DropPlacement } from './drag.ts';
   import { createPreviewRequester } from './preview.ts';
-  import type { Width } from './Toolbar.svelte';
+  import type { Width } from './commands.ts';
 
   let {
     endpoint, document, title, slug, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock,

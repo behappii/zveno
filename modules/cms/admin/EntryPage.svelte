@@ -12,10 +12,11 @@
   import { contentSection } from './lib/sections';
   import { statusLabel, statusTone } from './lib/labels';
   import { slugify } from './lib/translit';
-  import type { BlocksResponse, EntryDetails, EntrySeoContext, EntrySidebarContext, EntryTermsContext, TypesResponse } from './lib/types';
+  import type { BlocksResponse, EntryDetails, EntrySeoContext, EntrySidebarContext, EntryTermsContext, TypesResponse, VisualEntryContext } from './lib/types';
 
-  let { params, sidebar, termPicker, advancedSeo }: {
+  let { params, sidebar, termPicker, advancedSeo, visualEditor }: {
     params: Record<string, string>;
+    visualEditor?: Snippet<[VisualEntryContext]>;
     sidebar?: Snippet<[EntrySidebarContext]>;
     termPicker?: Snippet<[EntryTermsContext]>;
     advancedSeo?: Snippet<[EntrySeoContext]>;
@@ -45,6 +46,7 @@
   let failure = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
+  let visual = $state(false);
   let confirmingDelete = $state(false);
 
   const user = $derived($session?.user ?? null);
@@ -279,14 +281,22 @@
       {/each}
       {#if errors.data}<p class="adm-error" role="alert">{errors.data}</p>{/if}
 
-      <BlockEditor
-        bind:blocks
-        infos={blockInfos}
-        {errors}
-        {locale}
-        disabled={!canEdit || busy}
-        onchange={() => { errors = clearBlockErrors(errors); }}
-      />
+      {#if visualEditor && entry && canEdit}
+        <div class="adm-actions">
+          <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" aria-haspopup="dialog"
+            disabled={busy} onclick={() => { visual = true; }}>Визуальный редактор</button>
+        </div>
+      {/if}
+      {#if !visual}
+        <BlockEditor
+          bind:blocks
+          infos={blockInfos}
+          {errors}
+          {locale}
+          disabled={!canEdit || busy}
+          onchange={() => { errors = clearBlockErrors(errors); }}
+        />
+      {/if}
       <SeoFields bind:seo {errors} disabled={!canEdit || busy} extra={advancedSeo} />
     </form>
 
@@ -365,4 +375,16 @@
 
     </aside>
   </div>
+  {#if visual && entry && canEdit && visualEditor}
+    {@render visualEditor({
+      entry, title, blocks: fromEditorBlocks(blocks), errors, busy, dirty, failure, notice,
+      onchange: (next) => {
+        blocks = toEditorBlocks(next, blockInfos);
+        errors = clearBlockErrors(errors);
+        notice = null;
+      },
+      onclose: () => { visual = false; },
+      onsave: save, onpublish: canPublish ? publish : undefined,
+    })}
+  {/if}
 {/if}

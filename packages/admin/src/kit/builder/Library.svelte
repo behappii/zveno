@@ -1,7 +1,7 @@
 <script lang="ts">
-  import type { CatalogItem } from '../../../packages/block-kit/src/catalog.ts';
+  import type { CatalogItem } from '../../../../block-kit/src/catalog.ts';
   import { startDrag } from './drag.ts';
-  import { editableField } from './pages.ts';
+  import { editableField } from '../block-fields/fields.ts';
 
   let { blocks, insertionLabel, disabled, onadd, oncancel }: {
     blocks: readonly CatalogItem[];

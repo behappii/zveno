@@ -34,6 +34,4 @@ export function publicationLabel({ revision, publishedRevision }: Pick<DocumentS
   return publishedRevision === revision ? 'Опубликовано' : 'Есть изменения';
 }
 
-export function editableField(type: string) {
-  return ['text', 'textarea', 'url', 'boolean', 'select'].includes(type);
-}
+export { editableField } from '../../../packages/admin/src/kit/block-fields/fields.ts';

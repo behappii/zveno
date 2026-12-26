@@ -1,18 +1,19 @@
 <script lang="ts">
-  import ScalarField from '../../../packages/admin/src/kit/block-fields/ScalarField.svelte';
-  import type { CatalogItem } from '../../../packages/block-kit/src/catalog.ts';
-  import type { BuilderNode } from '../../../packages/block-kit/src/document.ts';
-  import type { BuilderStyle } from '../../../packages/block-kit/src/layout.ts';
-  import up from '../../../design/icons/chevron-up.svg';
-  import down from '../../../design/icons/chevron-down.svg';
-  import { editableField } from './pages.ts';
+  import BlockFields from '../block-fields/BlockFields.svelte';
+  import type { CatalogItem } from '../../../../block-kit/src/catalog.ts';
+  import type { BuilderNode } from '../../../../block-kit/src/document.ts';
+  import type { BuilderStyle } from '../../../../block-kit/src/layout.ts';
+  import up from '../../../../../design/icons/chevron-up.svg';
+  import down from '../../../../../design/icons/chevron-down.svg';
 
   let {
-    node, block, disabled, errors, canMoveUp, canMoveDown, canChangeSubtree, canRemove, canDuplicate,
+    node, block, locale, flat, disabled, errors, canMoveUp, canMoveDown, canChangeSubtree, canRemove, canDuplicate,
     onfield, onstyle, onblur, onmove, onduplicate, onremove,
   }: {
     node: BuilderNode | undefined;
     block: CatalogItem | undefined;
+    locale: string;
+    flat: boolean;
     disabled: boolean;
     errors: Record<string, string>;
     canMoveUp: boolean;
@@ -20,7 +21,7 @@
     canChangeSubtree: boolean;
     canRemove: boolean;
     canDuplicate: boolean;
-    onfield: (name: string, value: string | boolean, grouped: boolean) => void;
+    onfield: (props: Record<string, unknown>, group?: string) => void;
     onstyle: (style: BuilderStyle) => void;
     onblur: () => void;
     onmove: (delta: -1 | 1) => void;
@@ -63,20 +64,11 @@
           Настройки блока сохранятся в черновике.
         </p>
       {:else if block?.fields.length}
-        <div class="fields">
-          {#each block.fields as field (field.name)}
-            {#if editableField(field.type)}
-              <div onfocusout={onblur}>
-                <ScalarField {field} value={node.props[field.name]} {disabled} error={errors[field.name] ?? null}
-                  onvalue={(value) => onfield(field.name, value, ['text', 'textarea', 'url'].includes(field.type))} />
-              </div>
-            {:else}
-              <p class="adm-notice">Поле «{field.label}» недоступно для редактирования.</p>
-            {/if}
-          {/each}
+        <div class="fields" onfocusout={onblur}>
+          <BlockFields fields={block.fields} values={node.props} {errors} {disabled} {locale} onchange={onfield} />
         </div>
       {/if}
-      {#if editable}
+      {#if editable && !flat}
         <fieldset class="fields style-fields">
           <legend class="t-admin-label">Оформление</legend>
           {#each styleFields as { key, label, options } (key)}
@@ -138,6 +130,21 @@
     gap: var(--space-4);
     border-block: 1px solid var(--line-faint);
   }
+
+  .fields :global(.zv-block__grid) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-12);
+    padding: 0;
+  }
+
+  .fields :global(.adm-group), .fields :global(.adm-group__item), .fields :global(.zv-field) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .fields :global(.adm-group__item .zv-block__grid) { padding: var(--space-8); }
+  .fields :global(.adm-group__head), .fields :global(.zv-block__format) { flex-wrap: wrap; }
+  .fields :global(.zv-pick), .fields :global(.zv-btn) { white-space: normal; height: auto; min-height: var(--control-admin); }
 
   .fields :global(.zv-input) {
     min-width: 0;
