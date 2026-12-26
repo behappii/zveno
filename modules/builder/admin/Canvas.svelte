@@ -1,12 +1,19 @@
+<script module lang="ts">
+  export type InlineText = { text: string; multiline: boolean; maxLength?: number };
+</script>
+
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { EmptyState, api } from '../../../packages/admin/src/kit/index';
   import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
-  import { acceptsDrag, droppedBlock, startDrag, type DraggedBlock } from './drag.ts';
+  import { acceptsDrag, droppedBlock, dropPlacement, startDrag, type DraggedBlock, type DropPlacement } from './drag.ts';
   import { createPreviewRequester } from './preview.ts';
   import type { Width } from './Toolbar.svelte';
 
-  let { endpoint, document, title, slug, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock }: {
+  let {
+    endpoint, document, title, slug, width, selectedId, disabled, labelFor, onselect, onfirst, ondropblock,
+    canAppend, inlineText, ontext,
+  }: {
     endpoint: string;
     document: BuilderDocument;
     title: string;
@@ -17,7 +24,10 @@
     labelFor: (id: string) => string;
     onselect: (id: string) => void;
     onfirst: () => void;
-    ondropblock: (block: DraggedBlock, targetId: string, after: boolean) => void;
+    ondropblock: (block: DraggedBlock, targetId: string, placement: DropPlacement) => void;
+    canAppend: (id: string) => boolean;
+    inlineText: (id: string) => InlineText | undefined;
+    ontext: (id: string, value: string) => boolean;
   } = $props();
 
   const selector = '[data-builder-id]';
@@ -29,20 +39,34 @@
   let cleanFrame: (() => void) | undefined;
   let scroll = { x: 0, y: 0 };
   let savedFocus: string | null = null;
+  let editing: {
+    id: string;
+    node: HTMLElement;
+    surface: HTMLElement;
+    field: HTMLInputElement | HTMLTextAreaElement;
+  } | undefined;
+  let deferredHtml: string | undefined;
+
+  function showHtml(next: string) {
+    if (editing) {
+      deferredHtml = next;
+      return;
+    }
+    if (next === html) return;
+    const currentWindow = frame?.contentWindow;
+    if (currentWindow && frame?.contentDocument?.URL === 'about:srcdoc') {
+      scroll = { x: currentWindow.scrollX, y: currentWindow.scrollY };
+      savedFocus = frame.ownerDocument.activeElement === frame
+        ? frame.contentDocument.activeElement?.getAttribute('data-builder-id') ?? null : null;
+    }
+    html = next;
+  }
 
   const preview = createPreviewRequester((input) => api.post<{ html: string }>(endpoint, input), (result) => {
     pending = result.pending;
     error = result.error ?? '';
-    if (slug && result.error) html = '';
-    if (result.html !== undefined && result.html !== html) {
-      const currentWindow = frame?.contentWindow;
-      if (currentWindow && frame?.contentDocument?.URL === 'about:srcdoc') {
-        scroll = { x: currentWindow.scrollX, y: currentWindow.scrollY };
-        savedFocus = frame.ownerDocument.activeElement === frame
-          ? frame.contentDocument.activeElement?.getAttribute('data-builder-id') ?? null : null;
-      }
-      html = result.html;
-    }
+    if (slug && result.error) showHtml('');
+    if (result.html !== undefined) showHtml(result.html);
   });
 
   $effect(() => {
@@ -64,7 +88,7 @@
     for (const element of inner.querySelectorAll(selector)) {
       const selected = id === element.getAttribute('data-builder-id');
       element.toggleAttribute('data-builder-selected', selected);
-      element.setAttribute('aria-pressed', String(selected));
+      if (element !== editing?.node) element.setAttribute('aria-pressed', String(selected));
     }
   }
 
@@ -72,6 +96,71 @@
     // Events come from the iframe's realm.
     const element = event.target as Element | null;
     return element?.closest?.<HTMLElement>(selector) ?? null;
+  }
+
+  function finishInlineEdit(save: boolean, restoreFocus: boolean) {
+    if (!editing) return;
+    const { id, node, surface, field } = editing;
+    editing = undefined;
+    const changed = save && ontext(id, field.value);
+    field.remove();
+    surface.classList.remove('zv-builder-inline-source');
+    node.setAttribute('role', 'button');
+    node.setAttribute('aria-label', labelFor(id));
+    node.setAttribute('aria-pressed', String(id === selectedId));
+    if (restoreFocus) node.focus({ preventScroll: true });
+
+    const previous = deferredHtml;
+    deferredHtml = undefined;
+    if (changed) preview.invalidate();
+    else if (previous !== undefined) showHtml(previous);
+  }
+
+  function startInlineEdit(node: HTMLElement, pointer?: MouseEvent) {
+    const id = node.dataset.builderId;
+    const input = id && inlineText(id);
+    if (disabled || editing || !id || !input) return false;
+    const surface = node.querySelector<HTMLElement>(input.multiline ? ':scope > p' : ':scope > h2');
+    if (!surface) return false;
+    const inner = node.ownerDocument;
+    const caret = pointer && inner.caretPositionFromPoint?.(pointer.clientX, pointer.clientY);
+    const offset = caret && surface.contains(caret.offsetNode) ? caret.offset : input.text.length;
+    const field = input.multiline ? inner.createElement('textarea') : inner.createElement('input');
+    if ('rows' in field) field.rows = Math.max(3, Math.min(12, input.text.split('\n').length));
+    else field.type = 'text';
+    field.className = 'zv-builder-inline-editor';
+    field.setAttribute('aria-label', labelFor(id));
+    field.setAttribute('aria-description', input.multiline
+      ? 'Enter сохраняет текст. Shift+Enter добавляет строку. Escape отменяет правку.'
+      : 'Enter сохраняет заголовок. Escape отменяет правку.');
+    if (input.maxLength !== undefined) field.maxLength = input.maxLength;
+    field.value = input.text;
+    let composing = false;
+    field.addEventListener('compositionstart', () => { composing = true; });
+    field.addEventListener('compositionend', () => { composing = false; });
+    const keyboardTarget: HTMLElement = field;
+    keyboardTarget.addEventListener('keydown', (event) => {
+      if (composing || event.isComposing || event.keyCode === 229) return;
+      if (event.key === 'Escape' || (event.key === 'Enter' && (!input.multiline || !event.shiftKey))) {
+        event.preventDefault();
+        finishInlineEdit(event.key === 'Enter', true);
+      }
+    });
+    field.addEventListener('blur', () => {
+      if (editing?.field === field) finishInlineEdit(true, false);
+    });
+
+    editing = { id, node, surface, field };
+    node.draggable = false;
+    node.removeAttribute('role');
+    node.removeAttribute('aria-label');
+    node.removeAttribute('aria-pressed');
+    onselect(id);
+    surface.after(field);
+    surface.classList.add('zv-builder-inline-source');
+    field.focus({ preventScroll: true });
+    field.setSelectionRange(offset, offset);
+    return true;
   }
 
   function attachFrame() {
@@ -88,6 +177,7 @@
       node.tabIndex = 0;
       node.setAttribute('role', 'button');
       node.setAttribute('aria-label', labelFor(id));
+      if (inlineText(id)) node.setAttribute('aria-keyshortcuts', 'Enter');
       if (id === savedFocus) focus = node;
     }
     selectInFrame(inner, selectedId);
@@ -98,6 +188,7 @@
     const stop = (event: Event) => event.preventDefault();
 
     inner.addEventListener('click', (event) => {
+      if (event.target === editing?.field) return;
       stop(event);
       const target = nodeAt(event);
       const id = target?.dataset.builderId;
@@ -106,15 +197,20 @@
         onselect(id);
       }
     }, capture);
+    inner.addEventListener('dblclick', (event) => {
+      const target = nodeAt(event);
+      if (target && startInlineEdit(target, event)) stop(event);
+    }, capture);
     inner.addEventListener('auxclick', stop, capture);
-    inner.addEventListener('contextmenu', stop, capture);
+    inner.addEventListener('contextmenu', (event) => { if (event.target !== editing?.field) stop(event); }, capture);
     inner.addEventListener('submit', stop, capture);
     inner.addEventListener('keydown', (event) => {
-      if (event.key !== 'Enter' && event.key !== ' ') return;
-      const id = nodeAt(event)?.dataset.builderId;
-      if (id) {
+      if (event.target === editing?.field || (event.key !== 'Enter' && event.key !== ' ')) return;
+      const target = nodeAt(event);
+      const id = target?.dataset.builderId;
+      if (target && id) {
         stop(event);
-        onselect(id);
+        if (event.key !== 'Enter' || !startInlineEdit(target)) onselect(id);
       }
     }, capture);
 
@@ -126,29 +222,33 @@
 
     inner.addEventListener('dragstart', (event) => {
       const id = nodeAt(event)?.dataset.builderId;
-      if (disabled || !id) { stop(event); return; }
+      if (disabled || editing || !id) { stop(event); return; }
       startDrag(event, { id });
     }, capture);
     inner.addEventListener('pointerdown', (event) => {
       const node = nodeAt(event);
-      if (node) node.draggable = !disabled;
+      if (node) node.draggable = !disabled && !editing;
     }, capture);
     inner.addEventListener('dragover', (event) => {
       const target = nodeAt(event);
-      if (!target || disabled || !acceptsDrag(event)) return;
-      const rect = target.getBoundingClientRect();
+      const id = target?.dataset.builderId;
+      if (!target || !id || editing || disabled || !acceptsDrag(event)) return;
       if (target !== dropTarget) clearDrop();
       dropTarget = target;
-      target.dataset.builderDrop = event.clientY > rect.top + rect.height / 2 ? 'after' : 'before';
+      target.dataset.builderDrop = dropPlacement(event, target, canAppend(id));
     }, capture);
     inner.addEventListener('dragleave', clearDrop, capture);
     inner.addEventListener('dragend', clearDrop, capture);
     inner.addEventListener('drop', (event) => {
+      if (event.target === editing?.field) return;
       // Dropping an external file or link must not navigate the preview.
       stop(event);
       const block = !disabled && droppedBlock(event);
       const id = dropTarget?.dataset.builderId;
-      if (block && id) ondropblock(block, id, dropTarget?.dataset.builderDrop === 'after');
+      const placement = dropTarget?.dataset.builderDrop;
+      if (block && id && (placement === 'before' || placement === 'after' || placement === 'inside')) {
+        ondropblock(block, id, placement);
+      }
       clearDrop();
     }, capture);
 

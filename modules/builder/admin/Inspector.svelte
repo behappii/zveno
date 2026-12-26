@@ -2,11 +2,15 @@
   import ScalarField from '../../../packages/admin/src/kit/block-fields/ScalarField.svelte';
   import type { CatalogItem } from '../../../packages/block-kit/src/catalog.ts';
   import type { BuilderNode } from '../../../packages/block-kit/src/document.ts';
+  import type { BuilderStyle } from '../../../packages/block-kit/src/layout.ts';
   import up from '../../../design/icons/chevron-up.svg';
   import down from '../../../design/icons/chevron-down.svg';
   import { editableField } from './pages.ts';
 
-  let { node, block, disabled, errors, canMoveUp, canMoveDown, canChangeSubtree, onfield, onblur, onmove, onduplicate, onremove }: {
+  let {
+    node, block, disabled, errors, canMoveUp, canMoveDown, canChangeSubtree, canRemove, canDuplicate,
+    onfield, onstyle, onblur, onmove, onduplicate, onremove,
+  }: {
     node: BuilderNode | undefined;
     block: CatalogItem | undefined;
     disabled: boolean;
@@ -14,7 +18,10 @@
     canMoveUp: boolean;
     canMoveDown: boolean;
     canChangeSubtree: boolean;
+    canRemove: boolean;
+    canDuplicate: boolean;
     onfield: (name: string, value: string | boolean, grouped: boolean) => void;
+    onstyle: (style: BuilderStyle) => void;
     onblur: () => void;
     onmove: (delta: -1 | 1) => void;
     onduplicate: () => void;
@@ -22,6 +29,19 @@
   } = $props();
 
   const editable = $derived(Boolean(node && block?.version === node.version));
+
+  const styleFields = [
+    { key: 'gap', label: 'Расстояние между блоками', options: { none: 'Нет', sm: 'Малое', md: 'Среднее', lg: 'Большое' } },
+    { key: 'align', label: 'Выравнивание текста', options: { start: 'По началу строки', center: 'По центру', end: 'По концу строки' } },
+    { key: 'tone', label: 'Фон', options: { base: 'Основной', muted: 'Приглушённый', accent: 'Акцентный' } },
+  ] as const;
+
+  function chooseStyle(key: keyof BuilderStyle, option: string) {
+    const style = { ...node?.style };
+    if (option) Object.assign(style, { [key]: option });
+    else delete style[key];
+    onstyle(style);
+  }
 </script>
 
 <section class="inspector" aria-labelledby="builder-properties">
@@ -55,20 +75,39 @@
             {/if}
           {/each}
         </div>
-      {:else}
-        <p class="adm-notice">У этого блока нет настроек.</p>
+      {/if}
+      {#if editable}
+        <fieldset class="fields style-fields">
+          <legend class="t-admin-label">Оформление</legend>
+          {#each styleFields as { key, label, options } (key)}
+            {#if key !== 'gap' || block?.container}
+              <label class="zv-field">{label}
+                <select class="zv-input" value={node.style?.[key] ?? ''} {disabled}
+                  onchange={(event) => chooseStyle(key, event.currentTarget.value)}>
+                  <option value="">По теме</option>
+                  {#each Object.entries(options) as [value, name] (value)}
+                    <option {value}>{name}</option>
+                  {/each}
+                </select>
+              </label>
+            {/if}
+          {/each}
+        </fieldset>
       {/if}
       {#if errors['']}
         <p class="adm-error" role="alert">{errors['']}</p>
       {/if}
       <div class="actions">
         {#if canChangeSubtree}
-          <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" {disabled} onclick={onduplicate}>Дублировать</button>
+          <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" disabled={disabled || !canDuplicate}
+            onclick={onduplicate}>Дублировать</button>
         {/if}
-        <button class="zv-btn zv-btn--admin zv-btn--danger" type="button" disabled={disabled || !canChangeSubtree}
+        <button class="zv-btn zv-btn--admin zv-btn--danger" type="button" disabled={disabled || !canRemove}
           aria-describedby={!canChangeSubtree ? 'builder-remove-unavailable' : undefined} onclick={onremove}>Удалить</button>
         {#if !canChangeSubtree}
           <p class="adm-notice" id="builder-remove-unavailable">Для удаления нужны модули, которые поддерживают все блоки в этой части страницы.</p>
+        {:else if !canRemove || !canDuplicate}
+          <p class="adm-notice">Группа колонок должна содержать от двух до четырёх столбцов.</p>
         {/if}
       </div>
     {/key}
@@ -103,6 +142,12 @@
   .fields :global(.zv-input) {
     min-width: 0;
     width: 100%;
+  }
+
+  .style-fields {
+    margin: 0;
+    padding: var(--space-8) 0 0;
+    border: 0;
   }
 
   .actions p { flex-basis: 100%; }

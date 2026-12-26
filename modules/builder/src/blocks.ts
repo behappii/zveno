@@ -15,7 +15,7 @@ export const builderBlocks = [
     label: 'Текст',
     category: 'Основные',
     version: 1,
-    fields: [{ type: 'textarea', name: 'text', label: 'Текст' }],
+    fields: [{ type: 'textarea', name: 'text', label: 'Текст', maxLength: 20_000 }],
   }),
   defineBlock<BuilderBlock>({
     name: 'button',

@@ -3,16 +3,17 @@
   import { get } from 'svelte/store';
   import { ApiFailure, api, can, navigate, session, setNavigationGuard } from '../../../packages/admin/src/kit/index';
   import type { BuilderNode } from '../../../packages/block-kit/src/document.ts';
+  import { allowsChildType, type BuilderStyle } from '../../../packages/block-kit/src/layout.ts';
   import type { CatalogItem } from '../../../packages/block-kit/src/catalog.ts';
   import type { DocumentRecord } from '../src/store.ts';
-  import Canvas from './Canvas.svelte';
+  import Canvas, { type InlineText } from './Canvas.svelte';
   import Inspector from './Inspector.svelte';
   import Layers from './Layers.svelte';
   import Library from './Library.svelte';
   import Samples from './Samples.svelte';
   import Toolbar, { type Width } from './Toolbar.svelte';
-  import { locate, subtreeIds } from './commands.ts';
-  import type { DraggedBlock } from './drag.ts';
+  import { isContainer, locate, subtreeIds, type Destination } from './commands.ts';
+  import type { DraggedBlock, DropPlacement } from './drag.ts';
   import { availableBlocks, catalogPath, documentsPath, editableField, pagesPath, publicPath, type CatalogResponse } from './pages.ts';
   import { createEditorSession, type EditorSession } from './session.ts';
 
@@ -32,7 +33,7 @@
   let leaving = $state(false);
   let width = $state<Width>('768');
   let widthChosen = false;
-  let insertion = $state<{ beforeId?: string } | null>(null);
+  let insertion = $state<Destination | null>(null);
   let library = $state<Library>();
   let layers = $state<Layers>();
 
@@ -43,10 +44,20 @@
   const disabled = $derived(Boolean($editor?.publishing || reloading || leaving || !canEdit));
   const cannotEditSelection = $derived(blockedByAncestor(selected?.parentId));
   const canChangeSelection = $derived(Boolean(selected && editor?.canChangeSubtree(selected.node.id)));
+  const selectionInColumns = $derived(selected?.parentId
+    ? locate(roots, selected.parentId)?.node.type === 'builder/columns' : false);
+  const canRemoveSelection = $derived(Boolean(selected && canChangeSelection
+    && (!selectionInColumns || selected.siblings.length > 2)));
+  const canDuplicateSelection = $derived(Boolean(selected && canChangeSelection
+    && (!selectionInColumns || selected.siblings.length < 4)));
   const selectedErrors = $derived(selected ? errorsAt(selected.path, $editor?.error?.fields) : {});
   const insertionNode = $derived(insertion?.beforeId ? locate(roots, insertion.beforeId)?.node : undefined);
+  const insertionParent = $derived(insertion?.parentId ? locate(roots, insertion.parentId)?.node : undefined);
   const insertionLabel = $derived(!insertion ? null
-    : insertionNode ? `Перед блоком «${labelFor(insertionNode)}»` : 'В конец страницы');
+    : insertionNode ? `Перед блоком «${labelFor(insertionNode)}»`
+    : insertionParent ? `Внутрь блока «${labelFor(insertionParent)}»` : 'В конец страницы');
+  const libraryBlocks = $derived((catalog?.blocks ?? []).filter(({ key }) =>
+    allowsChildType(insertionParent?.type, key)));
 
   function message(cause: unknown) {
     return cause instanceof ApiFailure ? cause.message : 'Не удалось загрузить страницу.';
@@ -149,6 +160,16 @@
     return blocks.get(node.type)?.version === node.version;
   }
 
+  function canAppend(node: BuilderNode) {
+    const position = locate(roots, node.id);
+    return Boolean(position && !blockedByAncestor(position.parentId) && isContainer(node, blocks));
+  }
+
+  function canAppendTo(id: string) {
+    const target = locate(roots, id);
+    return Boolean(target && canAppend(target.node));
+  }
+
   function initialProps({ fields }: CatalogItem) {
     const result: Record<string, unknown> = {};
     for (const field of fields) {
@@ -162,26 +183,29 @@
     return result;
   }
 
-  function openLibrary(beforeId?: string) {
-    if (disabled) return;
-    insertion = { beforeId };
+  function openLibrary(destination: Destination = {}) {
+    if (disabled || blockedByAncestor(destination.parentId)) return;
+    insertion = destination;
     library?.focusSearch();
   }
 
-  function add(key: string, beforeId?: string, parentId?: string) {
-    if (disabled || blockedByAncestor(parentId)) return;
+  function add(key: string, destination: Destination) {
+    if (disabled || blockedByAncestor(destination.parentId)) return;
     const item = blocks.get(key);
     if (!item || item.fields.some((field) => !editableField(field.type))) return;
-    editor?.command({
-      kind: 'insert', parentId, beforeId,
-      node: { id: crypto.randomUUID(), type: key, version: item.version, props: initialProps(item) },
-    });
-    insertion = null;
+    const node: BuilderNode = { id: crypto.randomUUID(), type: key, version: item.version, props: initialProps(item) };
+    if (key === 'builder/columns') {
+      const column = blocks.get('builder/column');
+      if (!column) return;
+      node.children = Array.from({ length: 2 }, () => ({
+        id: crypto.randomUUID(), type: column.key, version: column.version, props: initialProps(column),
+      }));
+    }
+    if (editor?.command({ kind: 'insert', node, ...destination })) insertion = null;
   }
 
   function addFromLibrary(key: string) {
-    const target = insertion?.beforeId ? locate(roots, insertion.beforeId) : undefined;
-    add(key, target?.node.id, target?.parentId);
+    add(key, insertion ?? {});
   }
 
   async function focusNode(id: string) {
@@ -189,20 +213,28 @@
     layers?.focusNode(id);
   }
 
-  function dropBlock(block: DraggedBlock, targetId?: string, after = false) {
+  function moveTo(id: string, destination: Destination) {
+    if (disabled || !locate(roots, id)) return;
+    editor?.command({ kind: 'move', id, ...destination });
+    void focusNode(id);
+  }
+
+  function canMoveTo(id: string, destination: Destination) {
+    return Boolean(!disabled && editor?.canApply({ kind: 'move', id, ...destination }));
+  }
+
+  function dropBlock(block: DraggedBlock, targetId?: string, placement: DropPlacement = 'before') {
     if (disabled) return;
     const target = targetId ? locate(roots, targetId) : undefined;
     if (targetId && !target) return;
-    const parentId = target?.parentId;
-    const beforeId = target && after ? target.siblings[target.siblings.indexOf(target.node) + 1]?.id : targetId;
-    if ('type' in block) {
-      add(block.type, beforeId, parentId);
-    } else {
-      const source = locate(roots, block.id);
-      if (!source || blockedByAncestor(source.parentId) || source.parentId !== parentId) return;
-      editor?.command({ kind: 'move', id: block.id, parentId, beforeId });
-      void focusNode(block.id);
-    }
+    const destination: Destination = placement === 'inside'
+      ? { parentId: targetId }
+      : {
+        parentId: target?.parentId,
+        beforeId: target && placement === 'after' ? target.siblings[target.siblings.indexOf(target.node) + 1]?.id : targetId,
+      };
+    if ('type' in block) add(block.type, destination);
+    else moveTo(block.id, destination);
   }
 
   function move(delta: -1 | 1) {
@@ -211,32 +243,55 @@
     if (to < 0 || to >= selected.siblings.length) return;
     const id = selected.node.id;
     const beforeId = selected.siblings[delta < 0 ? to : to + 1]?.id;
-    editor?.command({ kind: 'move', id, parentId: selected.parentId, beforeId });
-    void focusNode(id);
+    moveTo(id, { parentId: selected.parentId, beforeId });
   }
 
   function editField(name: string, value: string | boolean, grouped: boolean) {
     if (!selected || disabled || cannotEditSelection) return;
-    const { node } = selected;
+    updateField(selected.node, name, value, grouped);
+  }
+
+  function updateField(node: BuilderNode, name: string, value: string | boolean, grouped = false) {
     const field = blocks.get(node.type)?.fields.find((candidate) => candidate.name === name);
-    if (!field) return;
+    if (!field) return false;
     const props = { ...node.props };
     if (value === '' && !field.required) delete props[name];
     else props[name] = value;
-    editor?.command({ kind: 'update', id: node.id, props }, grouped ? `${node.id}:${name}` : undefined);
+    return editor?.command({ kind: 'update', id: node.id, props }, grouped ? `${node.id}:${name}` : undefined) ?? false;
+  }
+
+  function inlineText(id: string): InlineText | undefined {
+    const target = locate(roots, id);
+    if (!target || !knownVersion(target.node) || blockedByAncestor(target.parentId)) return;
+    const { type, props } = target.node;
+    if (type !== 'builder/heading' && type !== 'builder/text') return;
+    const field = blocks.get(type)?.fields.find((field) => field.name === 'text');
+    if (field?.type !== 'text' && field?.type !== 'textarea') return;
+    return { text: typeof props.text === 'string' ? props.text : '', multiline: field.type === 'textarea', maxLength: field.maxLength };
+  }
+
+  function saveInlineText(id: string, value: string) {
+    if (disabled || !inlineText(id)) return false;
+    const target = locate(roots, id);
+    return target ? updateField(target.node, 'text', value) : false;
+  }
+
+  function editStyle(style: BuilderStyle) {
+    if (!selected || disabled || cannotEditSelection) return;
+    editor?.command({ kind: 'style', id: selected.node.id, style });
   }
 
   function duplicate() {
-    if (!selected || disabled || !canChangeSelection) return;
+    if (!selected || disabled || !canDuplicateSelection) return;
     const ids = subtreeIds(selected.node).map(() => crypto.randomUUID());
-    editor?.command({ kind: 'duplicate', id: selected.node.id, ids });
-    void focusNode(ids[0]);
+    if (editor?.command({ kind: 'duplicate', id: selected.node.id, ids })) void focusNode(ids[0]);
   }
 
   function remove() {
-    if (!selected || disabled || !canChangeSelection) return;
-    const next = selected.siblings[position + 1] ?? selected.siblings[position - 1];
-    editor?.command({ kind: 'remove', id: selected.node.id });
+    if (!selected || disabled || !canRemoveSelection) return;
+    const parent = selected.parentId ? locate(roots, selected.parentId)?.node : undefined;
+    const next = selected.siblings[position + 1] ?? selected.siblings[position - 1] ?? parent;
+    if (!editor?.command({ kind: 'remove', id: selected.node.id })) return;
     if (next) {
       editor?.select(next.id);
       void focusNode(next.id);
@@ -327,10 +382,11 @@
 
     <div class="workspace">
       <div class="tools">
-        <Library blocks={catalog.blocks} {insertionLabel} {disabled} bind:this={library}
+        <Library blocks={libraryBlocks} {insertionLabel} {disabled} bind:this={library}
           onadd={addFromLibrary} oncancel={() => { insertion = null; }} />
         <Layers {roots} selectedId={$editor.history.selectedId} beforeId={insertion?.beforeId} bind:this={layers}
-          {disabled} {labelFor} onselect={(id) => editor?.select(id)} oninsert={openLibrary} ondropblock={dropBlock} />
+          {disabled} {labelFor} {canAppend} onselect={(id) => editor?.select(id)} oninsert={openLibrary}
+          ondropblock={dropBlock} onmove={moveTo} oncanmove={canMoveTo} />
       </div>
       <div class="preview">
         {#if record.kind === 'template'}
@@ -340,7 +396,8 @@
           {#key slug}
             <Canvas endpoint={`${endpoint}/preview`} document={$editor.history.document} title={$editor.history.title} {slug} {width} {disabled}
               selectedId={$editor.history.selectedId} labelFor={previewLabel} onselect={(id) => { if (locate(roots, id)) editor?.select(id); }}
-              onfirst={() => openLibrary()} ondropblock={dropBlock} />
+              onfirst={() => openLibrary()} ondropblock={dropBlock} canAppend={canAppendTo}
+              {inlineText} ontext={saveInlineText} />
           {/key}
         {/if}
       </div>
@@ -348,7 +405,8 @@
         <Inspector node={selected?.node} block={selected && blocks.get(selected.node.type)} errors={selectedErrors}
           disabled={disabled || cannotEditSelection} canMoveUp={position > 0}
           canMoveDown={Boolean(selected && position < selected.siblings.length - 1)}
-          canChangeSubtree={canChangeSelection} onfield={editField}
+          canChangeSubtree={canChangeSelection} canRemove={canRemoveSelection} canDuplicate={canDuplicateSelection}
+          onfield={editField} onstyle={editStyle}
           onblur={() => editor?.endEdit()} onmove={move} onduplicate={duplicate} onremove={remove} />
       </div>
     </div>

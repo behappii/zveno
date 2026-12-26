@@ -12,10 +12,11 @@
 [data-template="builder/page"] .zv-builder-text { white-space: pre-wrap; }
 
 .zv-builder-section, .zv-builder-columns, .zv-builder-column {
+  --builder-gap: var(--builder-layout-gap, var(--space-24));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--builder-gap, var(--builder-layout-gap, var(--space-24)));
+  gap: var(--builder-gap);
   margin: 0;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -121,6 +122,23 @@
 }
 [data-builder-drop="before"] { border-top: 3px solid var(--blue); }
 [data-builder-drop="after"] { border-bottom: 3px solid var(--blue); }
+[data-builder-drop="inside"] { outline: 2px solid var(--blue); }
+
+.zv-builder-inline-source { display: none; }
+.zv-builder-inline-editor {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--control-admin);
+  padding: var(--space-8) var(--space-12);
+  border: 1px solid var(--line-control);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+.zv-builder-inline-editor:focus { outline: 2px solid var(--focus); }
+textarea.zv-builder-inline-editor { resize: vertical; }
 
 /* Предпросмотр наследует CSP админки. Цвет темы передаётся без встроенных стилей. */
 .zv-site[data-builder-accent] { --zv-accent: var(--blue); }
