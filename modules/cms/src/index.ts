@@ -24,7 +24,6 @@ import { pageTypes } from './config.ts';
 import { createEntryOperations } from './entries/service.ts';
 import { PostgresEntryStore } from './entries/store-postgres.ts';
 import type { EntryStore } from './entries/store.ts';
-import { PostgresPublicContentStore } from './public/store-postgres.ts';
 import { registerPublicRoutes } from './public.ts';
 import { registerCanvasPreview, registerDraftPreview } from './revisions/preview.ts';
 import { createRedirectAdminService } from './redirects/admin-service.ts';
@@ -72,6 +71,12 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
   let sitemapVersion = 0;
   const storeFor = (context: ModuleContext) =>
     entryStore ?? new PostgresEntryStore(context.db as Database);
+  const siteFor = (context: ModuleContext, profile: CmsContentProfile) => createSiteService({
+    settings: context.settings,
+    entries: new PostgresSiteEntryReader(context.db as Database, profile.types.map(({ name }) => name)),
+    locales: profile.locales,
+    defaultLocale: profile.defaultLocale,
+  });
   const cms = defineModule({
     name: 'cms',
     version: '0.1.0',
@@ -134,7 +139,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         profile,
         db,
       });
-      registerSiteApi(app, context.auth, createSiteService({ settings: context.settings, entries: new PostgresSiteEntryReader(db, profile.types.map(({ name }) => name)), ...profile }));
+      registerSiteApi(app, context.auth, siteFor(context, profile));
       registerSubmissionsApi(app, context.auth, createSubmissionAdminService({
         store: options.submissionStore ?? new PostgresFormSubmissionStore(context.db as Database),
         locales: profile.locales,
@@ -147,18 +152,18 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         ...context, site: { ...context.site, locales, defaultLocale, archiveEnabled: true },
       };
       const publicConfig = { locales, defaultLocale, types: profile.types.map(({ name }) => name) };
+      const siteData = siteFor(context, profile).resolve;
       if (options.contact?.enabled) {
-        const publicStore = new PostgresPublicContentStore(context.db as Database, publicConfig);
         await registerContactRoutes(app, scopedContext, {
           service: createFormService({ store: new PostgresFormSubmissionStore(context.db as Database), locales }),
-          consent: options.contact.consent, now: context.now,
-          siteData: (locale) => publicStore.siteData(locale),
+          consent: options.contact.consent, now: context.now, siteData,
         });
       }
-      if (usesCanvas) registerCanvasPreview(app, scopedContext, storeFor(context), blocks, { ...publicConfig, contentTypes: profile.types });
-      registerDraftPreview(app, scopedContext, storeFor(context), blocks, publicConfig);
+      const previewConfig = { ...publicConfig, siteData };
+      if (usesCanvas) registerCanvasPreview(app, scopedContext, storeFor(context), blocks, { ...previewConfig, contentTypes: profile.types });
+      registerDraftPreview(app, scopedContext, storeFor(context), blocks, previewConfig);
       await registerPublicRoutes(app, scopedContext, context.db as Database, {
-        blocks, config: publicConfig, extension: extension.public, sitemapVersion: () => sitemapVersion,
+        blocks, config: publicConfig, extension: extension.public, siteData, sitemapVersion: () => sitemapVersion,
       });
     },
     mediaUsage: async (mediaId, context) => {

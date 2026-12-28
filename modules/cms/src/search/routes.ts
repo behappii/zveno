@@ -1,13 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import type { PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
 import type { TemplateProps } from '../../../../packages/theme-kit/src/index.ts';
-import type { PostgresPublicContentStore } from '../public/store-postgres.ts';
+import type { ResolveSite } from '../site/service.ts';
 import { registerLocalizedPublicRoute } from '../public/routes.ts';
 import { renderCms, sendCmsHtml } from '../public/render.ts';
 import { SearchValidationError, validateSearchQuery, type createSearchService } from './service.ts';
 
 export function registerSearchRoutes(app: FastifyInstance, context: PublicModuleContext,
-  service: ReturnType<typeof createSearchService>, publicStore: PostgresPublicContentStore): void {
+  service: ReturnType<typeof createSearchService>, resolveSite: ResolveSite): void {
   const { locales, defaultLocale } = context.site;
   registerLocalizedPublicRoute(app, { method: 'GET', path: '/search', locales, defaultLocale,
     handler: async (request, reply, locale) => {
@@ -38,7 +38,7 @@ export function registerSearchRoutes(app: FastifyInstance, context: PublicModule
       }
       const result = error ? { items: [], total: 0 } : await service.search({ locale, q, page, perPage: 20 });
       const theme = await context.public.forRequest(request);
-      const siteData = await publicStore.siteData(locale);
+      const siteData = await resolveSite(locale);
       const searchPath = (language: string) => `${language === defaultLocale ? '' : `/${language}`}/search`;
       const rendered = await renderCms('cms/search', {
         entry: null, site: context.site, settings: siteData.values, menus: siteData.menus,

@@ -1,9 +1,6 @@
 import { alias } from 'drizzle-orm/pg-core';
 import { isCanonicalContentPath, resolvePublishedRedirect, type RedirectLogger } from '../redirects/resolve.ts';
-import { createSiteService } from '../site/service.ts';
-import { PostgresSiteEntryReader } from '../site/store-postgres.ts';
-import { createSettingsService } from '../../../../packages/kernel/src/settings/service.ts';
-import { PostgresSettingsStore } from '../../../../packages/kernel/src/settings/store-postgres.ts';
+import type { ResolveSite } from '../site/service.ts';
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { type Database } from '../../../../packages/db/src/index.ts';
 import type { ContentEntry, TranslationLink } from '../../../../packages/theme-kit/src/index.ts';
@@ -275,14 +272,20 @@ export class PostgresPublicContentStore implements PublicContentStore {
     return (await this.translationData(group)).translations;
   }
 
-  async siteData(locale: string) {
-    return createSiteService({ settings: createSettingsService(new PostgresSettingsStore(this.db)), entries: new PostgresSiteEntryReader(this.db, this.config.types), ...this.config }).resolve(locale);
-  }
-  async settings(locale: string): Promise<Record<string, unknown>> { return (await this.siteData(locale)).values; }
-
   async assertRoutesAvailable(): Promise<void> {
     const rows = await this.db.select({ id: entries.id, type: entries.type, locale: entries.locale, slug: entries.slug })
       .from(entries).where(and(eq(entries.type, 'page'), inArray(entries.locale, [...this.config.locales])));
     assertPublicRouteAvailability(rows, this.config.locales, this.config.defaultLocale);
+  }
+}
+
+// Route extensions receive the same site resolver as contact and preview pages.
+export class CmsPublicStore extends PostgresPublicContentStore {
+  constructor(db: Database, config: PublicStoreConfig, readonly siteData: ResolveSite) {
+    super(db, config);
+  }
+
+  async settings(locale: string): Promise<Record<string, unknown>> {
+    return (await this.siteData(locale)).values;
   }
 }

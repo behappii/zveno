@@ -7,13 +7,13 @@ import { maxTermSlugLength, publicPath, slugPattern, taxonomyPath } from '../pat
 import { entries, revisions, terms } from '../schema.ts';
 import { renderCms, sendCmsHtml } from './render.ts';
 import { registerLocalizedPublicRoute } from './routes.ts';
-import { PostgresPublicContentStore } from './store-postgres.ts';
+import type { ResolveSite } from '../site/service.ts';
 import { toPublicEntry } from './store.ts';
 
 const perPage = 20;
 const publishedRevision = and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId));
 
-export function registerTaxonomyRoutes(app: FastifyInstance, context: PublicModuleContext, db: Database, store: PostgresPublicContentStore) {
+export function registerTaxonomyRoutes(app: FastifyInstance, context: PublicModuleContext, db: Database, store: { siteData: ResolveSite }) {
   const { locales, defaultLocale } = context.site;
   for (const taxonomy of taxonomies) {
     registerLocalizedPublicRoute(app, {

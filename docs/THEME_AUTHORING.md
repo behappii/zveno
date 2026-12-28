@@ -217,7 +217,11 @@ URLs with query parameters bypass the HTML cache.
 posts, `entries`, `taxonomy` or `search` for lists, and `form` for forms.
 Check for missing data, including a possible `null` entry.
 
-- `settings` contains localized site values such as `site.name`. Menu links arrive in `menus`.
+- `settings` contains localized site values such as `site.name`. The CMS supplies
+  links with `label` and `href` in `menus.header` and `menus.footer`. Keep their
+  order and duplicates. Entry links point to published versions in the current
+  language, including in previews. Unpublishing an entry hides its links in
+  both menus.
 - `themeSettings` combines defaults from `theme.json` with current admin settings. Plain uses `accent` and a `logo` object with `src`, `width`, `height` and `alt`. See the [theme host](../packages/kernel/src/themes/host.ts).
 - The site supplies `locale`, `site.locales` and `site.defaultLocale`. The default language has no URL prefix. Other paths start with `/<locale>/`. Use `translations[].href` for language links. Missing translations return 404. A dictionary can hold theme UI strings, as in Plain.
 - `assetBase` contains `/themes/<name>/<version>/assets`. Use it for theme assets, for example ``href={`${assetBase}/plain.css`}`` in Svelte.

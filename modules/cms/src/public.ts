@@ -13,7 +13,8 @@ import type { PublicStoreConfig } from './public/store.ts';
 import type { BlockRegistry } from './blocks/registry.ts';
 import { parsePublicPath } from './paths.ts';
 import { prepareEntryForRender } from './render-entry.ts';
-import { PostgresPublicContentStore } from './public/store-postgres.ts';
+import { CmsPublicStore } from './public/store-postgres.ts';
+import type { ResolveSite } from './site/service.ts';
 import { cmsDocument, renderCms, sendCmsDocument, sendCmsHtml } from './public/render.ts';
 import { registerCmsFallbackAssets } from './public/fallback.ts';
 
@@ -31,13 +32,14 @@ export async function registerPublicRoutes(
     blocks: BlockRegistry;
     log?: { error(obj: object, msg: string): void };
     config: PublicStoreConfig;
+    siteData: ResolveSite;
     extension?: CmsEntryExtension['public'];
     sitemapVersion: () => number;
   },
 ) {
   const { config, extension } = deps;
   const { locales, defaultLocale } = config;
-  const store = new PostgresPublicContentStore(db, config);
+  const store = new CmsPublicStore(db, config, deps.siteData);
   await store.assertRoutesAvailable();
   const feeds = createSeoFeeds({
     store, settings: context.settings, origin: context.publicOrigin, ...config, sitemapVersion: deps.sitemapVersion,
@@ -45,7 +47,7 @@ export async function registerPublicRoutes(
   registerSeoRoutes(app, feeds, { ...config, rss: extension !== undefined });
   registerCmsFallbackAssets(app);
   registerSearchRoutes(app, context,
-    createSearchService({ store: new PostgresSearchStore(db, config), locales }), store);
+    createSearchService({ store: new PostgresSearchStore(db, config), locales }), deps.siteData);
   extension?.registerRoutes(app, context, db, store);
   const pending = new WeakMap<FastifyRequest, () => void>();
   app.get('/*', {

@@ -1,22 +1,24 @@
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Database } from '../../../../packages/db/src/index.ts';
 import { entries, revisions } from '../schema.ts';
 export class PostgresSiteEntryReader {
   constructor(private readonly db: Database, private readonly types?: readonly string[]) {}
 
-  private filter(id: number) {
-    return and(eq(entries.id, id), this.types ? inArray(entries.type, [...this.types]) : undefined);
+  private filter(ids: readonly number[], locale: string) {
+    return and(inArray(entries.id, ids), eq(entries.locale, locale), this.types ? inArray(entries.type, this.types) : undefined);
   }
 
-  async findById(id: number) {
-    const [row] = await this.db.select({ id: entries.id, locale: entries.locale }).from(entries).where(this.filter(id));
-    return row ?? null;
+  async findByIds(ids: readonly number[], locale: string) {
+    if (ids.length === 0) return [];
+    return this.db.select({ id: entries.id }).from(entries).where(this.filter(ids, locale));
   }
 
-  async findPublishedById(id: number) {
-    const [row] = await this.db.select({ id: entries.id, locale: entries.locale, type: entries.type, snapshot: revisions.snapshot })
+  async findPublishedByIds(ids: readonly number[], locale: string) {
+    if (ids.length === 0) return [];
+    return this.db.select({
+      id: entries.id, locale: entries.locale, type: entries.type, slug: sql<string>`${revisions.snapshot}->>'slug'`,
+    })
       .from(entries).innerJoin(revisions, and(eq(revisions.id, entries.publishedRevisionId), eq(revisions.entryId, entries.id)))
-      .where(and(this.filter(id), eq(entries.status, 'published')));
-    return row ? { id: row.id, locale: row.locale, type: row.type, slug: row.snapshot.slug } : null;
+      .where(and(this.filter(ids, locale), eq(entries.status, 'published')));
   }
 }

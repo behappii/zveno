@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +13,7 @@ import { PostgresMediaStore } from '../packages/kernel/src/media/store-postgres.
 import type { MediaView } from '../packages/kernel/src/media/service.ts';
 import { runMigrations } from '../packages/db/src/migrate.ts';
 import { createApp, type CreateAppOptions } from '../packages/kernel/src/index.ts';
+import { MemorySettingsStore } from '../packages/kernel/src/settings/store.ts';
 import { PostgresThemeStore } from '../packages/kernel/src/themes/store-postgres.ts';
 import { DiskStorage } from '../packages/kernel/src/storage/disk.ts';
 import { hashPassword } from '../packages/kernel/src/auth/passwords.ts';
@@ -21,6 +22,7 @@ import type { Role, SiteConfig } from '../packages/module-kit/src/index.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { defineBlock } from '../modules/cms/src/blocks/define.ts';
 import { PostgresEntryStore } from '../modules/cms/src/entries/store-postgres.ts';
+import type { MenuItem, SiteSettings } from '../modules/cms/src/site/types.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import { PostgresBuilderStore } from '../modules/builder/src/store-postgres.ts';
 import type { RevisionSnapshot, RevisionAction } from '../modules/cms/src/revisions/types.ts';
@@ -126,7 +128,10 @@ test('the legacy site reads its content and files after reopening', postgresOnly
 });
 
 async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule(), injectStores = false,
-  logger = false as CreateAppOptions['logger'], archiveMode = undefined as 'paged' | undefined } = {}) {
+  logger = false as CreateAppOptions['logger'], archiveMode = undefined as 'paged' | undefined,
+  settingsStore = undefined as CreateAppOptions['settingsStore'],
+  supports = undefined as NonNullable<CreateAppOptions['public']>['supports'],
+  requestTokenSecret = undefined as string | undefined, extraRoles = [] as Role[] } = {}) {
   const { url, client } = await testSchema(t);
   const pool = postgres(url, {
     max: poolSize,
@@ -182,7 +187,7 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
 
   const passwordHash = await hashPassword(password);
   const emailFor = (role: Role) => `${role}@example.test`;
-  for (const role of ['editor', 'author'] as const) {
+  for (const role of ['editor', 'author', ...extraRoles] as const) {
     await createUser(db, { email: emailFor(role), role, passwordHash });
   }
 
@@ -195,15 +200,18 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
     logger,
     storage,
     mediaStore,
-    env: { publicOrigin: origin, production: false, trustProxy: false, htmlCache: true },
+    settingsStore,
+    env: { publicOrigin: origin, production: false, trustProxy: false, htmlCache: true, requestTokenSecret },
     public: {
       assetBase: '/fixture-assets',
       ...(archiveMode ? { archiveMode } : {}),
+      supports,
       render(template, props) {
         const view = props as TemplateProps;
         renders.push({ template, props: view });
         const slugs = view.archive?.items.map(({ slug }) => escapeHtml(slug)).join(',') ?? '';
-        return { head: '', body: `<main>${slugs}</main>` };
+        const siteName = view.settings['site.name'];
+        return { head: '', body: `<main>${slugs}${typeof siteName === 'string' ? escapeHtml(siteName) : ''}</main>` };
       },
     },
   });
@@ -229,10 +237,10 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
     return response.json<T>();
   }
 
-  async function render(path: string, template?: string) {
+  async function render(path: string, template?: string, status = 200) {
     renders.length = 0;
     const response = await app.inject({ url: path, headers: { host: 'different.example.test' } });
-    assert.equal(response.statusCode, 200, response.body);
+    assert.equal(response.statusCode, status, response.body);
     const rendered = renders.at(-1);
     if (template) assert.equal(rendered?.template, template, path);
     return { html: response.body, props: rendered?.props };
@@ -249,7 +257,7 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
     return image;
   }
   const removeImage = (id: number) => app.inject({ method: 'DELETE', url: `/api/media/${id}`, headers: editor });
-  return { app, call, client, legacyId, login, post, publish, render, uploadImage, write, editor, storage, removeImage, mediaStore, usageLookups };
+  return { app, call, client, legacyId, login, post, publish, render, renders, uploadImage, write, editor, storage, removeImage, mediaStore, usageLookups };
 }
 
 test('explicit PostgreSQL stores share the removal transaction with a single connection', postgresOnly, async (t) => {
@@ -490,6 +498,140 @@ test('default CMS publishes posts, translations, category and tag archives with 
   assert.equal((await f.app.inject(`/en/category/${longSlug}/extra`)).statusCode, 404);
   const usedTerm = await f.call('DELETE', `/terms/${tag.id}`);
   assert.equal(usedTerm.statusCode, 409, usedTerm.body);
+});
+
+test('CMS public routes and previews share the application settings store', postgresOnly, async (t) => {
+  const reads: string[] = [];
+  const settingsStore = new class extends MemorySettingsStore {
+    override async getMany(keys: readonly string[], locale: string) {
+      if (keys.includes('site.name')) reads.push(locale);
+      return super.getMany(keys, locale);
+    }
+  }();
+  const cms = createCmsModule({ contact: { enabled: true, consent: {
+    ru: { text: 'Согласие на обработку данных', privacyUrl: '/privacy' },
+    en: { text: 'Consent to data processing', privacyUrl: '/en/privacy' },
+  } } });
+  const f = await setup(t, {
+    cms, settingsStore, extraRoles: ['admin'], supports: () => true,
+    requestTokenSecret: randomBytes(32).toString('hex'),
+  });
+  const admin = await f.login('admin');
+  const save = async (locale: 'ru' | 'en', payload: SiteSettings) => {
+    const url = `/api/cms/site/${locale}`;
+    const response = await f.app.inject({ method: 'PUT', url, headers: admin, payload });
+    assert.equal(response.statusCode, 200, response.body);
+    assert.deepEqual(response.json(), payload);
+  };
+  const values = (name: string): SiteSettings['values'] => ({
+    'site.name': name, 'site.tagline': `${name} tagline`,
+    'site.description': `${name} description`, 'site.contactEmail': 'contact@example.test',
+  });
+  const entryLink = (id: string, label: string, entryId: number): MenuItem =>
+    ({ id, label, target: { kind: 'entry', entryId } });
+  const category = await f.write<Term>('POST', '/terms', {
+    taxonomy: 'category', locale: 'en', name: 'Updates', slug: 'updates',
+  });
+  await f.publish(await f.post({ locale: 'en', slug: 'settings-post', title: 'Settings post', termIds: [category.id] }));
+  const target = await f.publish(await f.post({ type: 'page', locale: 'en', slug: 'menu-page', title: 'Menu page' }));
+  const working = await f.write<Entry>('PATCH', `/entries/${target.id}`, {
+    expectedUpdatedAt: target.updatedAt, slug: 'working-menu-page',
+  });
+  const draft = await f.post({ type: 'page', locale: 'en', slug: 'draft-menu-page', title: 'Draft menu page' });
+  const staticLink = { id: 'help', label: 'Help', target: { kind: 'url', href: '/en/help' } } as const;
+  const en: SiteSettings = {
+    values: values('English settings'),
+    menus: {
+      header: [
+        entryLink('primary', 'Menu page', target.id),
+        staticLink,
+        entryLink('draft', 'Draft menu page', draft.id),
+        entryLink('repeat', 'Menu page again', target.id),
+      ],
+      footer: [entryLink('footer', 'Menu page footer', target.id)],
+    },
+  };
+  const ru = { values: values('Russian settings'), menus: { header: [], footer: [] } } satisfies SiteSettings;
+  await f.client`INSERT INTO settings (key, locale, value)
+    VALUES ('site.name', 'en', ${f.client.json('PostgreSQL settings')})`;
+  await save('ru', ru);
+  await save('en', en);
+
+  const help = { label: 'Help', href: '/en/help' };
+  const resolved = {
+    header: [{ label: 'Menu page', href: '/en/menu-page' }, help, { label: 'Menu page again', href: '/en/menu-page' }],
+    footer: [{ label: 'Menu page footer', href: '/en/menu-page' }],
+  };
+  const checkSite = (props: TemplateProps | undefined, locale: string, settings: SiteSettings['values'],
+    menus: TemplateProps['menus'], path: string) => {
+    assert.ok(props, path);
+    assert.equal(props.locale, locale, path);
+    assert.deepEqual(props.settings, settings, path);
+    assert.deepEqual(props.menus, menus, path);
+  };
+
+  const postPath = '/en/blog/settings-post';
+  reads.length = 0;
+  const first = await f.render(postPath, 'cms/post');
+  checkSite(first.props, 'en', en.values, resolved, postPath);
+  assert.match(first.html, /<html lang="en">/);
+  assert.match(first.html, /<main>English settings<\/main>/);
+  assert.deepEqual(reads, ['en']);
+
+  const cached = await f.render(postPath);
+  assert.equal(cached.props, undefined);
+  assert.equal(cached.html, first.html);
+  assert.deepEqual(reads, ['en']);
+
+  for (const [path, template, status] of [
+    ['/en/menu-page', 'cms/page', 200],
+    ['/en/blog', 'cms/archive', 200],
+    ['/en/search?q=settings', 'cms/search', 200],
+    ['/en/category/updates', 'cms/taxonomy', 200],
+    ['/en/contact', 'cms/contact', 200],
+    ['/en/draft-menu-page', 'cms/404', 404],
+  ] as const) {
+    const { props, html } = await f.render(path, template, status);
+    checkSite(props, 'en', en.values, resolved, path);
+    assert.match(html, /<html lang="en">/, path);
+  }
+  const unknownLocale = await f.render('/zz/draft-menu-page', 'cms/404', 404);
+  checkSite(unknownLocale.props, 'ru', ru.values, ru.menus, '/zz/draft-menu-page');
+  assert.match(unknownLocale.html, /<html lang="ru">/);
+
+  const previewPath = `/preview/cms/${draft.id}`;
+  const preview = await f.app.inject({ url: previewPath, headers: f.editor });
+  assert.equal(preview.statusCode, 200, preview.body);
+  assert.equal(preview.headers['cache-control'], 'private, no-store');
+  assert.match(preview.body, /<html lang="en">/);
+  const draftView = f.renders.at(-1)?.props;
+  checkSite(draftView, 'en', en.values, resolved, previewPath);
+  assert.equal(draftView?.entry?.title, draft.title);
+  assert.equal(draftView?.entry?.status, 'draft');
+
+  const canvasPath = `/entries/${draft.id}/preview`;
+  const canvas = await f.call('POST', canvasPath, { title: 'Canvas title', document: { schemaVersion: 1, roots: [] } });
+  assert.equal(canvas.statusCode, 200, canvas.body);
+  assert.match(canvas.json<{ html: string }>().html, /<html lang="en">/);
+  const canvasView = f.renders.at(-1)?.props;
+  checkSite(canvasView, 'en', en.values, resolved, canvasPath);
+  assert.equal(canvasView?.canvasPreview, true);
+  assert.equal(canvasView?.entry?.title, 'Canvas title');
+
+  const revised = { ...en, values: values('Updated settings'), menus: { ...en.menus, header: [...en.menus.header].reverse() } };
+  const revisedMenus = { ...resolved, header: [...resolved.header].reverse() };
+  await save('en', revised);
+  const updated = await f.render(postPath, 'cms/post');
+  checkSite(updated.props, 'en', revised.values, revisedMenus, postPath);
+  assert.match(updated.html, /<main>Updated settings<\/main>/);
+  assert.equal((await f.render(postPath)).props, undefined);
+  await f.render('/en/menu-page', 'cms/page');
+
+  await f.write<Entry>('POST', `/entries/${target.id}/unpublish`, { expectedUpdatedAt: working.updatedAt }, 200);
+  const unpublished = await f.render(postPath, 'cms/post');
+  checkSite(unpublished.props, 'en', revised.values, { header: [help], footer: [] }, postPath);
+  const gone = await f.render('/en/menu-page', 'cms/404', 404);
+  checkSite(gone.props, 'en', revised.values, { header: [help], footer: [] }, '/en/menu-page');
 });
 
 test('public sitemap and RSS reflect published snapshots through translation, republish, unpublish and delete', postgresOnly, async (t) => {

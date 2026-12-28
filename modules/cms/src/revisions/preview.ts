@@ -2,7 +2,6 @@ import { stripPublicSeoHead } from '../../../../packages/theme-kit/src/head.ts';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import type { Database } from '../../../../packages/db/src/index.ts';
 import { ApiError, MAX_DB_INTEGER, roleAtLeast, type AuthUser, type PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
 import { escapeHtml, type ContentEntry } from '../../../../packages/theme-kit/src/index.ts';
 import type { BlockRegistry } from '../blocks/registry.ts';
@@ -10,8 +9,7 @@ import type { PublicStoreConfig } from '../public/store.ts';
 import type { EntryStore } from '../entries/store.ts';
 import { adminEntryPath, isReservedPageSlug, slugPattern } from '../paths.ts';
 import { cmsDocument, renderCms, sendCmsHtml } from '../public/render.ts';
-import { createSiteService } from '../site/service.ts';
-import { PostgresSiteEntryReader } from '../site/store-postgres.ts';
+import type { ResolveSite } from '../site/service.ts';
 import { fromCanvas } from '../builder-adapter.ts';
 import type { ContentTypeDefinition } from '../types.ts';
 import { blockSchema, schemaForType } from '../config.ts';
@@ -79,17 +77,17 @@ async function accessibleEntry(
   return entry;
 }
 
+type PreviewConfig = PublicStoreConfig & { siteData: ResolveSite };
+
 async function renderPreview(
-  request: FastifyRequest, context: PublicModuleContext, blocks: BlockRegistry, config: PublicStoreConfig,
+  request: FastifyRequest, context: PublicModuleContext, blocks: BlockRegistry, config: PreviewConfig,
   entry: ContentEntry, embedded?: { ids?: readonly string[] },
 ) {
   const { locale } = entry;
   const { locales, defaultLocale } = config;
   const feedPaths = new Set(['/rss.xml', ...locales.filter((code) => code !== defaultLocale).map((code) => `/${code}/rss.xml`)]);
   const theme = await context.public.forRequest(request);
-  const siteData = await createSiteService({
-    settings: context.settings, entries: new PostgresSiteEntryReader(context.db as Database, config.types), ...config,
-  }).resolve(locale);
+  const siteData = await config.siteData(locale);
   const prepared = await prepareEntryForRender(entry, { blocks, media: context.media, locale, log: request.log });
   const previewIds = embedded?.ids;
   if (previewIds) prepared.blocks = prepared.blocks.map((block, i) => ({ ...block, previewId: previewIds[i] }));
@@ -118,7 +116,7 @@ const privateHeaders = {
 };
 
 export function registerDraftPreview(
-  app: FastifyInstance, context: PublicModuleContext, store: EntryStore, blocks: BlockRegistry, config: PublicStoreConfig,
+  app: FastifyInstance, context: PublicModuleContext, store: EntryStore, blocks: BlockRegistry, config: PreviewConfig,
 ) {
   app.get<{ Params: { id: string } }>('/preview/cms/:id', {
     onRequest: async (_request, reply) => { reply.headers(privateHeaders); },
@@ -131,7 +129,7 @@ export function registerDraftPreview(
   });
 }
 
-type CanvasConfig = PublicStoreConfig & { contentTypes: readonly ContentTypeDefinition[] };
+type CanvasConfig = PreviewConfig & { contentTypes: readonly ContentTypeDefinition[] };
 
 const previewSlug = z.string().max(200).regex(slugPattern);
 const previewBody = z.strictObject({
