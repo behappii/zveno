@@ -19,6 +19,7 @@ import { entryTypes, type CmsContentProfile, type CmsEntryExtension } from './en
 import { editorial } from './editorial.ts';
 import type { BlockDefinition } from './blocks/define.ts';
 import { cmsBlocks } from './blocks/definitions.ts';
+import { cmsBlockAliases } from './blocks/aliases.ts';
 import { BlockMigrationError, createBlockRegistry } from './blocks/registry.ts';
 import { richTextSchema } from './blocks/rich-text.ts';
 import { pageTypes } from './config.ts';
@@ -74,7 +75,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     cta: fileURLToPath(new URL('../blocks/Cta.svelte', import.meta.url)),
     cards: fileURLToPath(new URL('../blocks/Cards.svelte', import.meta.url)),
     code: fileURLToPath(new URL('../blocks/Code.svelte', import.meta.url)),
-  };
+  } satisfies Record<typeof cmsBlockAliases[keyof typeof cmsBlockAliases], string>;
   const { editorComponent } = extension;
   const standalone = editorComponent === editorial.editorComponent;
   const lists = fileURLToPath(new URL('../admin/EntriesPage.svelte', import.meta.url));
@@ -218,6 +219,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       taxonomy: fileURLToPath(new URL('../templates/Taxonomy.svelte', import.meta.url)),
     },
     blocks: components,
+    blockAliases: cmsBlockAliases,
     builder: {
       reservesPath(prefix, locales) {
         return isReservedPageSlug(prefix, locales)

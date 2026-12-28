@@ -5,7 +5,9 @@
   export let props: TemplateProps;
   $: allBlocks = props.entry?.blocks ?? [];
   $: page = props.entry?.type === 'page' ? props.entry : null;
-  $: hero = page?.slug === 'home' ? allBlocks.find((block) => block.type === 'hero') : undefined;
+  $: hero = page?.slug === 'home'
+    ? allBlocks.find((block) => block.type === 'hero' || block.type === 'cms/hero')
+    : undefined;
   $: contentBlocks = hero ? allBlocks.filter((block) => block !== hero) : allBlocks;
   $: isAboutPage = page?.slug === 'about';
 </script>

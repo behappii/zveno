@@ -4,8 +4,43 @@ import { cmsBlocks } from '../modules/cms/src/blocks/definitions.ts';
 import { defineBlock } from '../modules/cms/src/blocks/define.ts';
 import { BlockMigrationError, createBlockRegistry } from '../modules/cms/src/blocks/registry.ts';
 import { publicFixtures } from '../modules/cms/src/public-fixtures.ts';
+import { prepareEntryForRender } from '../modules/cms/src/render-entry.ts';
+import { extractSearchText } from '../modules/cms/src/search/extract.ts';
+import { fromCanvas, toCanvas } from '../modules/cms/src/builder-adapter.ts';
 
 const registry = createBlockRegistry(cmsBlocks);
+
+test('qualified CMS blocks use the same schema and migration without changing unknown neighbours', () => {
+  const image = { type: 'cms/image', version: 1, props: { image: { mediaId: 7 } } };
+  const future = { type: 'cms/image', version: 42, props: { opaque: [1, { data: true }] } };
+  const foreign = { ...image, type: 'other/image' };
+  const checked = registry.validate([image, future, foreign]);
+  assert.deepEqual(checked.errors, {});
+  assert.deepEqual(checked.blocks, [{ ...image, type: 'image', version: 2 }, future, foreign]);
+  assert.equal(registry.get('cms/image'), registry.get('image'));
+  const invalid = registry.validate([{ ...image, props: { image: { mediaId: -7 } } }]);
+  assert.ok(Object.keys(invalid.errors).some(key => key.startsWith('blocks.0.props.image')));
+  const canvas = toCanvas(checked.blocks);
+  canvas.roots[0].props.caption = 'Edited';
+  assert.deepEqual(fromCanvas(canvas).slice(1), [future, foreign]);
+});
+
+test('a qualified image in a stored snapshot resolves media and contributes to search', async () => {
+  const props = { image: { mediaId: 7 }, caption: 'Ocean' };
+  const entry = { blocks: [{ type: 'cms/image', version: 2, props }] };
+  const file = { id: 7, url: '/media/7', width: 400, height: 300, mime: 'image/png', alt: {}, variants: [] };
+  const calls: number[][] = [];
+  const prepared = await prepareEntryForRender(entry, {
+    blocks: registry, locale: 'ru',
+    media: { async resolve(ids) { calls.push([...ids]); return new Map([[7, file]]); } },
+  });
+  assert.deepEqual(calls, [[7]]);
+  assert.deepEqual(prepared.blocks[0].props.image, {
+    src: file.url, width: 400, height: 300, alt: '', sources: [],
+  });
+  assert.deepEqual(entry.blocks[0].props.image, { mediaId: 7 });
+  assert.equal(extractSearchText(entry.blocks), 'Ocean');
+});
 
 test('every demo block passes its schema unchanged', () => {
   const failures: string[] = [];

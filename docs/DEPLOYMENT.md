@@ -119,7 +119,7 @@ zveno_compose run --rm operator bun run cms migrate --force-backfill cms-entry-r
 
 Plan a separate link migration if you change an existing prefix. To render
 products with slugs `home` and `about` as ordinary entries, upgrade an
-installed Default theme with the 1.1.1 ZIP. In custom themes check
+installed Default theme with the ZIP for version 1.1.1 or later. In custom themes check
 `entry.type === 'page'` before applying special layouts for those pages.
 
 ## PostgreSQL roles and existing volumes

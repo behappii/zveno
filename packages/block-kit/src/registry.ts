@@ -68,13 +68,17 @@ export type BlockRegistry = {
 
 export function createBlockRegistry(
   definitions: readonly BlockDefinition[],
-  options: { richText?: z.ZodType } = {},
+  options: {
+    richText?: z.ZodType;
+    /** Alternate input keys for local definitions. Only known versions use the stored local key. */
+    aliases?: ReadonlyMap<string, string>;
+  } = {},
 ): BlockRegistry {
   const registry = new Map<string, RegisteredBlock>();
   for (const definition of definitions) {
     registerLocalBlock(registry, definition, options.richText);
   }
-  return createRegistry(registry);
+  return createRegistry(registry, options.aliases);
 }
 
 type RegisteredBlock = { definition: BlockDefinition; schema: z.ZodType };
@@ -104,9 +108,11 @@ export function createCatalogRegistry(
   return createRegistry(registry);
 }
 
-function createRegistry(registry: ReadonlyMap<string, RegisteredBlock>): BlockRegistry {
+function createRegistry(registry: ReadonlyMap<string, RegisteredBlock>, aliases?: ReadonlyMap<string, string>): BlockRegistry {
+  const keyOf = (name: string) => registry.has(name) ? name : aliases?.get(name) ?? name;
   function upgrade(block: StoredBlock): { block: StoredBlock; known: boolean } {
-    const definition = registry.get(block.type)?.definition;
+    const type = keyOf(block.type);
+    const definition = registry.get(type)?.definition;
     if (!definition || block.version > definition.version) return { block, known: false };
     let props = block.props;
     for (let version = block.version; version < definition.version; version++) {
@@ -120,7 +126,7 @@ function createRegistry(registry: ReadonlyMap<string, RegisteredBlock>): BlockRe
         throw new BlockMigrationError(block.type, version, { cause });
       }
     }
-    return { block: { type: block.type, version: definition.version, props }, known: true };
+    return { block: { type, version: definition.version, props }, known: true };
   }
 
   function validate(input: unknown, options: ValidateOptions = {}): ValidateResult {
@@ -171,7 +177,7 @@ function createRegistry(registry: ReadonlyMap<string, RegisteredBlock>): BlockRe
   }
 
   return {
-    get: (name) => registry.get(name)?.definition,
+    get: (name) => registry.get(keyOf(name))?.definition,
     list: () => [...registry.values()].map(({ definition }) => definition),
     upgrade,
     validate,

@@ -72,13 +72,13 @@ at `http://127.0.0.1:3000/admin` to create and publish content. Check
 `/api/health` for server readiness and the list of enabled modules.
 
 Run `bun run cms theme build ./packages/theme-plain` to package the second
-theme as `dist/plain-0.2.0.zip`. Add `--install` to install it in `themes`
+theme as `dist/plain-0.2.1.zip`. Add `--install` to install it in `themes`
 or the directory specified by `THEMES_DIR`.
 
 For an installed theme, use a ZIP update. The `--install` flag copies files
 without updating the registry. Themes that omit `archiveMode` or set it to
 `full` keep the full archive.
-Default 1.1.1 and Plain 0.2.0 show 20 posts per page. Save the previous ZIP
+Default 1.1.2 and Plain 0.2.1 show 20 posts per page. Save the previous ZIP
 and test the new version on a staging site first. Installing an update to
 the active theme switches the site immediately. See
 [upgrades and rollback](../../docs/THEME_AUTHORING.md#paginated-journal-archive).

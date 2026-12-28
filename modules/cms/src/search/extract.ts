@@ -1,4 +1,5 @@
 import type { Block } from '../entries/store.ts';
+import { cmsStoredKeys } from '../blocks/aliases.ts';
 import { RICH_TEXT_CHILDREN, RICH_TEXT_LIMITS } from '../blocks/rich-text-tree.ts';
 
 const fields: Record<string, readonly string[]> = {
@@ -45,14 +46,16 @@ export function extractSearchText(blocks: readonly Block[]): string {
     for (const name of names) if (typeof props[name] === 'string') parts.push(props[name]);
   };
   for (const block of blocks) {
-    if (!block || (block.version !== 1 && !(block.type === 'image' && block.version === 2))) continue;
+    if (!block) continue;
+    const type = cmsStoredKeys.get(block.type) ?? block.type;
+    if (block.version !== 1 && !(type === 'image' && block.version === 2)) continue;
     const props = object(block.props);
-    if (!props || !Object.hasOwn(fields, block.type)) continue;
-    add(props, fields[block.type]);
-    if (block.type === 'cards' && Array.isArray(props.items)) {
+    if (!props || !Object.hasOwn(fields, type)) continue;
+    add(props, fields[type]);
+    if (type === 'cards' && Array.isArray(props.items)) {
       for (const raw of props.items) { const item = object(raw); if (item) add(item, ['label', 'title', 'text']); }
     }
-    if (block.type === 'rich-text') {
+    if (type === 'rich-text') {
       if (Object.hasOwn(props, 'doc')) parts.push(treeText(props.doc));
       else add(props, ['text']);
     }

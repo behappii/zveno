@@ -149,8 +149,9 @@ The CMS requires `cms/page`, `cms/post`, `cms/archive` and `cms/404`.
 Optional templates include `cms/taxonomy`, `cms/search` and `cms/contact`.
 Other modules can have additional requirements. At build time,
 `virtual:zveno-registry` collects templates from enabled modules and applies
-any theme override at `templates/<module>/<template>.svelte`. Plain overrides
-`cms/contact` and takes `cms/search` and `cms/taxonomy` from the CMS module.
+any theme override at `templates/<module>/<template>.svelte`. Default and Plain
+use the CMS templates for `cms/contact`, `cms/search` and `cms/taxonomy`.
+To customize the form, add `templates/cms/contact.svelte` to your theme.
 See the [registry builder](../packages/theme-kit/src/build.ts) and
 [CMS templates](../modules/cms/src/index.ts).
 
@@ -164,12 +165,33 @@ template, list it in the manifest, check it with CMS data and rebuild the ZIP.
 See [renderer selection](../modules/cms/src/public/render.ts),
 [CMS configuration](../modules/cms/src/index.ts) and [form routes](../modules/cms/src/forms/routes.ts).
 
-The `blocks` list determines which components enter the build registry.
-`Blocks` iterates over `{ type, version, props }` and uses `FallbackBlock`
-for missing types and unsupported block versions. Plain supports `hero`,
-`rich-text` and `image`, while `cta` gets a placeholder.
-See [Plain's entry template](../packages/theme-plain/src/Entry.svelte)
-and the [Blocks implementation](../packages/theme-kit/src/Blocks.svelte).
+### Block names and compatibility
+
+Include the owner of each block in `theme.json`. For example, Plain selects
+`["cms/hero", "cms/rich-text", "cms/image"]`. The build uses
+[Plain’s override](../packages/theme-plain/blocks/cms/hero.svelte) for
+`cms/hero`. When `blocks/<module>/<block>.svelte` is absent, it uses the
+component supplied by the module.
+
+A module can preserve short keys used in existing entries. For example,
+a `news` module with a `blocks.lead` component can declare
+`blockAliases: { hero: 'lead' }`. Selecting `news/lead` registers both
+`news/lead` and `hero` for the same component. Each alias must point to a
+local component of the declaring module. Alias names must be unique across
+the site. This example would conflict with [the CMS alias for `hero`](../modules/cms/src/blocks/aliases.ts).
+
+An older manifest listing a short key still selects that key. Modules without
+`blockAliases` retain implicit short names for components outside Builder.
+Builder always uses qualified keys. The theme’s `blocks` list does not
+restrict the Builder catalog.
+
+Update the build tools and modules before rebuilding themes with qualified
+names. Existing ZIPs still work. No database migration is needed. The CMS
+validates supported versions in either format and stores them under short
+keys. Editing adjacent blocks preserves the original `type`, `version` and
+`props` of unknown versions. The [Blocks component](../packages/theme-kit/src/Blocks.svelte)
+renders a placeholder for unsupported types and versions, including `cta`
+in Plain.
 
 ### Probing required templates
 
@@ -239,7 +261,7 @@ a theme to pagination, make these changes in its source.
    old files. Use a different name to preview a separate copy alongside it.
    For a pinned theme, follow the [pinning guide](#pinning-a-theme-and-rolling-back).
 
-Build Default 1.1.1 with `bun run cms theme build` and Plain 0.2.0 with
+Build Default 1.1.2 with `bun run cms theme build` and Plain 0.2.1 with
 `bun run cms theme build ./packages/theme-plain`. To restore the full archive,
 install a saved ZIP that omits `archiveMode` or sets it to `full`. Before
 rolling back to a server that lacks support for this field, restore compatible
@@ -286,7 +308,7 @@ and [Default assets](../packages/theme-default/package.json).
 
 Standard CMS pages render on the server and work without client JavaScript
 by default. The contact form's CSP forbids scripts. Use a standard HTML form
-and local resources as in Plain. Check route-specific CSP before adding remote
+and local resources as in the CMS template. Check route-specific CSP before adding remote
 resources. The admin CSP blocks inline styles and can allow a separate media
-origin for S3. See [Plain's form](../packages/theme-plain/templates/cms/contact.svelte),
+origin for S3. See [the CMS form](../modules/cms/templates/Contact.svelte),
 [form CSP](../modules/cms/src/forms/render.ts) and [admin CSP](../packages/kernel/src/admin-static.ts).

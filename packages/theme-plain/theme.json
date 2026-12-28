@@ -1,12 +1,12 @@
 {
   "name": "plain",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "label": "Plain",
   "description": "Учебная тема",
   "archiveMode": "paged",
   "templates": ["cms/page", "cms/post", "cms/archive", "cms/404", "cms/taxonomy", "cms/search",
     "cms/contact"],
-  "blocks": ["hero", "rich-text", "image"],
+  "blocks": ["cms/hero", "cms/rich-text", "cms/image"],
   "settings": {
     "accent": {
       "type": "color",

@@ -1,5 +1,30 @@
 import type { ModuleDefinition, RequiredTemplate } from './index.ts';
 
+type BlockProvider = Pick<ModuleDefinition, 'name' | 'blocks' | 'blockAliases'>;
+const blockName = /^[a-z][a-z0-9-]*$/;
+
+/** Resolve short keys once per site or standalone build, independently of module order. */
+export function collectBlockAliases(modules: readonly BlockProvider[]): Map<string, string> {
+  const aliases = new Map<string, string>();
+  for (const { name, blocks, blockAliases } of modules) {
+    if (blockAliases === undefined) continue;
+    if (!blockAliases || typeof blockAliases !== 'object' || Array.isArray(blockAliases)) {
+      throw new Error(`Invalid block aliases in ${name}`);
+    }
+    for (const [alias, local] of Object.entries(blockAliases)) {
+      if (!blockName.test(alias) || typeof local !== 'string' || !blockName.test(local)
+        || !blocks || !Object.hasOwn(blocks, local) || typeof blocks[local] !== 'string' || !blocks[local]) {
+        throw new Error(`Invalid block alias in ${name}: ${alias} -> ${local}`);
+      }
+      const target = `${name}/${local}`;
+      const previous = aliases.get(alias);
+      if (previous) throw new Error(`Duplicate block alias ${alias}: ${previous} and ${target}`);
+      aliases.set(alias, target);
+    }
+  }
+  return aliases;
+}
+
 function templateRequirements(module: ModuleDefinition): RequiredTemplate[] {
   const { templates = {}, templateSamples } = module;
   const keys = Object.keys(templates);
@@ -25,6 +50,7 @@ export class ModuleRegistry {
 
   constructor(modules: readonly ModuleDefinition[], locales: readonly string[] = []) {
     this.modules = topologicalOrder(modules);
+    collectBlockAliases(this.modules);
     this.requiredTemplates = this.modules.flatMap(templateRequirements);
     const owners = new Map(['api', 'admin', 'themes', 'media'].map(prefix => [prefix, 'kernel']));
     for (const locale of locales) {

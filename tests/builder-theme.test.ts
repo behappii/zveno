@@ -36,7 +36,7 @@ test('themes select builder overrides by qualified key and retain CMS short keys
   const modules: BuildModule[] = [
     { name: 'news', blocks: { card: news, hero: news }, builder: { blocks: [{ name: 'card' }, { name: 'hero' }] } },
     { name: 'shop', blocks: { card: shop }, builder: { blocks: [{ name: 'card' }] } },
-    { name: 'cms', blocks: { hero: cms }, builder: { blocks: [{ name: 'hero' }] } },
+    { name: 'cms', blocks: { hero: cms }, blockAliases: { hero: 'hero' }, builder: { blocks: [{ name: 'hero' }] } },
   ];
   for (const [theme, override] of [['overrides', true], ['originals', false]] as const) {
     const packageDir = join(root, theme);

@@ -239,6 +239,8 @@ export type ModuleDefinition = {
   templateSamples?: Readonly<Record<string, TemplateSample>>;
   optionalTemplates?: Record<string, string>;
   blocks?: Record<string, string>;
+  /** Short keys used by existing themes and content, mapped to local component names in blocks. */
+  blockAliases?: Readonly<Record<string, string>>;
   builder?: BuilderDefinition;
   permissions?: readonly PermissionDefinition[];
   // При удалении db уже указывает на транзакцию. sourceDb позволяет

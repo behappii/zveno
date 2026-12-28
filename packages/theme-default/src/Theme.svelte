@@ -2,8 +2,6 @@
   import { templateComponents } from 'virtual:zveno-registry';
   import { safeUrl, type TemplateProps, type ThemeLogo } from '../../theme-kit/src/index';
 
-  import { contactCopy } from './contact-copy';
-
   export let template: string;
   export let props: TemplateProps;
 
@@ -19,9 +17,10 @@
   $: editing = props.canvasPreview || (template === 'builder/page' && props.builderPage?.roots.some((node) => node.id));
   $: accent = typeof props.themeSettings?.accent === 'string' ? props.themeSettings.accent : '#2F5BEA';
   $: strings = copy[props.locale as keyof typeof copy] ?? copy.ru;
+  $: contactTitle = props.locale === 'ru' ? 'Связаться с нами' : 'Contact us';
   $: title = template === 'builder/page'
     ? props.builderPage?.title ?? props.entry?.title ?? siteName
-    : template === 'cms/contact' ? contactCopy(props.locale).title : props.taxonomy?.title ?? (props.entry?.title ?? (template.endsWith('archive') ? strings.archive : strings.missing));
+    : template === 'cms/contact' ? contactTitle : props.taxonomy?.title ?? (props.entry?.title ?? (template.endsWith('archive') ? strings.archive : strings.missing));
   $: activeTemplate = templateComponents[template] ?? templateComponents['cms/404'];
   $: homePath = props.locale === props.site.defaultLocale ? '/' : `/${props.locale}/`;
   $: journalPath = props.locale === props.site.defaultLocale ? '/blog' : `/${props.locale}/blog`;
