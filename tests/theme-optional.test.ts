@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
 import { build } from 'vite';
+import type { PublicServices } from '@zveno/module-kit';
 import { themeViteConfig } from '../packages/theme-kit/src/build.ts';
 import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
 import { ThemeHost } from '../packages/kernel/src/themes/host.ts';
@@ -63,7 +64,7 @@ test('legacy ZIP installs activates and restarts without new optional templates'
 });
 
 test('direct loaded theme exposes capabilities from its manifest', async () => {
-  const theme = await loadTheme('default', currentManifest.version, 'dist/themes');
+  const theme: PublicServices = await loadTheme('default', currentManifest.version, 'dist/themes');
   assert.equal(theme.supports?.('cms/page'), true);
   assert.equal(theme.supports?.('cms/search'), true);
   assert.equal(theme.supports?.('cms/made-up'), false);

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { parseFragment, serialize, type DefaultTreeAdapterTypes as HtmlTree } from 'parse5';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { ThemeHost } from '../packages/kernel/src/themes/host.ts';
 import { MemoryThemeStore } from '../packages/kernel/src/themes/store.ts';
@@ -48,8 +49,9 @@ for (const name of ['default', 'plain']) {
   test(`${name} renders archive cards and accessible pagination in the built theme`, async (t) => {
     const outDir = await mkdtemp(join(tmpdir(), 'zveno-archive-theme-'));
     t.after(() => rm(outDir, { recursive: true, force: true }));
+    const modules = [createCmsModule()];
     const { manifest, archive } = await buildSiteTheme({
-      directory: `packages/theme-${name}`, modules: [createCmsModule()], outDir,
+      directory: `packages/theme-${name}`, modules, outDir,
     });
     const theme = await loadTheme(name, manifest.version, join(outDir, 'themes'));
     const props = {
@@ -123,7 +125,7 @@ for (const name of ['default', 'plain']) {
       { name: 'server/index.js', data: source },
     ]);
     const host = new ThemeHost({ root, store: new MemoryThemeStore(),
-      requiredTemplates: ['cms/page', 'cms/post', 'cms/archive', 'cms/404'], log: { error() {} } });
+      requiredTemplates: new ModuleRegistry(modules).requiredTemplates, log: { error() {} } });
     t.after(() => host.close());
     await host.init();
     if (name === 'plain') await host.install(previousZip);

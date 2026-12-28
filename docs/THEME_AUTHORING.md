@@ -171,6 +171,49 @@ for missing types and unsupported block versions. Plain supports `hero`,
 See [Plain's entry template](../packages/theme-plain/src/Entry.svelte)
 and the [Blocks implementation](../packages/theme-kit/src/Blocks.svelte).
 
+### Probing required templates
+
+If your module provides templates, define one function in `templateSamples`
+for each key in `templates`. The local key for `shop/product` is `product`.
+Include the required fields that a theme reads.
+
+```ts
+import { fileURLToPath } from 'node:url';
+import { defineModule, type TemplateSample } from '@zveno/module-kit';
+
+const product: TemplateSample = ({ locale }) => ({
+  entry: {
+    id: 1, type: 'product', locale, slug: 'camera', status: 'published',
+    translationGroup: '00000000-0000-4000-8000-000000000001',
+    title: 'Camera', data: { sku: 'CAM-1', price: 2500 }, blocks: [],
+  },
+});
+
+export const shop = defineModule({
+  name: 'shop', version: '1.0.0',
+  templates: { product: fileURLToPath(new URL('./Product.svelte', import.meta.url)) },
+  templateSamples: { product },
+});
+```
+
+The function receives the site's default language as `locale` and the
+theme's archive mode as `archiveMode`. Older themes without that field use
+`full`. Return one object containing `entry` or a nonempty array of such
+objects. Use `entry: null` for lists or 404 pages. For example, the
+[CMS samples](../modules/cms/src/template-samples.ts) cover every content
+type and both populated and empty archives. Full archives use `entries`.
+Paged archives use `archive.items` and `archive.pagination`.
+
+Generate the data synchronously without database or network access. Use
+values that `structuredClone` can copy. The kernel supplies the site,
+locale, asset path and default theme settings. It skips `optionalTemplates`.
+Modules that omit `templateSamples` keep the previous generic check.
+
+Run `bun run theme:check --build` for both bundled themes. The server also
+probes required templates when loading, installing or activating a theme.
+If any sample fails during an upgrade, the installed version remains
+available. See the [sample types](../packages/module-kit/src/templates.ts).
+
 ### Paginated journal archive
 
 With `archiveMode` omitted from the root of `theme.json` or set to `"full"`,

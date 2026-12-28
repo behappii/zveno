@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { resolveThemeSettings, validateThemeSettings, svgBelongs, type StoredThemeSettings } from './settings.ts';
-import type { MediaServices, MediaUsage } from '@zveno/module-kit';
+import type { MediaServices, MediaUsage, RequiredTemplate, SiteContext } from '@zveno/module-kit';
 import type { Storage } from '../storage/storage.ts';
 import { previewBanner, previewStyles } from './preview.ts';
 import { randomUUID } from 'node:crypto';
@@ -11,6 +11,7 @@ import { logFields } from '@zveno/module-kit/logging';
 import type { ThemeSettingsValues, TemplateProps } from '@zveno/theme-kit';
 import { KeyLock } from '../auth/key-lock.ts';
 import { loadTheme, type LoadedTheme } from '../theme-loader.ts';
+import { assertRequiredTemplates, probeTheme } from './probe.ts';
 import { extractThemeArchive } from './archive.ts';
 import { assertInstalledThemes, prepareDefaultTheme } from './bootstrap.ts';
 import type { ThemeRecord, ThemeStore } from './store.ts';
@@ -26,12 +27,22 @@ function pinFields(raw: unknown) {
 }
 
 export type ThemeView = { name: string; version: string; label: string; description: string; accent: string | null; installedAt: string; active: boolean; error: string | null };
-type HostDeps = { root: string; fixed?: LoadedTheme; devDefault?: LoadedTheme; builtinDir?: string; store: ThemeStore; requiredTemplates: readonly string[]; log: { error(obj: object): void }; now?: () => Date; media?: MediaServices; storage?: Storage; siteName?: string; site?: { name: string; locales: readonly string[]; defaultLocale: string }; invalidateHtmlCache?: () => void };
-function defaults(theme: LoadedTheme): ThemeSettingsValues {
-  return Object.fromEntries(Object.entries(theme.manifest.settings).map(([key, field]) => [key,
-    field.type === 'color' ? field.default : { ...field.default, src: `${theme.assetBase}/${field.default.src}`, alt: theme.manifest.label },
-  ]));
-}
+type HostDeps = {
+  root: string;
+  fixed?: LoadedTheme;
+  devDefault?: LoadedTheme;
+  builtinDir?: string;
+  store: ThemeStore;
+  requiredTemplates: readonly (string | RequiredTemplate)[];
+  log: { error(obj: object): void };
+  now?: () => Date;
+  media?: MediaServices;
+  storage?: Storage;
+  siteName?: string;
+  site?: SiteContext;
+  invalidateHtmlCache?: () => void;
+};
+
 export class ThemeHost {
   private readonly deps: HostDeps;
   private readonly lock = new KeyLock();
@@ -113,30 +124,9 @@ export class ThemeHost {
     return theme.manifest;
   }
   private now() { return this.deps.now?.() ?? new Date(); }
-  private async probe(theme: LoadedTheme) {
-    const missing = this.deps.requiredTemplates.filter((key) => !theme.manifest.templates.includes(key));
-    if (missing.length) throw new Error(`В теме отсутствуют шаблоны: ${missing.join(', ')}`);
-    const site = this.deps.site ?? { name: this.deps.siteName ?? 'Zveno', locales: [], defaultLocale: '' };
-    for (const template of this.deps.requiredTemplates) {
-      const props: TemplateProps = {
-        entry: null, site, settings: {}, themeSettings: defaults(theme),
-        locale: site.defaultLocale, assetBase: theme.assetBase, translations: [],
-      };
-      if (template === 'cms/archive') {
-        if (theme.manifest.archiveMode === 'paged') {
-          props.archive = { items: [], pagination: { page: 1, perPage: 20, pages: 1, total: 0 } };
-        } else {
-          props.entries = [];
-        }
-      } else if (!template.endsWith('/404')) {
-        props.entry = {
-          id: 1, type: template.split('/').at(-1)!, locale: site.defaultLocale, translationGroup: 'probe',
-          slug: 'probe', title: 'Проверка темы', data: {}, status: 'published', blocks: [],
-        };
-      }
-      const result = await theme.render(template, props);
-      if (!result || typeof result.head !== 'string' || typeof result.body !== 'string') throw new Error('Тема вернула неверный результат рендера');
-    }
+  private probe(theme: LoadedTheme) {
+    const site = this.deps.site ?? { name: this.deps.siteName ?? 'Zveno', locales: ['und'], defaultLocale: 'und' };
+    return probeTheme(theme, this.deps.requiredTemplates, site);
   }
 
   private view(record: ThemeRecord): ThemeView {
@@ -160,8 +150,7 @@ export class ThemeHost {
         report?.(manifest);
         const old = await this.deps.store.get(manifest.name);
         if (old?.version === manifest.version) throw new ApiError(409, 'conflict', `Версия ${manifest.version} уже установлена, поднимите номер версии`);
-        const missing = this.deps.requiredTemplates.filter((key) => !manifest.templates.includes(key));
-        if (missing.length) throw new Error(`В теме отсутствуют шаблоны: ${missing.join(', ')}`);
+        assertRequiredTemplates(manifest, this.deps.requiredTemplates);
         destination = join(this.deps.root, manifest.name, manifest.version);
         await mkdir(join(this.deps.root, manifest.name), { recursive: true });
         await rm(destination, { recursive: true, force: true });

@@ -5,7 +5,7 @@ import { publicPath } from '../paths.ts';
 import { renderCms } from './render.ts';
 import type { PostgresPublicContentStore } from './store-postgres.ts';
 
-const perPage = 20;
+export const blogArchivePerPage = 20;
 
 function withLanguages<T extends Pick<ContentEntry, 'locale' | 'data' | 'translationGroup'>>(
   items: readonly T[], published: readonly { group: string; locale: string }[], locales: readonly string[],
@@ -46,6 +46,7 @@ export async function renderBlogArchive(
   const raw = request.page;
   if (raw !== undefined && (typeof raw !== 'string' || !/^[1-9]\d*$/.test(raw))) return null;
   const page = raw === undefined ? 1 : Number(raw);
+  const perPage = blogArchivePerPage;
   if (!Number.isSafeInteger((page - 1) * perPage)) return null;
   const result = await store.archivePage({ locale: props.locale, type: 'post', page, perPage });
   const pages = Math.max(1, Math.ceil(result.total / perPage));

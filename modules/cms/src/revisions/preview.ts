@@ -4,7 +4,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ApiError, MAX_DB_INTEGER, roleAtLeast, type AuthUser, type PublicModuleContext } from '@zveno/module-kit';
 import { escapeHtml, type ContentEntry } from '@zveno/theme-kit';
-import type { BlockRegistry } from '../blocks/registry.ts';
+import { getBlockVersions, type BlockRegistry } from '../blocks/registry.ts';
 import type { PublicStoreConfig } from '../public/store.ts';
 import type { EntryStore } from '../entries/store.ts';
 import { adminEntryPath, isReservedPageSlug, slugPattern } from '../paths.ts';
@@ -97,7 +97,7 @@ async function renderPreview(
     settings: siteData.values, menus: siteData.menus,
     locale,
     assetBase: theme.assetBase,
-    blockVersions: Object.fromEntries(blocks.describe().map((block) => [block.name, block.version])),
+    blockVersions: getBlockVersions(blocks),
     translations: [],
     ...(embedded && { canvasPreview: true }),
   }, theme);

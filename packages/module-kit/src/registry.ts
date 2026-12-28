@@ -1,10 +1,31 @@
-import type { ModuleDefinition } from './index.ts';
+import type { ModuleDefinition, RequiredTemplate } from './index.ts';
+
+function templateRequirements(module: ModuleDefinition): RequiredTemplate[] {
+  const { templates = {}, templateSamples } = module;
+  const keys = Object.keys(templates);
+  if (templateSamples === undefined) return keys.map(key => ({ name: `${module.name}/${key}` }));
+  if (!templateSamples || typeof templateSamples !== 'object' || Array.isArray(templateSamples)) {
+    throw new Error(`Invalid template samples in ${module.name}`);
+  }
+  for (const key of Object.keys(templateSamples)) {
+    if (!Object.hasOwn(templates, key)) throw new Error(`Unexpected template sample: ${module.name}/${key}`);
+  }
+  return keys.map(key => {
+    const name = `${module.name}/${key}`;
+    if (!Object.hasOwn(templateSamples, key) || typeof templateSamples[key] !== 'function') {
+      throw new Error(`Missing template sample: ${name}`);
+    }
+    return { name, sample: templateSamples[key] };
+  });
+}
 
 export class ModuleRegistry {
   readonly modules: readonly ModuleDefinition[];
+  readonly requiredTemplates: readonly RequiredTemplate[];
 
   constructor(modules: readonly ModuleDefinition[], locales: readonly string[] = []) {
     this.modules = topologicalOrder(modules);
+    this.requiredTemplates = this.modules.flatMap(templateRequirements);
     const owners = new Map(['api', 'admin', 'themes', 'media'].map(prefix => [prefix, 'kernel']));
     for (const locale of locales) {
       if (owners.has(locale)) throw new Error(`Conflicting site locale /${locale}, reserved by ${owners.get(locale)}`);

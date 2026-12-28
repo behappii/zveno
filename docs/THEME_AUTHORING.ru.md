@@ -106,6 +106,50 @@ THEME_PIN= THEME_CODE_INSTALL=1 bun run start
 
 Для блоков список `blocks` определяет, какие компоненты попадут в реестр при сборке. Компонент `Blocks` перебирает `{ type, version, props }` и использует `FallbackBlock`, если в реестре нет типа или тема не может отрисовать версию блока. Например, в Plain есть `hero`, `rich-text` и `image`, а `cta` получает заглушку. [Вызов `Blocks` в Plain](../packages/theme-plain/src/Entry.svelte) · [Реализация `Blocks`](../packages/theme-kit/src/Blocks.svelte)
 
+### Пробный рендер обязательных шаблонов
+
+Если ваш модуль объявляет шаблоны, укажите в `templateSamples` функцию для
+каждого ключа из `templates`. Для `shop/product` локальный ключ — `product`.
+Включите в пример обязательные поля, которые читает тема.
+
+```ts
+import { fileURLToPath } from 'node:url';
+import { defineModule, type TemplateSample } from '@zveno/module-kit';
+
+const product: TemplateSample = ({ locale }) => ({
+  entry: {
+    id: 1, type: 'product', locale, slug: 'camera', status: 'published',
+    translationGroup: '00000000-0000-4000-8000-000000000001',
+    title: 'Camera', data: { sku: 'CAM-1', price: 2500 }, blocks: [],
+  },
+});
+
+export const shop = defineModule({
+  name: 'shop', version: '1.0.0',
+  templates: { product: fileURLToPath(new URL('./Product.svelte', import.meta.url)) },
+  templateSamples: { product },
+});
+```
+
+Функция получает основной язык сайта в `locale` и режим архива темы в
+`archiveMode`. Для старых тем без этого поля используется `full`.
+Возвращайте один объект с `entry` или непустой массив таких объектов.
+Для списка или страницы 404 передавайте `entry: null`. Например,
+[образцы CMS](../modules/cms/src/template-samples.ts) проверяют каждый
+тип материала, пустой и заполненный архив. В режиме `full` список хранится
+в `entries`, в режиме `paged` — в `archive.items` вместе с `archive.pagination`.
+
+Готовьте данные синхронно, без обращения к БД и сети. Используйте значения,
+которые можно скопировать через `structuredClone`. Ядро добавляет данные
+сайта, локаль, путь к ресурсам и настройки темы по умолчанию. Ключи из
+`optionalTemplates` пропускаются. Для модулей без `templateSamples`
+сохраняется прежняя проверка с общими данными.
+
+Запустите `bun run theme:check --build` для обеих штатных тем. Сервер
+также проверяет обязательные шаблоны при загрузке, установке ZIP и
+активации. Если при обновлении хотя бы один пример не отрисуется,
+установленная версия останется доступной. См. [типы образцов](../packages/module-kit/src/templates.ts).
+
 ### Постраничный архив журнала
 
 Без поля `archiveMode` в корне `theme.json` или при значении `"full"`

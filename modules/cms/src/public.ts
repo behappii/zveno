@@ -10,7 +10,7 @@ import type { PublicModuleContext } from '@zveno/module-kit';
 import type { RenderResult } from '@zveno/theme-kit';
 import type { CmsEntryExtension } from './entry-extension.ts';
 import type { PublicStoreConfig } from './public/store.ts';
-import type { BlockRegistry } from './blocks/registry.ts';
+import { getBlockVersions, type BlockRegistry } from './blocks/registry.ts';
 import { parsePublicPath } from './paths.ts';
 import { prepareEntryForRender } from './render-entry.ts';
 import { CmsPublicStore } from './public/store-postgres.ts';
@@ -145,7 +145,7 @@ export async function registerPublicRoutes(
       menus: siteData.menus,
       locale: route.locale,
       assetBase: theme.assetBase,
-      blockVersions: Object.fromEntries(deps.blocks.describe().map((block) => [block.name, block.version])),
+      blockVersions: getBlockVersions(deps.blocks),
       translations,
       navigation,
     }, theme);

@@ -1,16 +1,12 @@
 import type { Snippet } from 'svelte';
+import type { Block, ContentEntry, Pagination, TemplateContent, TranslationLink } from '@zveno/module-kit';
 import type { ImageData } from '@zveno/block-kit/images';
 import type { BuilderStyle } from '@zveno/block-kit/layout';
 import { isSafeMailto, safeUrl } from '@zveno/block-kit/safe-url';
 
+export type { ArchiveCard, Block, ContentEntry, Pagination, TranslationLink } from '@zveno/module-kit';
 export type { ImageData };
 export { isSafeMailto, safeUrl };
-
-export type Block = {
-  type: string;
-  version: number;
-  props: Record<string, unknown>;
-};
 
 export function isImageData(value: unknown): value is ImageData {
   if (value === null || typeof value !== 'object') return false;
@@ -36,31 +32,6 @@ export function safeSrcset(value: string): string {
   }
   return parts.join(', ');
 }
-
-export type ContentEntry = {
-  termIds?: readonly number[];
-  id: number;
-  type: string;
-  locale: string;
-  translationGroup: string;
-  slug: string;
-  status: string;
-  title: string;
-  data: Record<string, unknown>;
-  blocks: Block[];
-  publishedAt?: string | Date | null;
-};
-
-export type Pagination = { page: number; perPage: number; total: number; pages: number; previous?: string; next?: string };
-
-export type ArchiveCard = Pick<ContentEntry,
-  'id' | 'type' | 'locale' | 'translationGroup' | 'slug' | 'title' | 'data' | 'publishedAt'>;
-
-export type TranslationLink = {
-  locale: string;
-  label: string;
-  href: string;
-};
 
 export type BuilderNavigation = {
   prefix: string;
@@ -127,7 +98,7 @@ export type ContactCopy = {
   messageHint: string;
 };
 
-export type TemplateProps = {
+export type TemplateProps = TemplateContent & {
   builderPage?: BuilderPageData;
   canvasPreview?: boolean;
   form?: ContactFormData;
@@ -137,13 +108,6 @@ export type TemplateProps = {
   };
   searchError?: { field: 'q' | 'page'; message: string };
   seo?: import('./head.ts').SeoMetadata;
-  entry: ContentEntry | null;
-  /** Complete entries for themes without paged archive support. */
-  entries?: readonly ContentEntry[];
-  archive?: {
-    items: readonly ArchiveCard[];
-    pagination: Pagination;
-  };
   taxonomy?: {
     name: string;
     slug: string;
@@ -158,13 +122,11 @@ export type TemplateProps = {
     defaultLocale: string;
     archiveEnabled?: boolean;
   };
-  menus?: { header: readonly { label: string; href: string }[]; footer: readonly { label: string; href: string }[] };
   settings: Record<string, unknown>;
   themeSettings?: ThemeSettingsValues;
   locale: string;
   assetBase: string;
   translations?: readonly TranslationLink[];
-  blockVersions?: Record<string, number>;
   navigation?: {
     about?: string;
     previous?: { title: string; href: string };

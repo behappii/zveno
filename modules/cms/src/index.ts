@@ -30,6 +30,7 @@ import { registerCanvasPreview, registerDraftPreview } from './revisions/preview
 import { createRedirectAdminService } from './redirects/admin-service.ts';
 import { registerRedirectsApi } from './redirects/api.ts';
 import { entries, terms, revisions, entryTerms, redirects, entrySearch, formSubmissions, formSubmissionNonces } from './schema.ts';
+import { createCmsTemplateSamples } from './template-samples.ts';
 
 export { parsePublicPath, publicPath } from './paths.ts';
 export { editorial } from './editorial.ts';
@@ -210,6 +211,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       archive: fileURLToPath(new URL('../templates/Archive.svelte', import.meta.url)),
       '404': fileURLToPath(new URL('../templates/NotFound.svelte', import.meta.url)),
     },
+    templateSamples: createCmsTemplateSamples(contentTypes, blocks),
     optionalTemplates: {
       contact: fileURLToPath(new URL('../templates/Contact.svelte', import.meta.url)),
       search: fileURLToPath(new URL('../templates/Search.svelte', import.meta.url)),

@@ -119,5 +119,5 @@ test('theme check verifies a built builder theme without CMS', async (t) => {
     directory: resolve('packages/theme-default'), modules: siteConfig.modules,
     outDir: root,
   });
-  await checkTheme('default', manifest.version, root);
+  await checkTheme('default', manifest.version, root, siteConfig);
 });

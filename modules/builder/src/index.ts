@@ -35,6 +35,18 @@ export function withBuilder(
       { name: 'builder.publish', minRole: 'admin' },
     ],
     templates: { page: fileURLToPath(new URL('../templates/Page.svelte', import.meta.url)) },
+    templateSamples: {
+      page({ locale }) {
+        const russian = locale.startsWith('ru');
+        return {
+          entry: null,
+          builderPage: {
+            title: russian ? 'Страница конструктора' : 'Builder page',
+            roots: [{ type: 'builder/text', props: { text: russian ? 'Пример текста' : 'Sample text' } }],
+          },
+        };
+      },
+    },
     blocks: builderComponents,
     builder: { blocks: builderBlocks },
     register(app, context) {

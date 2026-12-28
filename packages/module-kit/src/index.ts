@@ -1,10 +1,15 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { BuilderDefinition } from './builder.ts';
 import type { ModuleMaintenance } from './maintenance.ts';
+import type { TemplateSample } from './templates.ts';
 
 export type { BlockDefinition, BlockField, BlockMigration, GroupField, ScalarField } from './blocks.ts';
 export type { BuilderBlock, BuilderDefinition, BuilderTarget, Props } from './builder.ts';
 export type { MaintenanceCommand, MaintenanceContext, ModuleBackfill, ModuleMaintenance } from './maintenance.ts';
+export type {
+  ArchiveCard, Block, ContentEntry, Pagination, RequiredTemplate, TemplateContent, TemplateSample,
+  TemplateSampleProps, TranslationLink,
+} from './templates.ts';
 export { logFields, requestLogFields } from './logging.ts';
 
 export const roles = ['author', 'editor', 'admin'] as const;
@@ -230,6 +235,8 @@ export type ModuleDefinition = {
   ) => void | Promise<void>;
   admin?: AdminDefinition;
   templates?: Record<string, string>;
+  /** One synchronous factory per required template, keyed by its local name. */
+  templateSamples?: Readonly<Record<string, TemplateSample>>;
   optionalTemplates?: Record<string, string>;
   blocks?: Record<string, string>;
   builder?: BuilderDefinition;

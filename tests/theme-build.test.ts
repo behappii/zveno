@@ -45,6 +45,13 @@ async function assertThemesUntouched(site: string, installed: string) {
 
 test('check builds and verifies both themes without touching installed themes', async (t) => {
   const { site, installed } = await checkWorkspace(t);
+  await writeFile(join(site, 'site.locales.ts'), "export const defaultLocale = 'en'; export const locales = ['en'];");
+  const page = join(site, 'packages/theme-default/templates/cms/page.svelte');
+  await writeFile(page, (await readFile(page, 'utf8')).replace('export let props: TemplateProps;', `
+    export let props: TemplateProps;
+    if (props.locale !== 'en' || props.site.defaultLocale !== 'en' || props.entry?.locale !== 'en') {
+      throw new Error('page checks must use the configured locale');
+    }`));
   const result = runCheck(site);
   assert.equal(result.status, 0, result.output);
   await assertThemesUntouched(site, installed);
@@ -53,6 +60,16 @@ test('check builds and verifies both themes without touching installed themes', 
   for (const theme of [`default-${defaultManifest.version}`, `plain-${plainManifest.version}`]) {
     await access(join(site, 'dist', `${theme}.zip`));
   }
+});
+
+test('theme:check probes every required template with samples from the configured module', async (t) => {
+  const { site, installed } = await checkWorkspace(t);
+  await writeFile(join(site, 'packages/theme-default/templates/cms/post.svelte'),
+    '<script>throw new Error("incompatible post template");</script>');
+  const result = runCheck(site);
+  assert.notEqual(result.status, 0, 'a page-only check would miss the broken post template');
+  assert.match(result.output, /incompatible post template/);
+  await assertThemesUntouched(site, installed);
 });
 
 test('check leaves installed themes untouched when the second build fails', async (t) => {

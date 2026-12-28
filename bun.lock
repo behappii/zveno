@@ -225,6 +225,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@zveno/block-kit": "workspace:*",
+        "@zveno/module-kit": "workspace:*",
         "parse5": "8.1.0",
         "zod": "^4.1.5",
       },

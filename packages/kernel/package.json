@@ -20,6 +20,7 @@
     "./theme-loader": "./src/theme-loader.ts",
     "./themes/archive": "./src/themes/archive.ts",
     "./themes/bootstrap": "./src/themes/bootstrap.ts",
+    "./themes/probe": "./src/themes/probe.ts",
     "./themes/settings": "./src/themes/settings.ts",
     "./themes/store-postgres": "./src/themes/store-postgres.ts"
   },

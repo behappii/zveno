@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { loadTheme } from '@zveno/kernel/theme-loader';
 import { extractThemeArchive } from '@zveno/kernel/themes/archive';
+import { probeTheme } from '@zveno/kernel/themes/probe';
+import type { SiteConfig } from '@zveno/module-kit';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
+import type { TemplateProps } from '@zveno/theme-kit';
 import { themeManifestSchema } from '@zveno/theme-kit/manifest';
 
 const checks = {
@@ -48,7 +52,7 @@ export async function assertSeparateBuildPaths(outputs: string[], installedPaths
   }
 }
 
-export async function checkTheme(name: keyof typeof checks, version: string, outDir = 'dist') {
+export async function checkTheme(name: keyof typeof checks, version: string, outDir = 'dist', site?: SiteConfig) {
   const themes = resolve(outDir, 'themes');
   const theme = await loadTheme(name, version, themes);
   const built = join(themes, name, version);
@@ -59,32 +63,40 @@ export async function checkTheme(name: keyof typeof checks, version: string, out
     throw new Error(`Theme ${name}@${version} does not contain the expected renderer or styles`);
   }
 
+  const config = site ?? (await import('../site.config.ts')).siteConfig;
+  const { requiredTemplates } = new ModuleRegistry(config.modules, config.locales);
   const builderOnly = !theme.manifest.templates.includes('cms/page') && theme.manifest.templates.includes('builder/page');
-  const rendered = await theme.render(builderOnly ? 'builder/page' : 'cms/page', {
-    builderPage: builderOnly ? { title: '<Проверка>', roots: [{ type: 'unknown', props: {} }] } : undefined,
-    entry: builderOnly ? null : {
-      id: 1,
-      type: 'page',
-      locale: 'ru',
-      translationGroup: '00000000-0000-4000-8000-000000000001',
-      slug: 'home',
-      status: 'published',
-      title: '<Проверка>',
-      data: { subtitle: 'Safe text' },
-      blocks: [{ type: 'unknown', version: 1, props: {} }],
+  const page = builderOnly ? 'builder/page' : 'cms/page';
+  let checkedFallback = false;
+  await probeTheme({
+    ...theme,
+    async render(template, props) {
+      if (!checkedFallback && template === page && (builderOnly || props.entry?.type === 'page')) {
+        await checkFallback(structuredClone(props));
+        checkedFallback = true;
+      }
+      return theme.render(template, props);
     },
-    site: { name: 'Zveno', locales: ['ru', 'en'], defaultLocale: 'ru' },
-    settings: {},
-    locale: 'ru',
-    assetBase: theme.assetBase,
-    translations: [],
-  });
+  }, requiredTemplates, config);
+  if (!checkedFallback) throw new Error(`Theme ${name}@${version} has no page sample for ${page}`);
 
-  if (!rendered.head.includes('&lt;Проверка>')
-    || !rendered.head.includes(`href="${theme.assetBase}/${css}"`)
-    || !rendered.body.includes(builderOnly ? 'data-template="builder/page"' : pageMarker)
-    || !rendered.body.includes('Неподдерживаемый блок: unknown')) {
-    throw new Error(`Theme ${name}@${version} failed its render check`);
+  // Exercise escaping and the unknown-block placeholder on the same site
+  // and module data as the ordinary page, without mutating its sample.
+  async function checkFallback(props: TemplateProps) {
+    if (builderOnly) {
+      props.builderPage = { title: '<Проверка>', roots: [{ type: 'unknown', props: {} }] };
+    } else if (props.entry) {
+      props.entry.title = '<Проверка>';
+      props.entry.blocks = [{ type: 'unknown', version: 1, props: {} }];
+    }
+    const rendered = await theme.render(page, props);
+    const fallback = props.locale === 'en' ? 'Unsupported block: unknown' : 'Неподдерживаемый блок: unknown';
+    if (!rendered.head.includes('&lt;Проверка>')
+      || !rendered.head.includes(`href="${theme.assetBase}/${css}"`)
+      || !rendered.body.includes(builderOnly ? 'data-template="builder/page"' : pageMarker)
+      || !rendered.body.includes(fallback)) {
+      throw new Error(`Theme ${name}@${version} failed its render check`);
+    }
   }
 
   const archive = resolve(outDir, `${name}-${version}.zip`);
@@ -104,6 +116,7 @@ export async function checkTheme(name: keyof typeof checks, version: string, out
 }
 
 if (import.meta.main) {
+  const { siteConfig } = await import('../site.config.ts');
   const outDir = 'dist';
   const themes = await Promise.all((['default', 'plain'] as const).map(async (name) => {
     const directory = `packages/theme-${name}`;
@@ -125,11 +138,9 @@ if (import.meta.main) {
       }),
     ], [...installedRoots].flatMap((root) => [root, ...themes.map(({ name, version }) => join(root, name, version))]));
 
-    const [{ siteConfig }, { buildSiteTheme }] = await Promise.all([
-      import('../site.config.ts'), import('./lib/build-site-assets.ts'),
-    ]);
+    const { buildSiteTheme } = await import('./lib/build-site-assets.ts');
     for (const { directory } of themes) await buildSiteTheme({ directory, modules: siteConfig.modules, outDir });
   }
 
-  for (const { name, version } of themes) await checkTheme(name, version, outDir);
+  for (const { name, version } of themes) await checkTheme(name, version, outDir, siteConfig);
 }

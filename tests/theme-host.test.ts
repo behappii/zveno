@@ -3,8 +3,11 @@ import { mkdtemp, mkdir, writeFile, readFile, access, rm } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
+import type { TemplateSample } from '@zveno/module-kit';
 import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
 import { ThemeHost } from '../packages/kernel/src/themes/host.ts';
+import { probeTheme } from '../packages/kernel/src/themes/probe.ts';
 import { MemoryThemeStore } from '../packages/kernel/src/themes/store.ts';
 import { zip } from './helpers/zip.ts';
 const base = JSON.parse(await readFile('packages/theme-default/theme.json', 'utf8'));
@@ -194,6 +197,65 @@ test('a different module can keep an entry template named archive', async t => {
   t.after(() => restarted.close());
   await restarted.init();
   assert.equal(restarted.active().name, 'default');
+});
+
+test('modules opting into samples must cover exactly their required templates', () => {
+  const module = { name: 'shop', version: '1', templates: { product: 'Product.svelte' },
+    optionalTemplates: { help: 'Help.svelte' } };
+  const product = () => ({ entry: null });
+  assert.throws(() => new ModuleRegistry([{ ...module, templateSamples: {} }]), /shop\/product/);
+  assert.throws(() => new ModuleRegistry([{ ...module, templateSamples: { product, help: product } }]), /shop\/help/);
+  assert.throws(() => new ModuleRegistry([{ ...module, templateSamples: { product: null! } }]), /shop\/product/);
+  assert.deepEqual(new ModuleRegistry([{ ...module, templateSamples: { product } }]).requiredTemplates,
+    [{ name: 'shop/product', sample: product }]);
+  assert.deepEqual(new ModuleRegistry([module]).requiredTemplates, [{ name: 'shop/product' }]);
+});
+
+test('an empty sample list cannot bypass an obligatory template render', async t => {
+  const { root, store, host } = await setup(t);
+  await host.close();
+  const broken = new ThemeHost({ root, store, fixed: await loadTheme('default', base.version, root), log: { error() {} },
+    requiredTemplates: [{ name: 'cms/page', sample: () => [] }] });
+  t.after(() => broken.close());
+  await assert.rejects(broken.init(), /empty.*cms\/page/i);
+});
+
+test('rejects malformed JavaScript samples before calling a permissive renderer', async t => {
+  const { host } = await setup(t);
+  t.after(() => host.close());
+  const site = { name: 'Test site', locales: ['es'], defaultLocale: 'es' };
+  for (const json of ['null', '{}', '[{}]', '[null]', '{"entry":42}', '{"entry":[]}']) {
+    const sample: TemplateSample = () => JSON.parse(json);
+    await assert.rejects(probeTheme(host.active(), [{ name: 'cms/page', sample }], site), /Invalid template sample: cms\/page/, json);
+  }
+});
+
+test('each sample gets isolated site data, settings and content even when the renderer mutates them', async t => {
+  const { host } = await setup(t);
+  t.after(() => host.close());
+  const site = { name: 'Test site', locales: ['fr', 'es'], defaultLocale: 'es' };
+  const data = { entry: null, builderPage: { title: 'Sample', roots: [] } };
+  const sample: TemplateSample = () => [data, data];
+  const fixed = host.active();
+  let calls = 0;
+  await probeTheme({
+    ...fixed,
+    render(_key, props) {
+      assert.deepEqual(props.site.locales, ['fr', 'es']);
+      assert.equal(props.builderPage?.title, 'Sample');
+      assert.equal(props.locale, 'es');
+      assert.equal(props.assetBase, fixed.assetBase);
+      assert.ok(props.themeSettings?.accent);
+      props.themeSettings.accent = '';
+      props.builderPage.title = 'changed';
+      props.site.name = 'changed';
+      calls++;
+      return { head: '', body: '' };
+    },
+  }, [{ name: 'cms/page', sample }], site);
+  assert.equal(calls, 2);
+  assert.equal(site.name, 'Test site');
+  assert.equal(data.builderPage.title, 'Sample');
 });
 
 test('loading a theme without a version requires a single installed release', async t => {

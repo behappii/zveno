@@ -202,7 +202,7 @@ export async function createApp(
     devDefault: env.production ? undefined : options.themes.devDefault,
     builtinDir: options.themes.builtinDir,
     store: options.themes.store ?? new PostgresThemeStore(database.db),
-    requiredTemplates: registry.modules.flatMap((module) => Object.keys(module.templates ?? {}).map((key) => `${module.name}/${key}`)),
+    requiredTemplates: registry.requiredTemplates,
     log: app.log, media: mediaService.services, storage, siteName: site.name, site, invalidateHtmlCache,
   }) : null;
   if (themeHost) {
