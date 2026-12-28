@@ -39,12 +39,12 @@ function overlaps(first: string, second: string) {
   return containsPath(first, second) || containsPath(second, first);
 }
 
-export async function assertSeparateBuildPaths(outputs: string[], installedPaths: string[]) {
+export async function assertSeparateBuildPaths(outputs: string[], installedPaths: string[], label = 'installed themes') {
   const installed = await Promise.all(installedPaths.map(async (path) => ({ path, canonical: await canonicalPath(path) })));
   for (const output of outputs) {
     const canonical = await canonicalPath(output);
     const conflict = installed.find((place) => overlaps(output, place.path) || overlaps(canonical, place.canonical));
-    if (conflict) throw new Error(`Build output ${output} overlaps installed themes at ${conflict.path}.`);
+    if (conflict) throw new Error(`Build output ${output} overlaps ${label} at ${conflict.path}.`);
   }
 }
 

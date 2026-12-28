@@ -30,8 +30,8 @@ export function benchmarkPostIndices(size: number) {
 export function baselineTarget(raw: string, posts: number) {
   const url = new URL(raw);
   if (!['postgres:', 'postgresql:'].includes(url.protocol) || !['localhost', '127.0.0.1'].includes(url.hostname)
-    || url.search || url.hash || ![1000, 10000].includes(posts) || url.pathname !== '/zveno_bench_' + posts) {
-    throw new Error('Use an isolated local zveno_bench_1000 or zveno_bench_10000 database matching BENCH_POSTS');
+    || !Number(url.port) || url.search || url.hash || ![1000, 10000].includes(posts) || url.pathname !== '/zveno_bench_' + posts) {
+    throw new Error('Use an isolated local zveno_bench_1000 or zveno_bench_10000 database matching BENCH_POSTS and specify a port');
   }
   return posts;
 }

@@ -337,3 +337,24 @@ test('dev stops before building into the installed theme directory', async t => 
   assert.match(result.output, /overlaps installed themes/);
   await assert.rejects(f.calls(), { code: 'ENOENT' });
 });
+
+test('dev protects uploaded files and operator bundles from overlapping builds, including symlinks', async t => {
+  for (const kind of ['disk', 'linked', 'builtin']) {
+    const f = await fixture(t);
+    const dir = join(f.cwd, kind === 'linked' ? 'uploads' : 'dist/admin/media');
+    await mkdir(dir, { recursive: true });
+    const marker = join(dir, 'keep');
+    await writeFile(marker, 'original');
+    if (kind === 'linked') {
+      await mkdir(join(f.cwd, 'dist'));
+      await symlink(dir, join(f.cwd, 'dist/admin'), 'dir');
+    }
+    const result = f.run([], kind === 'builtin'
+      ? { BUILTIN_THEME_DIR: dir, THEME_PIN: 'builtin' } : { UPLOADS_DIR: dir });
+    assert.notEqual(result.status, 0, kind);
+    assert.match(result.output, /overlaps/);
+    await assert.rejects(f.calls(), { code: 'ENOENT' });
+    await assert.rejects(stat(f.envFile), { code: 'ENOENT' });
+    assert.equal(await readFile(marker, 'utf8'), 'original');
+  }
+});

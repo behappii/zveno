@@ -53,10 +53,14 @@ async function startDev() {
   }
 
   const output = resolve('dist/themes', defaultTheme.name, defaultTheme.version);
-  await assertSeparateBuildPaths([
+  const outputs = [
     output, resolve(output, 'server'), resolve(output, 'theme.json'), resolve('dist', `default-${defaultTheme.version}.zip`),
     resolve('dist/admin'), resolve('dist/islands'), resolve('dist/islands/manifest.json'),
-  ], [resolve('themes'), resolve(runtime.themesDir)].flatMap(root => [root, resolve(root, defaultTheme.name, defaultTheme.version)]));
+  ];
+  const themeRoots = [resolve('themes'), resolve(runtime.themesDir)];
+  await assertSeparateBuildPaths(outputs, themeRoots.flatMap(root => [root, resolve(root, defaultTheme.name, defaultTheme.version)]));
+  if (runtime.builtinThemeDir) await assertSeparateBuildPaths(outputs, [resolve(runtime.builtinThemeDir)], 'the configured built-in theme');
+  if (runtime.storage.kind === 'disk') await assertSeparateBuildPaths(outputs, [resolve(runtime.storage.uploadsDir)], 'media storage');
 
   const composeEnv = postgres && localDockerEnv({
     ...process.env,
