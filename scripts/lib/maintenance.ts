@@ -7,7 +7,7 @@ function siteContext({ name, locales, defaultLocale }: SiteConfig): SiteContext 
 }
 
 export function prepareModuleSeed(config: SiteConfig) {
-  const { modules } = new ModuleRegistry(config.modules);
+  const { modules } = new ModuleRegistry(config.modules, config.locales);
   return async (db: unknown, authorId: number) => {
     const messages: string[] = [];
     for (const module of modules) {
@@ -23,7 +23,7 @@ export class MaintenanceUnavailable extends Error {}
 export async function runMaintenanceCommand(
   config: SiteConfig, moduleName: string, name: string, args: readonly string[], url?: string,
 ) {
-  const { modules } = new ModuleRegistry(config.modules);
+  const { modules } = new ModuleRegistry(config.modules, config.locales);
   const owner = modules.find(module => module.name === moduleName);
   const command = owner?.maintenance?.commands?.find(item => item.name === name);
   if (!command) throw new MaintenanceUnavailable('Maintenance command unavailable');

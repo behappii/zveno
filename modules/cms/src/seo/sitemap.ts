@@ -1,3 +1,4 @@
+import type { EntryRoutes } from '../paths.ts';
 import { canonical } from './metadata.ts';
 import type { SitemapEntry, SitemapItem, SitemapRange } from './types.ts';
 import { buildSitemap, buildSitemapIndex, sitemapOpen, sitemapClose, sitemapItem } from './xml.ts';
@@ -7,12 +8,13 @@ const wrapperBytes = Buffer.byteLength(sitemapOpen + sitemapClose);
 
 export type SitemapOptions = {
   store: {
-    /** Indexable pages and posts by ascending id, including translations of the selected range. */
+    /** Indexable entries by ascending id, including translations of the selected range. */
     sitemapEntries(range?: SitemapRange): Promise<SitemapEntry[]>;
   };
   origin: string;
   locales: readonly string[];
   defaultLocale: string;
+  routes?: EntryRoutes;
   sitemapLimits?: typeof limits;
   sitemapVersion?: () => number;
   sitemapCacheBytes?: number;
@@ -23,7 +25,7 @@ type Part = { range: SitemapRange; xml?: string; pending?: Promise<string | null
 type Item = SitemapItem & { id: number };
 
 export function createSitemap({
-  store, origin, locales, defaultLocale, sitemapLimits = limits,
+  store, origin, locales, defaultLocale, routes, sitemapLimits = limits,
   sitemapVersion = () => 0, sitemapCacheBytes = 16 * 1024 * 1024, now = () => performance.now(),
 }: SitemapOptions) {
   function byLocale(entries: readonly SitemapEntry[]) {
@@ -33,7 +35,7 @@ export function createSitemap({
     for (const entry of entries) {
       const items = buckets.get(entry.locale);
       if (!items) continue;
-      const loc = canonical(entry, origin, defaultLocale);
+      const loc = canonical(entry, origin, defaultLocale, routes);
       const links = groups.get(entry.translationGroup) ?? [];
       links.push({ locale: entry.locale, href: loc });
       groups.set(entry.translationGroup, links);

@@ -2,20 +2,27 @@ import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '@zveno/db';
 import type { PublicModuleContext } from '@zveno/module-kit';
-import { taxonomies } from '../config.ts';
-import { maxTermSlugLength, publicPath, slugPattern, taxonomyPath } from '../paths.ts';
+import { taxonomies as defaultTaxonomies } from '../config.ts';
+import { maxTermSlugLength, publicPath, slugPattern, taxonomyPath, type EntryRoutes } from '../paths.ts';
 import { entries, revisions, terms } from '../schema.ts';
 import { renderCms, sendCmsHtml } from './render.ts';
 import { registerLocalizedPublicRoute } from './routes.ts';
 import type { ResolveSite } from '../site/service.ts';
+import type { TaxonomyDefinition } from '../taxonomies/types.ts';
 import { toPublicEntry } from './store.ts';
 
 const perPage = 20;
 const publishedRevision = and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId));
 
-export function registerTaxonomyRoutes(app: FastifyInstance, context: PublicModuleContext, db: Database, store: { siteData: ResolveSite }) {
+export function registerTaxonomyRoutes(
+  app: FastifyInstance, context: PublicModuleContext, db: Database, store: {
+    siteData: ResolveSite; routes?: EntryRoutes; taxonomies?: readonly TaxonomyDefinition[];
+  },
+) {
   const { locales, defaultLocale } = context.site;
-  for (const taxonomy of taxonomies) {
+  const activeTypes = store.routes && new Set(store.routes.map(({ name }) => name));
+  for (const taxonomy of store.taxonomies ?? defaultTaxonomies) {
+    const contentTypes = activeTypes ? taxonomy.contentTypes.filter((type) => activeTypes.has(type)) : taxonomy.contentTypes;
     registerLocalizedPublicRoute(app, {
       // Fastify limits named parameters to 100 characters. Validate the entire suffix here.
       method: 'GET', path: `/${taxonomy.name}/*`, locales, defaultLocale,
@@ -38,7 +45,7 @@ export function registerTaxonomyRoutes(app: FastifyInstance, context: PublicModu
             if (!term) return null;
 
             const filter = and(
-              eq(entries.status, 'published'), eq(entries.locale, locale), inArray(entries.type, taxonomy.contentTypes),
+              eq(entries.status, 'published'), eq(entries.locale, locale), inArray(entries.type, contentTypes),
               sql`${revisions.snapshot}->'termIds' @> jsonb_build_array(${term.id}::integer)`,
             );
             const [{ total }] = await tx.select({ total: count() }).from(entries).innerJoin(revisions, publishedRevision).where(filter);
@@ -67,7 +74,9 @@ export function registerTaxonomyRoutes(app: FastifyInstance, context: PublicModu
           })),
           taxonomy: {
             name: taxonomy.name, slug, title: archive.term.name, terms: [{ name: archive.term.name, href: path }],
-            items: items.map((entry) => ({ title: entry.title, href: publicPath(entry, defaultLocale), publishedAt: entry.publishedAt })),
+            items: items.map((entry) => ({
+              title: entry.title, href: publicPath(entry, defaultLocale, store.routes), publishedAt: entry.publishedAt,
+            })),
             pagination: {
               page, perPage, total: archive.total, pages: archive.pages,
               previous: page > 1 ? pageLink(page - 1) : undefined,

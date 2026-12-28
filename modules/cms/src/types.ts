@@ -10,6 +10,8 @@ export type ContentField = {
 export type ContentTypeDefinition = {
   name: string;
   label: string;
+  /** Additional types default to /<name>/:slug. Only the fixed segment can be customized. */
+  path?: string;
   fields: readonly ContentField[];
 };
 

@@ -21,9 +21,24 @@ const backfills: readonly ModuleBackfill[] = [
   },
 ];
 
-export function createCmsMaintenance(profileFor: (site: SiteContext) => CmsContentProfile): ModuleMaintenance {
+const extraSearch: ModuleBackfill = {
+  id: 'cms-search-extra-types', version: 1,
+  async run(tx) {
+    const { backfillExtraSearchIndex } = await import('./search/backfill.ts');
+    await backfillExtraSearchIndex(tx as MigrationQueries);
+  },
+};
+
+export function createCmsMaintenance(profileFor: (site: SiteContext) => CmsContentProfile, hasExtraTypes = false): ModuleMaintenance {
+  const entryRoutes: ModuleBackfill = {
+    id: 'cms-entry-routes', version: 1, allowForce: true,
+    async run(tx, site) {
+      const { backfillEntryRoutes } = await import('./redirects/backfill.ts');
+      await backfillEntryRoutes(tx as MigrationQueries, profileFor(site));
+    },
+  };
   return {
-    backfills,
+    backfills: hasExtraTypes ? [...backfills, entryRoutes, extraSearch] : backfills,
     async seed({ db, site, authorId }) {
       const { seedCms } = await import('./seed.ts');
       return seedCms(db as Database, profileFor(site), authorId);

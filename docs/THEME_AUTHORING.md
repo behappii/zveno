@@ -196,10 +196,11 @@ a theme to pagination, make these changes in its source.
    old files. Use a different name to preview a separate copy alongside it.
    For a pinned theme, follow the [pinning guide](#pinning-a-theme-and-rolling-back).
 
-Build Default 1.1.0 with `bun run cms theme build` and Plain 0.2.0 with
-`bun run cms theme build ./packages/theme-plain`. Install the previous ZIP
-to restore the full archive. Before rolling back the server, restore
-compatible ZIPs without `archiveMode` for **every** registered theme, including
+Build Default 1.1.1 with `bun run cms theme build` and Plain 0.2.0 with
+`bun run cms theme build ./packages/theme-plain`. To restore the full archive,
+install a saved ZIP that omits `archiveMode` or sets it to `full`. Before
+rolling back to a server that lacks support for this field, restore compatible
+ZIPs without `archiveMode` for **every** registered theme, including
 inactive ones. Older servers validate manifests stored in the database.
 Restore a compatible pinned bundle too if you use one.
 

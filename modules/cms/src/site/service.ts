@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ApiError, type SettingsServices } from '@zveno/module-kit';
 import { safeUrl } from '@zveno/theme-kit';
-import { publicPath } from '../paths.ts';
+import { publicPath, type EntryRoutes } from '../paths.ts';
 import { scalar, siteKeys, type MenuItem, type SiteMenus, type SiteValues, type SiteSettings } from './types.ts';
 const text = (max: number) => z.string().trim().max(max);
 const target = z.discriminatedUnion('kind', [z.object({ kind: z.literal('entry'), entryId: z.number().int().positive().max(2147483647) }).strict(), z.object({ kind: z.literal('url'), href: z.string().max(2048).refine((v) => v === v.trim() && safeUrl(v, '') !== '') }).strict()]);
@@ -23,7 +23,9 @@ function menuEntryIds(menus: SiteMenus): number[] {
 
 export type ResolveSite = ReturnType<typeof createSiteService>['resolve'];
 
-export function createSiteService(deps: { settings: SettingsServices; entries: Reader; locales: readonly string[]; defaultLocale: string }) {
+export function createSiteService(deps: {
+  settings: SettingsServices; entries: Reader; locales: readonly string[]; defaultLocale: string; routes?: EntryRoutes;
+}) {
   const localeCheck = (locale: string) => { if (!deps.locales.includes(locale)) throw new ApiError(404, 'not_found', 'Язык не найден'); };
   const get = async (locale: string): Promise<SiteSettings> => {
     localeCheck(locale);
@@ -53,7 +55,7 @@ export function createSiteService(deps: { settings: SettingsServices; entries: R
       const data = await get(locale);
       const ids = menuEntryIds(data.menus);
       const rows = ids.length > 0 ? await deps.entries.findPublishedByIds(ids, locale) : [];
-      const hrefById = new Map(rows.map((row) => [row.id, publicPath(row, deps.defaultLocale)]));
+      const hrefById = new Map(rows.map((row) => [row.id, publicPath(row, deps.defaultLocale, deps.routes)]));
       const resolveMenu = (items: readonly MenuItem[]) => items.flatMap(({ label, target }) => {
         const href = target.kind === 'url' ? safeUrl(target.href, '') : hrefById.get(target.entryId);
         return href ? [{ label, href }] : [];

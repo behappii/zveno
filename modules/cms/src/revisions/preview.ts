@@ -196,7 +196,7 @@ export function registerCanvasPreview(
     locale: z.string().refine((locale) => config.locales.includes(locale), 'Неизвестный язык.'),
     slug: previewSlug.or(z.literal('')).optional(),
   });
-  for (const type of ['page', 'post'] as const) {
+  for (const { name: type } of config.contentTypes) {
     if (config.types && !config.types.includes(type)) continue;
     routes.post(`/api/cms/preview/${type}`, {
       ...guard,

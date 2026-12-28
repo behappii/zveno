@@ -21,6 +21,7 @@ import { hashPassword } from '../packages/kernel/src/auth/passwords.ts';
 import { escapeHtml, type TemplateProps } from '../packages/theme-kit/src/index.ts';
 import type { Role, SiteConfig } from '../packages/module-kit/src/index.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
+import { editorial } from '../modules/cms/src/editorial.ts';
 import { defineBlock } from '../modules/cms/src/blocks/define.ts';
 import { PostgresEntryStore } from '../modules/cms/src/entries/store-postgres.ts';
 import { PostgresSearchStore } from '../modules/cms/src/search/store-postgres.ts';
@@ -42,6 +43,7 @@ const legacyBlocks = [{ type: 'legacy-block', version: 3, props: { message: 'Kee
 
 type Entry = Pick<RevisionSnapshot, 'title' | 'data' | 'blocks' | 'seo' | 'termIds'> & {
   id: number;
+  publicPath: string;
   updatedAt: string;
   status: 'draft' | 'published';
   translationGroup: string;
@@ -654,6 +656,126 @@ test('default CMS publishes posts, translations, category and tag archives with 
   assert.equal((await f.app.inject(`/en/category/${longSlug}/extra`)).statusCode, 404);
   const usedTerm = await f.call('DELETE', `/terms/${tag.id}`);
   assert.equal(usedTerm.statusCode, 409, usedTerm.body);
+});
+
+function cmsWithProducts() {
+  return createCmsModule({ entryExtension: {
+    ...editorial,
+    contentTypes: [...editorial.contentTypes, { name: 'product', label: 'Товары', path: '/products/:slug', fields: [] }],
+    taxonomies: [{ name: 'category', hierarchical: true, contentTypes: ['post', 'product'] }],
+  } });
+}
+
+test('custom CMS taxonomy archives link to the published type route', postgresOnly, async (t) => {
+  const f = await setup(t, { cms: cmsWithProducts(), supports: () => true });
+  const category = await f.write<Term>('POST', '/terms', { taxonomy: 'category', locale: 'ru', name: 'News', slug: 'news' });
+  await f.publish(await f.post({ type: 'product', slug: 'camera', title: 'Camera', termIds: [category.id] }));
+  const archive = await f.render('/category/news', 'cms/taxonomy');
+  assert.deepEqual(archive.props?.taxonomy?.items.map(item => item.href), ['/products/camera']);
+});
+
+test('custom CMS redirects migrate once per source and free the old page paths', postgresOnly, async (t) => {
+  const cms = cmsWithProducts();
+  const f = await setup(t, { cms, supports: () => true });
+  const ru = await f.publish(await f.post({ type: 'product', slug: 'camera', title: 'Camera' }));
+  const en = await f.publish(await f.post({ type: 'product', locale: 'en', slug: 'lens', title: 'Lens' }));
+  await f.client`INSERT INTO redirects (from_path, to_path, entry_id) VALUES
+    ('/old', '/camera', ${ru.id}), ('/en/', '/en/products/lens', ${en.id})`;
+  const job = cms.maintenance.backfills?.find(job => job.id === 'cms-entry-routes');
+  assert.ok(job);
+  for (let i = 0; i < 2; i++) await drizzle(f.client).transaction(tx => job.run(tx, siteConfig));
+  for (const [source, target] of [['/products/old', '/products/camera'], ['/en/products/home', '/en/products/lens']]) {
+    const redirect = await f.app.inject(source);
+    assert.equal(redirect.statusCode, 301);
+    assert.equal(redirect.headers.location, target);
+  }
+  await f.publish(await f.post({ type: 'page', slug: 'old', title: 'Old page' }));
+  assert.equal((await f.render('/old', 'cms/page')).props?.entry?.title, 'Old page');
+});
+
+test('custom CMS redirects roll back on a conflict with another product', postgresOnly, async (t) => {
+  const cms = cmsWithProducts();
+  const f = await setup(t, { cms, supports: () => true });
+  const ru = await f.publish(await f.post({ type: 'product', slug: 'camera', title: 'Camera' }));
+  await f.post({ type: 'product', slug: 'taken', title: 'Reserved' });
+  await f.client`INSERT INTO redirects (from_path, to_path, entry_id) VALUES
+    ('/first', '/camera', ${ru.id}), ('/taken', '/camera', ${ru.id})`;
+  const job = cms.maintenance.backfills?.find(job => job.id === 'cms-entry-routes');
+  assert.ok(job);
+  await assert.rejects(drizzle(f.client).transaction(tx => job.run(tx, siteConfig)), /products\/taken/);
+  const rows = await f.client`SELECT from_path FROM redirects WHERE entry_id = ${ru.id} ORDER BY from_path`;
+  assert.deepEqual(rows.map(row => row.from_path), ['/first', '/taken']);
+});
+
+test('custom CMS types recover missing search documents from published revisions', postgresOnly, async (t) => {
+  const cms = cmsWithProducts();
+  const f = await setup(t, { cms, supports: () => true });
+  const product = await f.publish(await f.post({ type: 'product', slug: 'camera', title: 'Camera' }));
+  await f.write<Entry>('PATCH', `/entries/${product.id}`, {
+    expectedUpdatedAt: product.updatedAt, slug: 'lens', title: 'Lens',
+  });
+  await f.client`DELETE FROM entry_search WHERE entry_id = ${product.id}`;
+  const job = cms.maintenance.backfills?.find(job => job.id === 'cms-search-extra-types');
+  assert.ok(job);
+  await drizzle(f.client).transaction(tx => job.run(tx, siteConfig));
+  const search = await f.render('/search?q=camera', 'cms/search');
+  assert.deepEqual(search.props?.search?.items, [{ title: 'Camera', href: '/products/camera', excerpt: '' }]);
+});
+
+test('custom CMS paths keep equal slugs distinct across publication, translation and rename', postgresOnly, async (t) => {
+  const f = await setup(t, { cms: cmsWithProducts(), supports: () => true });
+  const page = await f.publish(await f.post({ type: 'page', slug: 'shared', title: 'Page' }));
+  const post = await f.publish(await f.post({ slug: 'shared', title: 'Post' }));
+  const product = await f.publish(await f.post({ type: 'product', slug: 'shared', title: 'Telescope' }));
+  const checkBuiltIns = async () => {
+    assert.equal((await f.render('/shared', 'cms/page')).props?.entry?.id, page.id);
+    assert.equal((await f.render('/blog/shared', 'cms/post')).props?.entry?.id, post.id);
+  };
+  await checkBuiltIns();
+  const path = `/entries/${product.id}`;
+  const en = await f.write<Entry>('POST', `${path}/translations`, { locale: 'en', slug: 'scope' });
+  const ruPath = '/products/shared';
+  const enPath = '/en/products/scope';
+  assert.equal(en.publicPath, enPath);
+  assert.equal((await f.app.inject(enPath)).statusCode, 404);
+  assert.deepEqual((await f.render(ruPath, 'cms/page')).props?.translations?.map(link => link.href), [ruPath]);
+  await f.publish(await f.write<Entry>('PATCH', `/entries/${en.id}`, {
+    expectedUpdatedAt: en.updatedAt, title: 'English telescope',
+  }));
+  const edit = await f.write<Entry>('PATCH', path, {
+    expectedUpdatedAt: product.updatedAt, slug: 'revised', title: 'Working copy',
+  });
+  const nextPath = '/products/revised';
+  assert.equal(edit.publicPath, ruPath);
+  assert.equal((await f.app.inject(nextPath)).statusCode, 404);
+  const preview = await f.app.inject({ url: `/preview/cms/${product.id}`, headers: f.editor });
+  assert.equal(preview.statusCode, 200, preview.body);
+  assert.ok(preview.body.includes(`href="/admin/cms/content/product/${product.id}"`));
+  assert.equal(f.renders.at(-1)?.props.entry?.title, edit.title);
+
+  for (const [locale, url, id, title] of [
+    ['ru', ruPath, product.id, product.title], ['en', enPath, en.id, 'English telescope'],
+  ] as const) {
+    const { props, html } = await f.render(url, 'cms/page');
+    assert.equal(props?.entry?.id, id);
+    assert.equal(props?.entry?.title, title);
+    assert.deepEqual(props?.translations?.map(link => link.href), [ruPath, enPath]);
+    assert.ok(html.includes(`rel="canonical" href="${origin}${url}"`));
+    assert.ok(html.includes(`hreflang="en" href="${origin}${enPath}"`));
+    const search = await f.render(`${locale === 'ru' ? '' : '/en'}/search?q=telescope`, 'cms/search');
+    assert.deepEqual(search.props?.search?.items.map(item => item.href), [url]);
+    const sitemap = await f.render(`/sitemap-${locale}.xml`);
+    assert.ok(sitemap.html.includes(`<loc>${origin}${url}</loc>`));
+    assert.ok(!sitemap.html.includes(nextPath));
+  }
+
+  assert.equal((await f.publish(edit)).publicPath, nextPath);
+  const redirect = await f.app.inject(ruPath);
+  assert.equal(redirect.statusCode, 301);
+  assert.equal(redirect.headers.location, nextPath);
+  assert.equal((await f.render(nextPath, 'cms/page')).props?.entry?.title, edit.title);
+  await checkBuiltIns();
+  assert.deepEqual((await f.render(enPath, 'cms/page')).props?.translations?.map(link => link.href), [nextPath, enPath]);
 });
 
 test('CMS public routes and previews share the application settings store', postgresOnly, async (t) => {

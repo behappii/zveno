@@ -1,7 +1,7 @@
 import { and, eq, or } from 'drizzle-orm';
 import type { Database } from '@zveno/db';
 import { lockEntryWrites } from './entries/store-postgres.ts';
-import { publicPath } from './paths.ts';
+import { publicPath, type EntryRoutes } from './paths.ts';
 import { seedRevision } from './revisions/seed.ts';
 import { entries, redirects } from './schema.ts';
 
@@ -19,6 +19,7 @@ export type SeedEntry = {
 export type SeedEntriesOptions = {
   authorId: number | null;
   defaultLocale: string;
+  routes?: EntryRoutes;
   publishedAt: (entry: SeedEntry) => Date | null;
 };
 
@@ -47,7 +48,7 @@ export async function seedEntries(
       )).limit(1);
       if (existing.length > 0) return false;
       const reserved = await tx.select({ path: redirects.fromPath }).from(redirects)
-        .where(eq(redirects.fromPath, publicPath(entry, options.defaultLocale))).limit(1);
+        .where(eq(redirects.fromPath, publicPath(entry, options.defaultLocale, options.routes))).limit(1);
       if (reserved.length > 0) return false;
       const rows = await tx.insert(entries).values({
         type: entry.type,

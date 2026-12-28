@@ -13,7 +13,7 @@ const output = resolve(root, 'dist/examples/real-estate');
 const command = process.argv[2] ?? 'start';
 
 if (command === 'migrate') {
-  const { modules } = new ModuleRegistry(siteConfig.modules);
+  const { modules } = new ModuleRegistry(siteConfig.modules, siteConfig.locales);
   await runMigrations([...siteConfig.coreMigrations, ...modules.flatMap((m) => m.migrations ?? [])], databaseUrl);
   console.log('База примера готова.');
 } else if (command === 'start') {

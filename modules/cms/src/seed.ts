@@ -22,6 +22,7 @@ export async function seedCms(db: Database, profile: CmsContentProfile, authorId
   const result = await seedEntries(db, fixtures, {
     authorId,
     defaultLocale: profile.defaultLocale,
+    routes: profile.types,
     publishedAt: entry => new Date(`${fixtureDates[entry.slug] ?? '2026-10-06'}T12:00:00Z`),
   });
   return `Seed entries: inserted ${result.inserted}, left untouched ${result.untouched}. `

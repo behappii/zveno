@@ -20,7 +20,7 @@ export const editorial: CmsEntryExtension = {
     const commands = createEditorialCommands(context.commands);
     registerRevisionRoutes(app, context, commands);
     registerTranslationRoutes(app, context, commands);
-    const terms = createTermService(new PostgresTermStore(context.db), context.profile.locales);
+    const terms = createTermService(new PostgresTermStore(context.db), context.profile.locales, context.profile.taxonomies);
     registerTermsApi(app, context.auth, terms, context.invalidateHtmlCache);
   },
   permissions: [

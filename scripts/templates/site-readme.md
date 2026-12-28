@@ -76,8 +76,9 @@ theme as `dist/plain-0.2.0.zip`. Add `--install` to install it in `themes`
 or the directory specified by `THEMES_DIR`.
 
 For an installed theme, use a ZIP update. The `--install` flag copies files
-without updating the registry. Existing themes keep the full archive.
-Default 1.1.0 and Plain 0.2.0 show 20 posts per page. Save the previous ZIP
+without updating the registry. Themes that omit `archiveMode` or set it to
+`full` keep the full archive.
+Default 1.1.1 and Plain 0.2.0 show 20 posts per page. Save the previous ZIP
 and test the new version on a staging site first. Installing an update to
 the active theme switches the site immediately. See
 [upgrades and rollback](../../docs/THEME_AUTHORING.md#paginated-journal-archive).
@@ -105,6 +106,38 @@ volume. To change the password on an existing volume, open
 `docker compose --env-file .env exec postgres psql -U zveno -d zveno`,
 run `\password zveno`, and enter the new password twice. Exit with `\q`,
 update `POSTGRES_PASSWORD` and `DATABASE_URL` in `.env`, and restart Zveno.
+
+## Additional content types
+
+In [site.config.ts](../../site.config.ts), extend the built-in CMS configuration
+and set `modules: [cms]`. This example adds products alongside pages and posts.
+
+```ts
+import { createCmsModule, defineType, editorial } from '@zveno/cms';
+
+const product = defineType({
+  name: 'product', label: 'Products', path: '/products/:slug', fields: [],
+});
+const cms = createCmsModule({
+  entryExtension: { ...editorial, contentTypes: [...editorial.contentTypes, product] },
+});
+```
+
+A product and its English translation can use `/products/camera` and
+`/en/products/camera` while a page and a post keep `/camera` and
+`/blog/camera`. The admin adds a Products section at
+`/admin/cms/content/product`. The site uses the `cms/page` template for each
+product. You can create a separate listing page at `/products`.
+
+Omitting `path` gives `/product/:slug` in this example. Use a single static
+segment starting with a lowercase ASCII letter, followed by lowercase
+letters, digits or hyphens. Two-letter codes, site locales and service
+paths are reserved. Modules declare their prefixes in `publicPrefixes`,
+for example `['shop']`. The registry rejects conflicts before registering handlers.
+
+Rebuild the admin and theme, run `bun run cms migrate` and restart the site.
+For existing publications see the
+[upgrade instructions](../../docs/DEPLOYMENT.md#upgrading-routes-for-additional-types).
 
 ## Licensing
 

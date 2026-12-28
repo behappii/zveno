@@ -1,9 +1,23 @@
 import type { ArchiveCard as ThemeArchiveCard, TranslationLink } from '@zveno/theme-kit';
 import type { PublishedSeoEntry } from '../seo/types.ts';
 import type { EntryRecord } from '../entries/store.ts';
-import { isReservedServicePath, publicPath } from '../paths.ts';
+import type { TaxonomyDefinition } from '../taxonomies/types.ts';
+import { isReservedServicePath, publicPath, type EntryRoutes } from '../paths.ts';
 
-export type PublicStoreConfig = { locales: readonly string[]; defaultLocale: string; types?: readonly string[] };
+export type PublicStoreConfig = {
+  locales: readonly string[];
+  defaultLocale: string;
+  types?: readonly string[];
+  routes?: EntryRoutes;
+  taxonomies?: readonly TaxonomyDefinition[];
+};
+
+// A legacy allowlist can limit visibility, but cannot declare new routes.
+export function publicTypes(config: PublicStoreConfig) {
+  const declared = new Set(['page', 'post', ...(config.routes ?? []).map(({ name }) => name)]);
+  return config.types?.filter(name => declared.has(name)) ?? [...declared];
+}
+
 export type ArchiveCard = ThemeArchiveCard & {
   publishedAt: Date | null;
 };

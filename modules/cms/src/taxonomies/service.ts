@@ -1,13 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '@zveno/module-kit';
-import { taxonomies } from '../config.ts';
+import { taxonomies as defaultTaxonomies } from '../config.ts';
 import type { TermStore, TermTransaction } from './store.ts';
-import type { TermFields, TermScope } from './types.ts';
+import type { TaxonomyDefinition, TermFields, TermScope } from './types.ts';
 
 const invalid = (message: string) => new ApiError(422, 'invalid_term', message);
 const conflict = (message: string) => new ApiError(409, 'term_conflict', message);
 
-export function createTermService(store: TermStore, locales: readonly string[]) {
+export function createTermService(
+  store: TermStore, locales: readonly string[], taxonomies: readonly TaxonomyDefinition[] = defaultTaxonomies,
+) {
   function configured(scope: TermScope) {
     return locales.includes(scope.locale) && taxonomies.find(({ name }) => name === scope.taxonomy);
   }

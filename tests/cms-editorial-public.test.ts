@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { drizzle } from 'drizzle-orm/pg-proxy';
+import { editorial } from '../modules/cms/src/editorial.ts';
+import { createCmsModule } from '../modules/cms/src/index.ts';
+import { adminEntryPath } from '../modules/cms/src/paths.ts';
 import { postNavigation, renderBlogArchive } from '../modules/cms/src/public/blog.ts';
 import { PostgresPublicContentStore } from '../modules/cms/src/public/store-postgres.ts';
 import { alternates } from '../modules/cms/src/seo/metadata.ts';
 import type { PublishedSeoEntry } from '../modules/cms/src/seo/types.ts';
+import { adminPath, matchRoute } from '../packages/admin/src/lib/router.ts';
 import type { Database } from '../packages/db/src/index.ts';
 import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
 
@@ -22,6 +26,25 @@ const store = {
     return [{ group: 'middle', locale: 'en' }];
   },
 };
+
+test('custom entries link to one registered editor and keep an explicit component when provided', () => {
+  const product = { name: 'product', label: 'Товары', path: '/products/:slug', fields: [] };
+  const custom = { path: 'content/product/:id', component: '/catalog/Product.svelte' };
+  const href = adminEntryPath('product', 42);
+  assert.equal(href, '/admin/cms/content/product/42');
+  for (const override of [undefined, custom]) {
+    const cms = createCmsModule({ entryExtension: {
+      ...editorial, contentTypes: [...editorial.contentTypes, product],
+      admin: { ...editorial.admin, pages: [...editorial.admin.pages, ...(override ? [override] : [])] },
+    } });
+    const pages = cms.admin.pages.map(page => ({ ...page, pattern: `/cms/${page.path}` }));
+    for (const path of ['content/product', 'content/product/new', custom.path]) {
+      assert.equal(pages.filter(page => page.path === path).length, 1, path);
+    }
+    assert.equal(matchRoute(pages, adminPath(href))?.route.component, override?.component ?? editorial.editorComponent);
+    assert.equal(matchRoute(pages, '/cms/content/product/new')?.route.component, editorial.editorComponent);
+  }
+});
 
 test('the blog archive uses the requested locale and shows the published languages of each post', async () => {
   const props: TemplateProps = {

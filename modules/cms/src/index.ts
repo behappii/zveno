@@ -10,12 +10,12 @@ import { registerSiteApi } from './site/api.ts';
 import { createSiteService } from './site/service.ts';
 import { createCmsMaintenance } from './maintenance.ts';
 import { PostgresSiteEntryReader } from './site/store-postgres.ts';
-import { adminEntryPath, isReservedPageSlug } from './paths.ts';
+import { adminEntryPath, adminEntrySection, cmsServicePrefixes, entryPrefix, isReservedPageSlug, reservedTaxonomies } from './paths.ts';
 import { fileURLToPath } from 'node:url';
 import type { Database } from '@zveno/db';
 import { defineModule, requestLogFields, type ModuleContext, type SiteContext } from '@zveno/module-kit';
 import { registerCmsApi } from './api.ts';
-import type { CmsContentProfile, CmsEntryExtension } from './entry-extension.ts';
+import { entryTypes, type CmsContentProfile, type CmsEntryExtension } from './entry-extension.ts';
 import { editorial } from './editorial.ts';
 import type { BlockDefinition } from './blocks/define.ts';
 import { cmsBlocks } from './blocks/definitions.ts';
@@ -32,6 +32,9 @@ import { registerRedirectsApi } from './redirects/api.ts';
 import { entries, terms, revisions, entryTerms, redirects, entrySearch, formSubmissions, formSubmissionNonces } from './schema.ts';
 
 export { parsePublicPath, publicPath } from './paths.ts';
+export { editorial } from './editorial.ts';
+export { defineType, type ContentTypeDefinition } from './types.ts';
+export type { CmsEntryExtension } from './entry-extension.ts';
 
 export type CmsModuleOptions = {
   entryStore?: EntryStore;
@@ -43,7 +46,13 @@ export type CmsModuleOptions = {
 
 export function createCmsModule(options: CmsModuleOptions = {}) {
   const extension = options.entryExtension ?? editorial;
-  const contentTypes: CmsContentProfile['types'] = [...pageTypes, ...extension.contentTypes];
+  const contentTypes = entryTypes([...pageTypes, ...extension.contentTypes], extension.taxonomies);
+  const extraTypes = contentTypes.filter(({ name }) => name !== 'page' && name !== 'post');
+  const taxonomies = extension.taxonomies.map(({ name }) => name);
+  const publicPrefixes = [
+    'blog', ...cmsServicePrefixes, ...taxonomies, ...extraTypes.map(entryPrefix),
+    ...reservedTaxonomies.filter(name => !taxonomies.includes(name)),
+  ];
   const profileFor = ({ locales, defaultLocale }: SiteContext): CmsContentProfile => ({
     locales,
     defaultLocale,
@@ -67,6 +76,13 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
   };
   const { editorComponent } = extension;
   const standalone = editorComponent === editorial.editorComponent;
+  const lists = fileURLToPath(new URL('../admin/EntriesPage.svelte', import.meta.url));
+  const extraSections = extraTypes.map(({ name, label }) => ({ path: adminEntrySection(name), label }));
+  const extraPages = extraSections.flatMap(({ path }) => [
+    { path, component: lists },
+    { path: path + '/new', component: editorComponent, standalone },
+    { path: path + '/:id', component: editorComponent, standalone },
+  ]).filter(page => !extension.admin.pages.some(own => own.path === page.path));
   const usesCanvas = standalone || extension.admin.pages.some(page => page.component === editorial.editorComponent);
   const { entryStore } = options;
   // Public routes and admin operations share only a counter, never site XML.
@@ -78,11 +94,13 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     entries: new PostgresSiteEntryReader(context.db as Database, profile.types.map(({ name }) => name)),
     locales: profile.locales,
     defaultLocale: profile.defaultLocale,
+    routes: profile.types,
   });
   const cms = defineModule({
     name: 'cms',
     version: '0.1.0',
-    maintenance: createCmsMaintenance(profileFor),
+    publicPrefixes,
+    maintenance: createCmsMaintenance(profileFor, extraTypes.length > 0),
     transferConfig: {
       contentTypes: contentTypes.map(type => ({
         ...type,
@@ -116,7 +134,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       }
       const invalidateHtmlCache = context.htmlCache?.invalidate;
       const db = context.db as Database;
-      registerRedirectsApi(app, context.auth, createRedirectAdminService(db, profile,
+      registerRedirectsApi(app, context.auth, createRedirectAdminService(db, { ...profile, routes: profile.types },
         (url) => app.hasRoute({ method: 'GET', url })), invalidateHtmlCache);
       // Entry services are shared. Classify their failures inside this request's API scope.
       app.addHook('onError', async (request, _reply, error) => {
@@ -161,7 +179,10 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       const scopedContext = {
         ...context, site: { ...context.site, locales, defaultLocale, archiveEnabled: true },
       };
-      const publicConfig = { locales, defaultLocale, types: profile.types.map(({ name }) => name) };
+      const publicConfig = {
+        locales, defaultLocale, types: profile.types.map(({ name }) => name),
+        routes: profile.types, taxonomies: profile.taxonomies,
+      };
       const siteData = siteFor(context, profile).resolve;
       if (options.contact?.enabled) {
         await registerContactRoutes(app, scopedContext, {
@@ -198,7 +219,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     builder: {
       reservesPath(prefix, locales) {
         return isReservedPageSlug(prefix, locales)
-          || extension.taxonomies.some(taxonomy => taxonomy.name === prefix);
+          || publicPrefixes.includes(prefix);
       },
       blocks: blocks.list()
         .filter(({ name }) => Object.hasOwn(components, name))
@@ -222,6 +243,8 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         { label: 'Редиректы', path: 'redirects', permission: 'redirects.manage' },
         { label: 'Страницы', path: 'pages', permission: 'entries.edit' },
         ...extension.admin.menu,
+        ...extraSections.filter(({ path }) => !extension.admin.menu.some(own => own.path === path))
+          .map(section => ({ ...section, permission: 'entries.edit' })),
         { label: 'Обращения', path: 'submissions', permission: 'forms.read' },
       ],
       pages: [
@@ -230,9 +253,10 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
         { path: 'site', component: fileURLToPath(new URL('../admin/SiteSettingsPage.svelte', import.meta.url)) },
         { path: 'menus', component: fileURLToPath(new URL('../admin/MenusPage.svelte', import.meta.url)) },
         { path: 'redirects', component: fileURLToPath(new URL('../admin/RedirectsPage.svelte', import.meta.url)) },
-        { path: 'pages', component: fileURLToPath(new URL('../admin/EntriesPage.svelte', import.meta.url)) },
+        { path: 'pages', component: lists },
         { path: 'pages/new', component: editorComponent, standalone },
         { path: 'pages/:id', component: editorComponent, standalone },
+        ...extraPages,
         ...extension.admin.pages,
       ],
     },

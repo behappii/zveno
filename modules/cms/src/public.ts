@@ -67,7 +67,7 @@ export async function registerPublicRoutes(
       && !request.url.includes('?') && isCacheableResponse(reply) ? context.htmlCache.begin() : undefined;
     const theme = await context.public.forRequest(request);
     const pathname = request.url.split('?')[0];
-    const route = parsePublicPath(pathname, locales, defaultLocale);
+    const route = parsePublicPath(pathname, locales, defaultLocale, config.routes);
     if ('reserved' in route) return reply.callNotFound();
     if ('notFound' in route) {
       const defaultData = await store.siteData(context.site.defaultLocale);
@@ -132,6 +132,7 @@ export async function registerPublicRoutes(
       name: typeof renderSettings['site.name'] === 'string' ? renderSettings['site.name'] : '',
       description: typeof renderSettings['site.description'] === 'string' ? renderSettings['site.description'] : '',
       defaultLocale,
+      routes: config.routes,
       translations: seoEntries,
       image,
     }, context.publicOrigin);

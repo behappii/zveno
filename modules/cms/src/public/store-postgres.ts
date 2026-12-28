@@ -8,7 +8,7 @@ import type { PublishedSeoEntry, RssEntry, SeoFields, SitemapEntry, SitemapRange
 import type { RevisionSnapshot } from '../revisions/types.ts';
 import { entries, revisions, redirects } from '../schema.ts';
 import { parsePublicPath, publicPath } from '../paths.ts';
-import { assertPublicRouteAvailability, type ArchivePage, type PublicContentStore, type PublicStoreConfig } from './store.ts';
+import { assertPublicRouteAvailability, publicTypes, type ArchivePage, type PublicContentStore, type PublicStoreConfig } from './store.ts';
 
 const publishedRevision = and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId));
 const publishedFields = {
@@ -36,10 +36,19 @@ export class PostgresPublicContentStore implements PublicContentStore {
   private readonly db: Database;
   private readonly config: PublicStoreConfig;
   private readonly log?: RedirectLogger;
-  constructor(db: Database, config: PublicStoreConfig, log?: RedirectLogger) { this.db = db; this.config = config; this.log = log; }
+  private readonly types: readonly string[];
+  constructor(db: Database, config: PublicStoreConfig, log?: RedirectLogger) {
+    this.db = db;
+    this.config = config;
+    this.log = log;
+    this.types = publicTypes(config);
+  }
+
+  get routes() { return this.config.routes; }
+  get taxonomies() { return this.config.taxonomies; }
 
   async find(path: string): Promise<PublishedSeoEntry | null> {
-    const route = parsePublicPath(path, this.config.locales, this.config.defaultLocale);
+    const route = parsePublicPath(path, this.config.locales, this.config.defaultLocale, this.config.routes);
     if ('reserved' in route || 'notFound' in route || 'archive' in route
       || !this.config.locales.includes(route.locale) || !this.allowsType(route.type)) return null;
     const [row] = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision)
@@ -65,7 +74,7 @@ export class PostgresPublicContentStore implements PublicContentStore {
   }
 
   private allowsType(type: string) {
-    return this.config.types?.includes(type) ?? true;
+    return this.types.includes(type);
   }
 
   private filter(locale: string, type: string) {
@@ -178,7 +187,8 @@ export class PostgresPublicContentStore implements PublicContentStore {
 
   async seoTranslations(group: string): Promise<PublishedSeoEntry[]> {
     const rows = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision)
-      .where(and(published, eq(entries.translationGroup, group), inArray(entries.locale, [...this.config.locales])));
+      .where(and(published, eq(entries.translationGroup, group), inArray(entries.type, this.types),
+        inArray(entries.locale, this.config.locales)));
     return rows.map(publishedEntry)
       .sort((a, b) => this.config.locales.indexOf(a.locale) - this.config.locales.indexOf(b.locale));
   }
@@ -211,7 +221,7 @@ export class PostgresPublicContentStore implements PublicContentStore {
   }
 
   async sitemapEntries(range?: SitemapRange): Promise<SitemapEntry[]> {
-    const types = ['page', 'post'].filter((type) => this.allowsType(type));
+    const types = this.types;
     if (!this.config.locales.length || !types.length) return [];
     if (range && (!this.config.locales.includes(range.locale) || !Number.isSafeInteger(range.firstId)
       || !Number.isSafeInteger(range.lastId) || range.firstId < 1 || range.lastId < range.firstId)) return [];
@@ -249,7 +259,8 @@ export class PostgresPublicContentStore implements PublicContentStore {
   async translationLocales(groups: readonly string[]) {
     if (!groups.length) return [];
     return this.db.select({ group: entries.translationGroup, locale: entries.locale }).from(entries).where(and(
-      inArray(entries.translationGroup, [...groups]), inArray(entries.locale, [...this.config.locales]), eq(entries.status, 'published'), isNotNull(entries.publishedRevisionId),
+      inArray(entries.translationGroup, groups), inArray(entries.locale, this.config.locales), inArray(entries.type, this.types),
+      eq(entries.status, 'published'), isNotNull(entries.publishedRevisionId),
     ));
   }
 
@@ -259,11 +270,12 @@ export class PostgresPublicContentStore implements PublicContentStore {
       slug: sql<string>`${revisions.snapshot}->>'slug'`,
       seo: sql<SeoFields>`${revisions.snapshot}->'seo'`,
     }).from(entries).innerJoin(revisions, publishedRevision)
-      .where(and(published, eq(entries.translationGroup, group), inArray(entries.locale, [...this.config.locales])));
+      .where(and(published, eq(entries.translationGroup, group), inArray(entries.type, this.types),
+        inArray(entries.locale, this.config.locales)));
     // Index changes must not change the first translation selected by a theme.
     rows.sort((a, b) => this.config.locales.indexOf(a.locale) - this.config.locales.indexOf(b.locale));
     const translations = rows.map((row) => ({
-      locale: row.locale, label: row.locale.toUpperCase(), href: publicPath(row, this.config.defaultLocale),
+      locale: row.locale, label: row.locale.toUpperCase(), href: publicPath(row, this.config.defaultLocale, this.config.routes),
     }));
     return { translations, seoEntries: rows };
   }

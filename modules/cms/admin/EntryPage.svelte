@@ -12,7 +12,7 @@
   import './entry.css';
   import { clearBlockErrors, type StoredBlock } from './lib/blocks';
   import { inputType, toData, toFormValues, type FormValue } from './lib/fields';
-  import { adminEntryPath, publicPath } from '../src/paths';
+  import { adminEntryPath, publicPath, publicPathPrefix } from '../src/paths';
   import { contentSection } from './lib/sections';
   import { statusLabel, statusTone } from './lib/labels';
   import { slugify } from './lib/translit';
@@ -27,10 +27,11 @@
   // Страница пересоздаётся при смене адреса (App.svelte, {#key path}), поэтому id читается один раз.
   const entryId = untrack(() => params.id);
   const isNew = entryId === undefined;
-  const section = untrack(() => contentSection($location.pathname));
-  const listPath = section.base;
+  const pathname = untrack(() => $location.pathname);
+  const { type: sectionType, base: listPath } = contentSection(pathname);
 
   let types = $state<TypesResponse | null>(null);
+  const section = $derived(contentSection(pathname, types?.types));
   let blocks = $state.raw<StoredBlock[]>([]);
   let entry = $state.raw<EntryDetails | null>(null);
   let missing = $state(false);
@@ -39,7 +40,7 @@
   let title = $state('');
   let slug = $state('');
   let slugTouched = $state(!isNew);
-  let type = $state(section.type);
+  let type = $state(sectionType);
   let locale = $state('');
   let termIds = $state<number[]>([]);
   let values = $state<Record<string, FormValue>>({});
@@ -48,7 +49,7 @@
   let failure = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
-  const post = section.type === 'post';
+  const post = sectionType === 'post';
   const narrow = matchMedia('(max-width: 899px)');
   let compact = $state(narrow.matches);
   let panelOpen = $state(post && !narrow.matches);
@@ -67,7 +68,7 @@
   let autoSaving = $state(false);
   const drawer = $derived((compact || canvas) && panelOpen && !focusMode);
   const backPath = $derived(locale === types?.defaultLocale ? listPath : listPath + '?locale=' + encodeURIComponent(locale));
-  const pathPrefix = $derived((locale === types?.defaultLocale ? '' : '/' + locale) + (post ? '/blog/' : '/'));
+  const pathPrefix = $derived(types ? publicPathPrefix(type, locale, types.defaultLocale, types.types) : '');
 
   let confirmingDelete = $state(false);
 
@@ -166,7 +167,6 @@
       if (isNew) {
         const wanted = new URLSearchParams(window.location.search).get('locale');
         locale = wanted && types.locales.includes(wanted) ? wanted : types.defaultLocale;
-        type = section.type;
         values = toFormValues(fieldsOf(type), {});
         snapshot = current();
       } else {
@@ -181,7 +181,7 @@
       }
     } catch (error) {
       if (error instanceof ApiFailure && (error.status === 404 || error.status === 400)) missing = true;
-      else failure = error instanceof ApiFailure ? error.message : `Не удалось загрузить ${section.type === 'page' ? 'страницу' : 'запись'}.`;
+      else failure = error instanceof ApiFailure ? error.message : section.loadError;
     }
   });
 
@@ -250,7 +250,7 @@
     const payload = { title, slug, data, ...editorialFields(), blocks };
     if (!entry) {
       const created = await api.post<EntryDetails>('/api/cms/entries', { type, locale, ...payload });
-      if (active) navigateUnguarded(`${listPath}/${created.id}`, { replace: true });
+      if (active) navigateUnguarded(adminEntryPath(created.type, created.id), { replace: true });
       return;
     }
     if (dirty) {
@@ -302,7 +302,8 @@
   }
 
   function unpublish() {
-    if (!entry || busy || (dirty && !window.confirm('Есть несохранённые изменения. Снять запись с публикации без сохранения?'))) return;
+    const object = sectionType === 'page' || post ? 'запись' : 'материал';
+    if (!entry || busy || (dirty && !window.confirm(`Есть несохранённые изменения. Снять ${object} с публикации без сохранения?`))) return;
     const { id, updatedAt } = entry;
     return run(async () => {
       fill(await api.post<EntryDetails>(`/api/cms/entries/${id}/unpublish`, { expectedUpdatedAt: updatedAt }));
@@ -395,8 +396,8 @@
         <button class="zv-btn zv-btn--admin zv-btn--primary" disabled={busy || (!publishFirst && !dirty)}
           onclick={publish}>Опубликовать</button>
       {/if}
-      <button bind:this={panelToggle} class="zv-icon-btn entry-settings" aria-label={post ? 'Настройки записи' : 'Настройки страницы'}
-        title={post ? 'Настройки записи' : 'Настройки страницы'} aria-expanded={panelOpen} aria-controls="entry-panel"
+      <button bind:this={panelToggle} class="zv-icon-btn entry-settings" aria-label={section.settings}
+        title={section.settings} aria-expanded={panelOpen} aria-controls="entry-panel"
         onclick={() => togglePanel(!panelOpen)}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           {#if canvas}<path d="M4 6h6m4 0h6M4 18h10m4 0h2M4 12h1m4 0h11"/><circle cx="12" cy="6" r="2"/><circle cx="7" cy="12" r="2"/><circle cx="16" cy="18" r="2"/>
@@ -415,7 +416,8 @@
 {/snippet}
 
 {#if missing}
-  <EmptyState title={section.missing} text="Возможно, её удалили или адрес введён с ошибкой.">
+  <EmptyState title={section.missing} text={sectionType === 'page' || post
+    ? 'Возможно, её удалили или адрес введён с ошибкой.' : 'Возможно, его удалили или адрес введён с ошибкой.'}>
     <a class="zv-btn zv-btn--secondary" href={listPath} use:link>{section.all}</a>
   </EmptyState>
 {:else if !types || (!isNew && !entry)}
@@ -465,7 +467,7 @@
     {/if}
     <aside id="entry-panel" hidden={!panelOpen || focusMode} class:entry-drawer={drawer} aria-label="Параметры материала">
       <nav class="zv-tabs" aria-label="Параметры">
-        <button aria-pressed={panelTab === 'entry'} onclick={() => { panelTab = 'entry'; }}>{post ? 'Запись' : 'Страница'}</button>
+        <button aria-pressed={panelTab === 'entry'} onclick={() => { panelTab = 'entry'; }}>{section.editorTab}</button>
         <button aria-pressed={panelTab === 'seo'} onclick={() => { panelTab = 'seo'; }}>SEO</button>
         {#if drawer}
           <button bind:this={panelClose} class="zv-icon-btn" aria-label="Закрыть настройки" onclick={() => togglePanel(false)}>
@@ -530,7 +532,7 @@
         {/if}
       </div>
       <div hidden={panelTab !== 'seo'}>
-        <SeoFields {title} path={publicPath({ type, locale, slug }, types.defaultLocale)} excerpt={values.excerpt}
+        <SeoFields {title} path={publicPath({ type, locale, slug }, types.defaultLocale, types.types)} excerpt={values.excerpt}
           bind:seo {errors} disabled={blocked} extra={advancedSeo} />
       </div>
     </aside>

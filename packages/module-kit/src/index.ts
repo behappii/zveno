@@ -207,6 +207,8 @@ export type ModuleDefinition = {
   name: string;
   version: string;
   requires?: readonly string[];
+  /** Exclusive first segments of public routes, without a locale or slash. */
+  publicPrefixes?: readonly string[];
   schema?: unknown;
   realtime?: Record<string, RealtimeChannel>;
   islands?: Readonly<Record<string, string>>; // Локальные имена и абсолютные пути к .svelte

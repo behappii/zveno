@@ -20,7 +20,7 @@ export function createRedirectAdminService(
   db: Database, config: RedirectConfig, hasPublicRoute: (pathname: string) => boolean,
 ) {
   function sourcePage(fromPath: string) {
-    const source = parsePublicPath(fromPath, config.locales, config.defaultLocale);
+    const source = parsePublicPath(fromPath, config.locales, config.defaultLocale, config.routes);
     if (!('type' in source) || source.type !== 'page' || !isCanonicalContentPath(fromPath, config)) throw invalidAddress();
     return source;
   }
@@ -60,7 +60,7 @@ export function createRedirectAdminService(
         if (owner) throw occupiedAddress();
 
         const slug = target.snapshot.slug;
-        const toPath = publicPath({ ...target, slug }, config.defaultLocale);
+        const toPath = publicPath({ ...target, slug }, config.defaultLocale, config.routes);
         if (hasPublicRoute(toPath)) throw occupiedAddress();
         const [existing] = await tx.select({ path: redirects.fromPath }).from(redirects)
           .where(inArray(redirects.fromPath, [fromPath, toPath])).limit(1);

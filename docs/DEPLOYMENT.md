@@ -93,6 +93,35 @@ Only tasks that explicitly support a forced rerun accept this option.
 Rebuilding search preserves localized settings. If the journal contains a
 newer task version, use a compatible build or follow the rollback procedure.
 
+### Upgrading routes for additional types
+
+For sites with [additional CMS types](../README.md#additional-content-types),
+verify route prefixes, back up the site, pause content writes and run the
+usual migration. Sites with only pages and posts skip both tasks.
+
+- `cms-entry-routes-v1` moves legacy redirects using the owning entry's type
+  and locale. For example, a product redirect from `/old` to `/camera` moves
+  to `/products/old` with destination `/products/camera`, freeing `/old` for
+  a page. A conflict with another entry or redirect rolls back the task.
+  Check the reported ID and path, resolve the conflict and retry.
+- `cms-search-extra-types-v1` checks publications of additional types and
+  restores missing or stale search documents from published revisions.
+  It keeps current documents intact.
+
+If you re-enable a type or locale that was disabled during migration, rerun
+the redirect task. From source, run
+`bun run cms migrate --force-backfill cms-entry-routes`. With Compose, use
+the `operator` service with the database owner's permissions.
+
+```bash
+zveno_compose run --rm operator bun run cms migrate --force-backfill cms-entry-routes
+```
+
+Plan a separate link migration if you change an existing prefix. To render
+products with slugs `home` and `about` as ordinary entries, upgrade an
+installed Default theme with the 1.1.1 ZIP. In custom themes check
+`entry.type === 'page'` before applying special layouts for those pages.
+
 ## PostgreSQL roles and existing volumes
 
 | Service | Role | Purpose |

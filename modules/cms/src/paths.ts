@@ -1,5 +1,15 @@
 const reservedPaths = new Set(['api', 'admin', 'themes']);
-const servicePaths = new Set(['search', 'category', 'tag', 'contact', 'forms', 'preview', 'media', 'cms-assets', 'rss.xml', 'sitemap.xml']);
+export const cmsServicePrefixes = ['search', 'contact', 'forms', 'preview', 'cms-assets'] as const;
+export const reservedTaxonomies = ['category', 'tag'] as const;
+const servicePaths = new Set([...cmsServicePrefixes, ...reservedTaxonomies, 'media', 'rss.xml', 'sitemap.xml']);
+
+export type EntryRoutes = readonly { name: string; path?: string }[];
+
+export function entryPrefix({ name, path }: EntryRoutes[number]): string {
+  if (name === 'page') return '';
+  if (name === 'post') return 'blog';
+  return path === undefined ? name : path.split('/')[1];
+}
 
 export function isReservedServicePath(segment: string): boolean {
   return servicePaths.has(segment) || /^sitemap-[^/]+\.xml$/.test(segment);
@@ -26,17 +36,21 @@ export function taxonomyPath(term: { taxonomy: string; locale: string; slug: str
   return `${prefix}/${encodeURIComponent(term.taxonomy)}/${encodeURIComponent(term.slug)}`;
 }
 
-export function publicPath(
-  entry: { type: string; locale: string; slug: string },
-  defaultLocale: string,
-) {
-  const prefix = entry.locale === defaultLocale ? '' : `/${entry.locale}`;
-  return entry.type === 'post'
-    ? `${prefix}/blog/${entry.slug}`
-    : entry.slug === 'home' ? `${prefix}/` : `${prefix}/${entry.slug}`;
+export function publicPathPrefix(type: string, locale: string, defaultLocale: string, routes?: EntryRoutes) {
+  const language = locale === defaultLocale ? '' : `/${locale}`;
+  const prefix = entryPrefix(routes?.find(route => route.name === type) ?? { name: type });
+  return prefix ? `${language}/${prefix}/` : `${language}/`;
 }
 
-export function parsePublicPath(pathname: string, locales: readonly string[], defaultLocale: string) {
+export function publicPath(
+  entry: { type: string; locale: string; slug: string },
+  defaultLocale: string, routes?: EntryRoutes,
+) {
+  const prefix = publicPathPrefix(entry.type, entry.locale, defaultLocale, routes);
+  return entry.type === 'page' && entry.slug === 'home' ? prefix : prefix + entry.slug;
+}
+
+export function parsePublicPath(pathname: string, locales: readonly string[], defaultLocale: string, routes?: EntryRoutes) {
   let decoded: string;
   try { decoded = decodeURIComponent(pathname); }
   catch { return { notFound: true as const }; }
@@ -54,13 +68,24 @@ export function parsePublicPath(pathname: string, locales: readonly string[], de
 
   if (parts.length === 0) return { locale, type: 'page', slug: 'home' };
   if (parts[0] === 'blog' && parts.length === 1) return { locale, archive: true as const };
-  if (parts[0] === 'blog' && parts.length === 2) {
-    return { locale, type: 'post', slug: parts[1] };
+  if (parts.length === 2) {
+    const type = parts[0] === 'blog' ? 'post' : routes?.find(route => entryPrefix(route) === parts[0])?.name;
+    if (type && slugPattern.test(parts[1])) return { locale, type, slug: parts[1] };
   }
   if (parts.length === 1) return { locale, type: 'page', slug: parts[0] };
   return { notFound: true as const };
 }
 
+export function adminEntrySection(type: string) {
+  if (type === 'page') return 'pages';
+  if (type === 'post') return 'entries';
+  return `content/${type}`;
+}
+
+export function adminEntryBase(type: string) {
+  return `/admin/cms/${adminEntrySection(type)}`;
+}
+
 export function adminEntryPath(type: string, id: number) {
-  return `/admin/cms/${type === 'page' ? 'pages' : 'entries'}/${id}`;
+  return `${adminEntryBase(type)}/${id}`;
 }

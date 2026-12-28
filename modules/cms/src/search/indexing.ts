@@ -10,12 +10,11 @@ export function searchConfig(locale: string): string {
 
 // Caller owns the publication/seed/backfill transaction and its write lock.
 export async function syncSearchEntry(db: Pick<Database, 'select' | 'delete' | 'insert'>, entryId: number): Promise<void> {
-  const [row] = await db.select({ type: entries.type, locale: entries.locale, status: entries.status,
+  const [row] = await db.select({ locale: entries.locale, status: entries.status,
     revisionId: revisions.id, snapshot: revisions.snapshot }).from(entries)
     .innerJoin(revisions, and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId)))
     .where(eq(entries.id, entryId));
-  if (!row || row.status !== 'published'
-    || !['page', 'post'].includes(row.type) || row.snapshot.seo?.noindex === true) {
+  if (!row || row.status !== 'published' || row.snapshot.seo?.noindex === true) {
     await db.delete(entrySearch).where(eq(entrySearch.entryId, entryId));
     return;
   }

@@ -2,7 +2,7 @@ import type { StoredBlock } from './blocks.ts';
 import type { FieldInfo } from './fields.ts';
 import type { AuthUser } from '@zveno/module-kit';
 
-export type TypeInfo = { name: string; label: string; fields: FieldInfo[] };
+export type TypeInfo = { name: string; label: string; fields: FieldInfo[]; path?: string };
 
 export type TaxonomyInfo = { name: string; hierarchical: boolean; contentTypes: string[] };
 export type TermInfo = { id: number; name: string; slug: string; locale: string; taxonomy: string; parentId: number | null; translationGroup: string };

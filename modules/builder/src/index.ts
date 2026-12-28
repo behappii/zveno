@@ -20,6 +20,7 @@ export function withBuilder(
   const module = defineModule({
     name: 'builder',
     version: '1.0.0',
+    publicPrefixes: ['pages'],
     migrations: builderMigrations,
     admin: builderAdmin,
     async mediaUsage(mediaId, context, permissions) {
@@ -50,6 +51,7 @@ export function withBuilder(
   const siteModules = [...modules.map((owner) => owner.builder?.activate?.(owner) ?? owner), module];
   const catalog = collectBlocks(siteModules);
   const targets = collectTargets(siteModules);
+  for (const target of targets.values()) module.publicPrefixes.push(target.path.split('/')[1]);
   const storeFor = (context: ModuleContext): BuilderStore =>
     options.store ?? new PostgresBuilderStore(context.db as Database, context.media);
   return siteModules;

@@ -3,8 +3,26 @@ import type { ModuleDefinition } from './index.ts';
 export class ModuleRegistry {
   readonly modules: readonly ModuleDefinition[];
 
-  constructor(modules: readonly ModuleDefinition[]) {
+  constructor(modules: readonly ModuleDefinition[], locales: readonly string[] = []) {
     this.modules = topologicalOrder(modules);
+    const owners = new Map(['api', 'admin', 'themes', 'media'].map(prefix => [prefix, 'kernel']));
+    for (const locale of locales) {
+      if (owners.has(locale)) throw new Error(`Conflicting site locale /${locale}, reserved by ${owners.get(locale)}`);
+      owners.set(locale, 'site locale');
+    }
+    for (const module of this.modules) {
+      if (module.publicPrefixes !== undefined && !Array.isArray(module.publicPrefixes)) {
+        throw new Error(`Invalid public prefixes in ${module.name}`);
+      }
+      for (const prefix of module.publicPrefixes ?? []) {
+        if (typeof prefix !== 'string' || !/^[a-z][a-z0-9-]*$/.test(prefix)) {
+          throw new Error(`Invalid public prefix in ${module.name}: ${prefix}`);
+        }
+        const owner = owners.get(prefix);
+        if (owner) throw new Error(`Conflicting public path /${prefix}/:slug in ${module.name}, reserved by ${owner}`);
+        owners.set(prefix, module.name);
+      }
+    }
   }
 
   get(name: string): ModuleDefinition {

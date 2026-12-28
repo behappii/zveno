@@ -116,6 +116,7 @@ export async function createApp(
   site: SiteConfig,
   options: CreateAppOptions = {},
 ): Promise<ZvenoApp> {
+  const registry = new ModuleRegistry(site.modules, site.locales);
   // A transaction cannot protect references in another database or schema.
   for (const store of [options.mediaStore, options.themes?.store]) {
     if ((store instanceof PostgresMediaStore || store instanceof PostgresThemeStore)
@@ -140,7 +141,6 @@ export async function createApp(
   app.setValidatorCompiler(validatorCompiler);
   registerErrorHandling(app);
 
-  const registry = new ModuleRegistry(site.modules);
   const islandsFor = await registerIslands(app, registry.modules, options.islandsDir ?? resolve('dist/islands'));
 
   // postgres.js подключается при первом запросе, поэтому приложение без базы

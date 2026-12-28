@@ -6,7 +6,7 @@ import { ModuleRegistry } from '@zveno/module-kit/registry';
 
 export function siteMigrationPlan(config: SiteConfig) {
   const { name, locales, defaultLocale } = config;
-  const { modules } = new ModuleRegistry(config.modules);
+  const { modules } = new ModuleRegistry(config.modules, config.locales);
   const migrations = [...config.coreMigrations, ...modules.flatMap(module => module.migrations ?? [])];
   const backfills: MigrationBackfill[] = [];
   for (const module of modules) {

@@ -25,6 +25,7 @@ export function createSiteUsersModule(options: SiteUsersPublicOptions = {}) {
   return defineModule({
     name: 'site-users',
     version: '0.1.0',
+    publicPrefixes: ['account', 'site-users-assets'],
     schema: { siteUsers, siteUserSessions },
     migrations: [{
       id: 'site-users-0000',

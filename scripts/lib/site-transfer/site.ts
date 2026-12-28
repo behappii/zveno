@@ -24,7 +24,7 @@ function moduleConfig({ name, transferConfig }: ModuleDefinition) {
 
 export async function inspectBuild(site?: SiteConfig, root = projectRoot) {
   const siteConfig = site ?? (await import('../../../site.config.ts')).siteConfig;
-  const { modules } = new ModuleRegistry(siteConfig.modules);
+  const { modules } = new ModuleRegistry(siteConfig.modules, siteConfig.locales);
   const migrations = [...siteConfig.coreMigrations, ...modules.flatMap((module) => module.migrations ?? [])];
   const config = {
     modules: modules.map(({ name, version }) => ({ name, version })),

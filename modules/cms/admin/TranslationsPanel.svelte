@@ -54,7 +54,7 @@
       <div>
         <span class="zv-chip zv-chip--lang">{code.toUpperCase()}</span>
         {#if code === entry.locale}
-          <span class="zv-count">{entry.type === 'page' ? 'эта страница' : 'эта запись'}</span>
+          <span class="zv-count">{entry.type === 'page' ? 'эта страница' : entry.type === 'post' ? 'эта запись' : 'этот материал'}</span>
         {:else if existing}
           <a class="zv-navlink" href={`${listPath}/${existing.id}`} use:link>Открыть перевод</a>
         {:else if canTranslate}

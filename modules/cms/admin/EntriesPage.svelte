@@ -4,12 +4,12 @@
     ApiFailure, EmptyState, Segmented, Tabs, Toolbar,
     api, can, link, location, navigate, plural, relativeDate, session,
   } from '@zveno/admin';
+  import { adminEntryPath } from '../src/paths';
   import { contentSection } from './lib/sections';
   import { statusLabel, statusTone } from './lib/labels';
   import type { EntryList, TypesResponse } from './lib/types';
 
-  const section = untrack(() => contentSection($location.pathname));
-  const base = section.base;
+  const pathname = untrack(() => $location.pathname);
   const tabs = [
     { value: '', label: 'Все' },
     { value: 'published', label: 'Опубликованные' },
@@ -22,6 +22,8 @@
   let search = $state(new URLSearchParams($location.search).get('q') ?? '');
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
+  const section = $derived(contentSection(pathname, types?.types));
+  const base = $derived(section.base);
   const query = $derived(new URLSearchParams($location.search));
   const locale = $derived(query.get('locale') ?? types?.defaultLocale ?? '');
   const status = $derived(query.get('status') ?? '');
@@ -140,7 +142,7 @@
       <tbody>
         {#each result.items as item (item.id)}
           <tr>
-            <td><a class="adm-wrap" href={`${base}/${item.id}`} use:link>{item.title}</a></td>
+            <td><a class="adm-wrap" href={adminEntryPath(item.type, item.id)} use:link>{item.title}</a></td>
             <td>
               <span class="adm-chips">
                 {#each ordered(item.translations.map((translation) => translation.locale)) as code (code)}

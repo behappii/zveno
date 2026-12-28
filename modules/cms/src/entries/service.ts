@@ -200,7 +200,7 @@ export function createEntryOperations(deps: EntryDependencies) {
       blocks,
       termIds,
       hasUnpublishedChanges: !published || !isDeepStrictEqual(snapshotOf(entry, termIds), published.snapshot),
-      publicPath: publicPath(published ? { ...entry, slug: published.snapshot.slug } : entry, deps.defaultLocale),
+      publicPath: publicPath(published ? { ...entry, slug: published.snapshot.slug } : entry, deps.defaultLocale, deps.types),
       translations: translations.filter(({ locale }) => deps.locales.includes(locale)).map(({ id, locale, slug, status }) => ({ id, locale, slug, status })),
     };
   }
@@ -219,7 +219,7 @@ export function createEntryOperations(deps: EntryDependencies) {
 
   async function assertSlugFree(type: string, locale: string, slug: string, exceptId?: number, reader: CmsMutationTransaction = store) {
     const existing = await reader.findBySlug(type, locale, slug);
-    const reserved = await reader.findRedirect(publicPath({ type, locale, slug }, deps.defaultLocale));
+    const reserved = await reader.findRedirect(publicPath({ type, locale, slug }, deps.defaultLocale, deps.types));
     if ((existing && existing.id !== exceptId) || (reserved && reserved.entryId !== exceptId)) {
       throw conflict('slug', 'Этот адрес уже занят другой записью того же типа и языка.');
     }
@@ -244,8 +244,8 @@ export function createEntryOperations(deps: EntryDependencies) {
       if (taxonomies.length) await validateTerms(tx, entry, termIds);
       await assertSlugFree(entry.type, entry.locale, entry.slug, entry.id, tx);
       await tx.syncRedirects(entry.id,
-        entry.publishedSlug === null ? null : publicPath({ ...entry, slug: entry.publishedSlug }, deps.defaultLocale),
-        publicPath(entry, deps.defaultLocale));
+        entry.publishedSlug === null ? null : publicPath({ ...entry, slug: entry.publishedSlug }, deps.defaultLocale, deps.types),
+        publicPath(entry, deps.defaultLocale, deps.types));
     }
     const revision = await tx.insertRevision({ entryId: entry.id, version: entry.version, snapshot: snapshotOf(entry, termIds), authorId: actor.id, action, createdAt: entry.updatedAt });
     if (action === 'publish') entry = await tx.setPublishedRevision(entry.id, revision.id);
