@@ -92,10 +92,30 @@ editors, see the [builder guide in Russian](docs/page-builder.ru.md).
 ## Project checks
 
 `bun run check` checks types and source files, builds both themes, the admin
-panel and client components, then runs the tests. PostgreSQL and S3 integration
-tests require separate test resources. Run them with `bun run test:auth-db`,
-`bun run test:media-db`, `bun run test:cms-db` and `bun run test:s3`.
-For CMS tests set `DATABASE_URL` to a separate database with permission to create schemas.
+panel and client components, then runs the tests.
+
+For PostgreSQL integration tests, set `TEST_DATABASE_URL` to a separate test
+database with permission to create schemas. Each test migrates and removes its
+own schema. The tests never fall back to the site's `DATABASE_URL`.
+
+```bash
+bun run test:auth-db
+bun run test:media-db
+bun run test:cms-db
+TEST_BUILDER_DB=1 bun test --isolate tests/builder-db.test.ts
+TEST_RESET_DB=1 bun test --isolate --timeout 30000 tests/db-safety.test.ts
+```
+
+Run `bun run test:s3` only with a dedicated test bucket. The tests grant public
+read access to its objects.
+
+To clear **all tables** in a disposable development schema, set
+`DEV_DATABASE_URL` to a separate database URL with a single
+`?search_path=zveno_dev_local`. The schema must already exist and its name
+must start with `zveno_dev_`. Confirm the exact name with
+`NODE_ENV=development bun run db:reset --confirm=zveno_dev_local`.
+The command refuses schemas that contain partitioned tables or partitions.
+To rebuild the tables, run `DATABASE_URL="$DEV_DATABASE_URL" bun run db:migrate`.
 
 ## Contact form
 

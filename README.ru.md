@@ -116,10 +116,30 @@ bun run start
 
 Команда `bun run check` проверяет типы и исходный код, собирает обе темы,
 панель управления и клиентские компоненты, затем запускает тесты.
-Интеграционные проверки PostgreSQL и S3 требуют отдельных тестовых ресурсов.
-Для них предусмотрены команды `bun run test:auth-db`, `bun run test:media-db`,
-`bun run test:cms-db` и `bun run test:s3`. Для тестов CMS укажите в
-`DATABASE_URL` отдельную базу с правом создавать схемы.
+
+Для интеграционных проверок PostgreSQL задайте в `TEST_DATABASE_URL` адрес
+отдельной тестовой базы с правом создавать схемы. Каждый тест применяет
+миграции в собственной схеме и удаляет её после проверки. Без
+`TEST_DATABASE_URL` тесты останавливаются до подключения к базе.
+
+```bash
+bun run test:auth-db
+bun run test:media-db
+bun run test:cms-db
+TEST_BUILDER_DB=1 bun test --isolate tests/builder-db.test.ts
+TEST_RESET_DB=1 bun test --isolate --timeout 30000 tests/db-safety.test.ts
+```
+
+Запускайте `bun run test:s3` только с отдельным тестовым бакетом. Тесты
+открывают публичный доступ на чтение его объектов.
+
+Чтобы удалить **все таблицы** в одноразовой схеме разработки, задайте
+в `DEV_DATABASE_URL` адрес отдельной базы с параметром
+`?search_path=zveno_dev_local`. Схема должна существовать, а её имя должно
+начинаться с `zveno_dev_`. Подтвердите точное имя схемы командой
+`NODE_ENV=development bun run db:reset --confirm=zveno_dev_local`.
+Сброс недоступен для схем с секционированными таблицами или их секциями.
+Чтобы создать таблицы заново, выполните `DATABASE_URL="$DEV_DATABASE_URL" bun run db:migrate`.
 
 ## Контактная форма
 

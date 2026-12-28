@@ -4,7 +4,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import postgres from 'postgres';
 import { createDb, createUser } from '../packages/db/src/index.ts';
 import { runMigrations } from '../packages/db/src/migrate.ts';
 import { createApp } from '../packages/kernel/src/index.ts';
@@ -14,6 +13,7 @@ import type { Role } from '../packages/module-kit/src/index.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import type { RevisionSnapshot, RevisionAction } from '../modules/cms/src/revisions/types.ts';
 import { siteConfig } from '../site.config.ts';
+import { testSchema } from './helpers/database.ts';
 import { png } from './helpers/images.ts';
 import { multipart } from './helpers/multipart.ts';
 
@@ -33,14 +33,8 @@ type Revision = { id: number; action: RevisionAction };
 type RevisionDetail = Revision & { snapshot: RevisionSnapshot };
 
 async function setup(t: test.TestContext, { legacy = false } = {}) {
-  const url = process.env.DATABASE_URL;
-  assert.ok(url, 'Specify an isolated DATABASE_URL with TEST_CMS_DB=1');
-  const schema = `cms_test_${randomUUID().replaceAll('-', '')}`;
-  const scopedUrl = new URL(url);
-  scopedUrl.searchParams.delete('options');
-  scopedUrl.searchParams.set('search_path', schema);
-  const client = postgres(scopedUrl.href, { max: 1, onnotice: () => {} });
-  const database = createDb(scopedUrl.href);
+  const { url, client } = await testSchema(t);
+  const database = createDb(url);
   let closeApp: (() => Promise<void>) | undefined;
   let uploadsDir: string | undefined;
   t.after(async () => {
@@ -49,20 +43,17 @@ async function setup(t: test.TestContext, { legacy = false } = {}) {
     } finally {
       try {
         await database.close();
-        await client`DROP SCHEMA IF EXISTS ${client(schema)} CASCADE`;
       } finally {
-        await client.end({ timeout: 1 });
         if (uploadsDir) await rm(uploadsDir, { recursive: true, force: true });
       }
     }
   });
-  await client`CREATE SCHEMA ${client(schema)}`;
 
   const cms = createCmsModule();
   const migrations = [...siteConfig.coreMigrations, ...(cms.migrations ?? [])];
   let legacyId: number | undefined;
   if (legacy) {
-    await runMigrations(migrations.filter(({ id }) => !id.startsWith('cms-') || id === 'cms-0000-content'), scopedUrl.href);
+    await runMigrations(migrations.filter(({ id }) => !id.startsWith('cms-') || id === 'cms-0000-content'), url);
     const [page] = await client<{ id: number }[]>`
       INSERT INTO entries (type, locale, translation_group, slug, status, title, data, blocks, published_at)
       VALUES ('page', 'ru', ${randomUUID()}, 'old-page', 'published', 'Legacy page',
@@ -71,7 +62,7 @@ async function setup(t: test.TestContext, { legacy = false } = {}) {
     `;
     legacyId = page.id;
   }
-  await runMigrations(migrations, scopedUrl.href);
+  await runMigrations(migrations, url);
 
   const passwordHash = await hashPassword(password);
   const emailFor = (role: Role) => `${role}@example.test`;
