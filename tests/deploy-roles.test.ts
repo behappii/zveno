@@ -93,5 +93,17 @@ for (const legacy of [false, true]) {
     }
     compose(['up', '-d', '--wait', '--wait-timeout', '45', 'app']);
     assert.equal(query('zveno_app', 'SELECT name FROM themes'), 'default');
+    if (!legacy) {
+      query('zveno_owner', `
+        INSERT INTO form_submissions (form_key, locale, name, email, message, nonce_hash, created_at)
+        VALUES ('contact', 'ru', 'Fixture', 'test@example.test', 'Old', repeat('a',64), now() - interval '91 days'),
+               ('contact', 'ru', 'Fixture', 'test@example.test', 'Recent', repeat('b',64), now() - interval '89 days')`);
+      const purge = (flag: string) => JSON.parse(compose(['exec', '-T', 'app', 'bun', 'run', 'forms:purge', flag]));
+      assert.equal(purge('--dry-run').matched, 1);
+      assert.equal(query('zveno_app', 'SELECT count(*) FROM form_submissions'), '2');
+      assert.equal(purge('--apply').deleted, 1);
+      assert.equal(purge('--apply').deleted, 0);
+      assert.equal(query('zveno_app', 'SELECT message FROM form_submissions'), 'Recent');
+    }
   });
 }

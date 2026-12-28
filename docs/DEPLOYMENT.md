@@ -118,6 +118,31 @@ access migration history, create tables or administer roles.
    the existing password unchanged. Retire old containers and restrict
    access to previous backups.
 
+## Contact submission retention
+
+If the contact form is enabled, schedule daily cleanup after the first
+migration. Both the app and operator images include the command. The
+`zveno_app` role has sufficient privileges. Check the count and UTC cutoff
+first. Only `--apply` deletes submissions older than 90 days. A submission
+exactly at the cutoff remains until a later run.
+
+```bash
+zveno_compose exec -T app bun run forms:purge --dry-run
+zveno_compose exec -T app bun run forms:purge --apply
+```
+
+This host crontab entry runs daily at 03:15 local time. Adjust the path and
+project name. Monitor missed runs and nonzero exit codes.
+
+```cron
+15 3 * * * cd /srv/zveno && docker compose -p zveno --env-file .env.deploy -f compose.deploy.yml exec -T app bun run forms:purge --apply
+```
+
+The container has no built-in scheduler. Pause the job for transfers and
+restores. Purging leaves existing dumps and exports unchanged. Restrict
+access and expire backups according to the site's retention policy. After
+restoration, review and purge expired submissions before reopening the site.
+
 ## HTML cache
 
 Set `HTML_CACHE=1` or `true` to enable the cache, `false` or `0` to disable
