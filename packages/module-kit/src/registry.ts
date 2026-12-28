@@ -70,6 +70,14 @@ export class ModuleRegistry {
         owners.set(prefix, module.name);
       }
     }
+    for (const module of this.modules) {
+      const result: unknown = module.validateComposition?.({ modules: this.modules, locales });
+      if (result !== undefined) {
+        // A JavaScript caller can bypass the return type. Never leave a rejected promise unhandled.
+        if (result instanceof Promise) void result.catch(() => {});
+        throw new Error(`Module ${module.name}: validateComposition must be synchronous and return nothing`);
+      }
+    }
   }
 
   get(name: string): ModuleDefinition {

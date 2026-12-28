@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { builderBlocks, builderComponents } from '../modules/builder/src/blocks.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import { MemoryEntryStore } from '../modules/cms/src/entries/store.ts';
-import type { ModuleDefinition } from '../packages/module-kit/src/index.ts';
+import { defineModule, type ModuleDefinition } from '../packages/module-kit/src/index.ts';
 import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
 import { createTestApp, origin } from './helpers/app.ts';
 import { MemoryBuilderStore } from './helpers/builder.ts';
@@ -92,6 +93,79 @@ function previewModule(cms: ReturnType<typeof createCmsModule>): ModuleDefinitio
   const db = { select: () => ({ from: () => ({ where: async () => [] }) }) };
   return { ...cms, public: (app, context) => cms.public(app, { ...context, db }) };
 }
+
+test('each site exposes only the catalogs of its configured modules after Builder activation', async (t) => {
+  const cms = createCmsModule();
+  const cmsKeys = cmsBlocks.map(({ name }) => 'cms/' + name);
+  const builderKeys = builderBlocks.map(({ name }) => 'builder/' + name);
+  const target = { key: 'notes/detail', label: 'Note', path: '/notes/:slug' };
+  const notes = defineModule({
+    name: 'notes', version: '1.0.0',
+    builder: {
+      activate: (owner) => ({
+        ...owner,
+        blocks: { note: builderComponents.text, body: builderComponents.text },
+        builder: {
+          blocks: [
+            { name: 'note', label: 'Note', category: 'Notes', fields: [], version: 1 },
+            { name: 'body', label: 'Body', category: 'Notes', fields: [], version: 1, target: target.key },
+          ],
+          targets: [{
+            name: 'detail', label: target.label, path: target.path,
+            async samples() { return []; },
+            async resolve() { return null; },
+          }],
+        },
+      }),
+    },
+  });
+  const compose = (modules: ModuleDefinition[]) => withBuilder(modules, { store: new MemoryBuilderStore() });
+  const profiles = [
+    {
+      name: 'CMS, Builder and notes', modules: compose([cms, notes]), cms: cmsKeys,
+      builder: [...cmsKeys, ...builderKeys, 'notes/note', 'notes/body'], targets: [target],
+    },
+    { name: 'CMS only', modules: [cms], cms: cmsKeys, builder: null, targets: [] },
+    { name: 'Builder only', modules: compose([]), cms: null, builder: builderKeys, targets: [] },
+    {
+      name: 'CMS and Builder', modules: compose([cms]), cms: cmsKeys,
+      builder: [...cmsKeys, ...builderKeys], targets: [],
+    },
+  ];
+  const sites = [];
+  for (const profile of profiles) {
+    const site = await createTestApp({ modules: profile.modules });
+    t.after(() => site.app.close());
+    sites.push({ profile, ...site });
+  }
+
+  for (const { profile, app, login } of sites) {
+    await t.test(profile.name, async () => {
+      const { headers } = await login('editor@zveno.local');
+      const canvas = await app.inject({ url: '/api/cms/canvas', headers });
+      assert.equal(canvas.statusCode, profile.cms ? 200 : 404, canvas.body);
+      if (profile.cms) {
+        const { blocks } = canvas.json<{ blocks: { key: string }[] }>();
+        assert.deepEqual(blocks.map(({ key }) => key).sort(), [...profile.cms].sort());
+      }
+
+      const response = await app.inject({ url: '/api/builder/catalog', headers });
+      assert.equal(response.statusCode, profile.builder ? 200 : 404, response.body);
+      if (profile.builder) {
+        const { blocks, targets } = response.json<{
+          blocks: { key: string; target?: string }[];
+          targets: { key: string; label: string; path: string }[];
+        }>();
+        assert.deepEqual(blocks.map(({ key }) => key).sort(), [...profile.builder].sort());
+        assert.deepEqual(targets, profile.targets);
+        assert.deepEqual(
+          blocks.filter(block => block.target).map(({ key, target }) => ({ key, target })),
+          profile.targets.map(({ key }) => ({ key: 'notes/body', target: key })),
+        );
+      }
+    });
+  }
+});
 
 test('an extension reusing the built-in editor retains standalone routes and the canvas API', async (t) => {
   const post = editorial.contentTypes.find(type => type.name === 'post')!;

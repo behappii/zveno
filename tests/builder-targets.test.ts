@@ -9,7 +9,9 @@ import { withBuilder } from '../modules/builder/src/index.ts';
 import type { NewDocument } from '../modules/builder/src/store.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import type { ModuleDefinition } from '../packages/module-kit/src/index.ts';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
 import { buildSiteTheme } from '../scripts/lib/build-site-assets.ts';
+import { buildIslands } from '../scripts/build-islands.ts';
 import { createTestApp } from './helpers/app.ts';
 import { MemoryBuilderStore } from './helpers/builder.ts';
 
@@ -132,6 +134,125 @@ test('samples require edit access and preview resolves the slug again without sa
   source.splice(0, 2);
   assert.equal((await preview({ slug: 'sea' })).statusCode, 404);
   assert.deepEqual((await get(samples)).json(), { samples: [] });
+});
+
+test('Builder checks owner names before activation and keeps each activated namespace', () => {
+  const calls: string[] = [];
+  const owner: ModuleDefinition = {
+    name: 'notes', version: '1',
+    builder: {
+      activate(module) {
+        calls.push(module.name);
+        return { ...module, name: 'other' };
+      },
+    },
+  };
+  assert.throws(() => withBuilder([owner, owner]), /Duplicate module: notes/);
+  assert.deepEqual(calls, []);
+  assert.throws(() => withBuilder([owner]), /notes.*other/);
+  assert.deepEqual(calls, ['notes']);
+});
+
+test('a late path reservation fails before any owner registers routes, using the site locales', async () => {
+  const events: string[] = [];
+  const owner: ModuleDefinition = {
+    name: 'notes', version: '1',
+    builder: {
+      activate(module) {
+        events.push('activate');
+        return {
+          ...module,
+          builder: {
+            reservesPath(prefix, locales) {
+              events.push('validate ' + prefix);
+              return prefix === 'properties' && locales.includes('en');
+            },
+          },
+        };
+      },
+    },
+    register() { events.push('register'); },
+  };
+  const modules = withBuilder([createRealEstateModule(), owner], { store: new MemoryBuilderStore() });
+  assert.deepEqual(events, ['activate']);
+  await assert.rejects(createTestApp({ modules, locales: ['ru', 'en'] }), /properties.*notes/);
+  assert.deepEqual(events, ['activate', 'validate properties']);
+  const { app } = await createTestApp({ modules, locales: ['ru'] });
+  try {
+    assert.deepEqual(events, ['activate', 'validate properties', 'validate properties', 'register']);
+  } finally { await app.close(); }
+});
+
+test('disabled owners cannot leave blocks and targets behind in an already composed Builder', () => {
+  const provider = createRealEstateModule();
+  const [owner, builder] = withBuilder([provider]);
+  assert.doesNotThrow(() => new ModuleRegistry([builder, owner], ['ru']));
+  assert.throws(() => new ModuleRegistry([builder], ['ru']), /real-estate/);
+  assert.throws(() => new ModuleRegistry([...withBuilder([]), provider], ['ru']), /real-estate/);
+});
+
+test('Builder compares the selected declarations, including their component and route paths', () => {
+  const provider = createRealEstateModule();
+  const [owner, builder] = withBuilder([provider]);
+  // Rewrapping the declaration does not replace its blocks or targets.
+  const copy = { ...owner, builder: { ...owner.builder } };
+  assert.doesNotThrow(() => new ModuleRegistry([copy, builder], ['ru']));
+  const moved = { ...owner, blocks: { ...owner.blocks, price: '/Other.svelte' } };
+  assert.throws(() => new ModuleRegistry([moved, builder], ['ru']), /real-estate/);
+  provider.builder.targets[0].path = '/changed/:slug';
+  assert.throws(() => new ModuleRegistry([owner, builder], ['ru']), /real-estate/);
+  provider.builder.targets.splice(0);
+  assert.throws(() => new ModuleRegistry([owner, builder], ['ru']), /real-estate/);
+});
+
+test('a different target instance cannot silently retain the previous data source', () => {
+  class Target {
+    name = 'detail';
+    label = 'Detail';
+    path = '/items/:slug';
+    #source: string;
+    constructor(source: string) { this.#source = source; }
+    async samples() { return []; }
+    async resolve() { return { title: this.#source }; }
+  }
+  const [owner, builder] = withBuilder([{
+    name: 'items', version: '1', builder: { targets: [new Target('old')] },
+  }]);
+  const changed = { ...owner, builder: { targets: [new Target('new')] } };
+  assert.throws(() => new ModuleRegistry([changed, builder], ['ru']), /items/);
+});
+
+test('a provider cannot redirect an approved target during route registration', async (t) => {
+  const provider = createRealEstateModule();
+  const [target] = provider.builder.targets;
+  const store = new MemoryBuilderStore();
+  const modules = withBuilder([{
+    ...provider,
+    register() { target.path = '/blog/:slug'; },
+  }], { store });
+  const { app, login } = await createTestApp({
+    modules, public: { assetBase: '/', render: () => ({ head: '', body: 'Approved route' }) },
+  });
+  t.after(() => app.close());
+  const draft = await store.create(template, 1);
+  await store.publish(draft.id, draft.revision, 1);
+  const { headers } = await login('editor@zveno.local');
+  const catalog = await app.inject({ url: '/api/builder/catalog', headers });
+  assert.equal(catalog.json().targets[0].path, '/properties/:slug');
+  assert.equal((await app.inject('/properties/sea')).statusCode, 200);
+  assert.equal((await app.inject('/blog/sea')).statusCode, 404);
+});
+
+test('island builds check Builder routes only when the site locales are known', async (t) => {
+  const outDir = await mkdtemp(join(tmpdir(), 'zveno-builder-islands-'));
+  t.after(() => rm(outDir, { recursive: true, force: true }));
+  const modules = withBuilder([createRealEstateModule(), {
+    name: 'notes', version: '1',
+    builder: { reservesPath: (prefix, locales) => prefix === 'properties' && !locales.includes('ru') },
+  }]);
+  await buildIslands(modules, outDir);
+  await buildIslands(modules, outDir, ['ru']);
+  await assert.rejects(buildIslands(modules, outDir, ['en']), /properties.*notes/);
 });
 
 test('rejects duplicate target paths, duplicate names and ambiguous or reserved patterns at startup', () => {

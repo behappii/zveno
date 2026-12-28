@@ -23,7 +23,12 @@ export function collectTargets(modules: readonly ModuleDefinition[]): Targets {
       }
       if (paths.has(path)) throw new Error(`Duplicate builder target path ${path}: ${paths.get(path)}, ${key}`);
       paths.set(path, key);
-      targets.set(key, target);
+      // Route metadata must stay in sync with publicPrefixes even if an owner later edits its config.
+      targets.set(key, {
+        name: target.name, label: target.label, path,
+        samples: locale => target.samples(locale),
+        resolve: input => target.resolve(input),
+      });
     }
   }
   return targets;

@@ -104,8 +104,10 @@ hydrateIsland(${JSON.stringify(name)}, Component);`;
   };
 }
 
-export async function buildIslands(modules: readonly ModuleDefinition[], outDir: string): Promise<void> {
-  const sources = new Map(new ModuleRegistry(modules).modules.flatMap(moduleIslandDeclarations));
+export async function buildIslands(
+  modules: readonly ModuleDefinition[], outDir: string, locales?: readonly string[],
+): Promise<void> {
+  const sources = new Map(new ModuleRegistry(modules, locales).modules.flatMap(moduleIslandDeclarations));
   const manifest: IslandsManifest = { version: 1, islands: {} };
 
   if (sources.size) {
@@ -159,5 +161,5 @@ export async function buildIslands(modules: readonly ModuleDefinition[], outDir:
 
 if (import.meta.main) {
   const { siteConfig } = await import('../site.config.ts');
-  await buildIslands(siteConfig.modules, resolve('dist/islands'));
+  await buildIslands(siteConfig.modules, resolve('dist/islands'), siteConfig.locales);
 }

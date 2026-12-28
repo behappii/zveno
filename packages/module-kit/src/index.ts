@@ -214,6 +214,8 @@ export type ModuleDefinition = {
   requires?: readonly string[];
   /** Exclusive first segments of public routes, without a locale or slash. */
   publicPrefixes?: readonly string[];
+  /** Synchronous check after dependency resolution. Asset-only callers can omit the site's locales. */
+  validateComposition?: (site: { modules: readonly ModuleDefinition[]; locales: readonly string[] }) => undefined;
   schema?: unknown;
   realtime?: Record<string, RealtimeChannel>;
   islands?: Readonly<Record<string, string>>; // Локальные имена и абсолютные пути к .svelte

@@ -101,6 +101,23 @@ test('the registry detects conflicting module declarations before any hooks run'
   assert.equal(ran, false);
 });
 
+test('composition checks see the dependency order and must finish synchronously', () => {
+  const calls: string[] = [];
+  new ModuleRegistry([{
+    name: 'catalog', version: '1', requires: ['products'],
+    validateComposition(site) {
+      assert.deepEqual(site.locales, locales);
+      calls.push(...site.modules.map(module => module.name));
+    },
+  }, { name: 'products', version: '1' }], locales);
+  assert.deepEqual(calls, ['products', 'catalog']);
+  assert.throws(() => new ModuleRegistry([{
+    name: 'delayed', version: '1',
+    // @ts-expect-error A JavaScript module can still supply an asynchronous validator.
+    async validateComposition() {},
+  }], locales), /delayed.*synchronous/);
+});
+
 test('custom redirect paths must be canonical and stay in the same type and locale', () => {
   const config = { locales, defaultLocale: 'ru', routes };
   const target = { id: 8, type: 'product', locale: 'en', slug: 'new', publishedSlug: 'new', status: 'published' };
