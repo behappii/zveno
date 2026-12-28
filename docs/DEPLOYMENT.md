@@ -64,7 +64,7 @@ zveno_compose up -d --wait app
 
 Enter the administrator password at the hidden prompt. With redirected input,
 the CLI reads the first line of stdin. On a fresh installation migrations
-create the schema and the server registers the Default theme on startup.
+create the schema and the server normally registers the Default theme on startup.
 Create and publish content at `/admin`.
 
 `bun run db:migrate` runs the same migration process. Concurrent runs on
@@ -123,6 +123,29 @@ access migration history, create tables or administer roles.
    volume during maintenance. Editing the environment file alone leaves
    the existing password unchanged. Retire old containers and restrict
    access to previous backups.
+
+## Theme access after an upgrade
+
+Migration `core-0006-session-role` requires a new admin sign-in. Rebuild the
+image including the admin UI. Administrators retain `themes.manage` for
+appearance settings and selecting installed themes. The default
+`THEME_CODE_INSTALL=0` disables ZIP uploads and theme removal. With an empty
+`THEME_PIN` the server still runs all installed themes at startup, including
+inactive ones. Review them before upgrading.
+
+To temporarily allow installation, leave `THEME_PIN` empty, set
+`THEME_CODE_INSTALL=1` and recreate the app with `zveno_compose up -d --wait app`.
+**Any administrator** who signs in after startup receives `themes.install`.
+Sign in again after each restart to install a theme. Only use reviewed
+archives. Check `theme.code` events, restore `0` and recreate the app.
+
+To run only the reviewed theme in the image, set `THEME_PIN=builtin` with
+`THEME_CODE_INSTALL=0` and recreate the app. It loads `/app/builtin/default`
+without importing code from the volume or changing the registry selection.
+Appearance settings remain available. Switching and previews are disabled.
+Theme code has the server's privileges. Protect the image and bundle from
+writes by the web process. Review the entire volume before clearing the pin.
+See [theme permissions and rollback](THEME_AUTHORING.md#pinning-a-theme-and-rolling-back).
 
 ## Contact submission retention
 
@@ -239,10 +262,10 @@ loads it from `MEDIA_PUBLIC_URL`.
 | S3 bucket | Images, variants and SVG theme logos |
 | `uploads` volume | Test media with `STORAGE=disk` |
 
-The image includes Default at `/app/builtin/default`. An empty installation
+The image includes Default at `/app/builtin/default`. With an empty
+`THEME_PIN`, a fresh installation
 copies it to the themes volume and registers the version from the manifest.
 Recreating the container preserves installed versions and the active theme.
-Install a ZIP in the admin panel to change an installed theme version.
 
 To move to a clean installation, stop the app and follow the export, check
 and import steps in [Site transfer](SITE_TRANSFER.md). The guide covers the
@@ -271,7 +294,7 @@ To roll back an incompatible migration, restore the pre-upgrade data set
 and run the matching image version.
 
 Reuse the existing volumes when recreating containers. **`docker compose down -v`
-deletes project volumes.** If the registry references a missing theme version,
+deletes project volumes.** With an empty `THEME_PIN`, if the registry references a missing theme version,
 the server stops with `server_initialization_failed`. Restore themes and the database
 from the same backup, check file ownership in the themes volume and restart.
 If an empty database encounters an existing themes directory, restore the

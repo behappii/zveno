@@ -1,7 +1,8 @@
 import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { themeManifestSchema, themeNameSchema, themeVersionSchema } from '../../../theme-kit/src/manifest.ts';
-import { loadTheme, type LoadedTheme } from '../theme-loader.ts';
+import type { RuntimeEnv } from '../env.ts';
+import { importThemeBundle, loadTheme, type LoadedTheme } from '../theme-loader.ts';
 import type { ThemeRecord } from './store.ts';
 
 const stagingPrefix = '.bootstrap-';
@@ -12,6 +13,7 @@ async function readBundle(dir: string, requireAssets: boolean) {
   const manifestPath = join(dir, 'theme.json');
   if (!(await lstat(manifestPath)).isFile()) throw new Error(`${manifestPath}: нужен файл манифеста`);
   const manifest = themeManifestSchema.parse(JSON.parse(await readFile(manifestPath, 'utf8')));
+  if (!(await lstat(join(dir, 'server'))).isDirectory()) throw new Error('Нужен каталог server внутри темы');
   const entry = join(dir, 'server/index.js');
   if (!(await lstat(entry)).isFile()) throw new Error(`${entry}: нужна точка входа темы`);
   // Архив установленной темы может обходиться без статических файлов.
@@ -22,6 +24,18 @@ async function readBundle(dir: string, requireAssets: boolean) {
   });
   if (info && !info.isDirectory()) throw new Error(`${assets}: нужен каталог ассетов`);
   return manifest;
+}
+
+export async function startupThemes(env: RuntimeEnv) {
+  const root = resolve(env.themesDir);
+  const builtinDir = env.builtinThemeDir ? resolve(env.builtinThemeDir) : undefined;
+  if (env.themePin === 'builtin') {
+    // Load only the operator's trusted bundle. Never bootstrap from the writable volume.
+    if (!builtinDir) throw new Error('THEME_PIN=builtin requires BUILTIN_THEME_DIR');
+    const manifest = await readBundle(builtinDir, false);
+    return { root, fixed: await importThemeBundle(builtinDir, manifest) };
+  }
+  return { root, builtinDir, allowCodeInstall: env.themeCodeInstall };
 }
 
 export async function assertInstalledThemes(root: string, records: readonly ThemeRecord[]) {

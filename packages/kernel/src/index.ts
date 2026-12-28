@@ -55,7 +55,7 @@ export type CreateAppOptions = {
   configureServer?: (app: FastifyInstance) => void;
   requestRateLimitStore?: RequestRateLimitStore;
   settingsStore?: SettingsStore;
-  themes?: { root: string; fixed?: LoadedTheme; builtinDir?: string; store?: ThemeStore; maxBytes?: number };
+  themes?: { root: string; fixed?: LoadedTheme; builtinDir?: string; store?: ThemeStore; maxBytes?: number; allowCodeInstall?: boolean };
   public?: PublicServices;
   theme?: LoadedTheme;
   /** Separate IP counters and connection budget for this app within the process limit. */
@@ -152,7 +152,10 @@ export async function createApp(
 
   const realtime = new RealtimeSubscriptions(registry.modules);
   await registerRealtimeAdapter(app, realtime);
-  const permissions = new PermissionRegistry(registry.modules);
+  const permissions = new PermissionRegistry(registry.modules, undefined, {
+    themeInstallSince: options.themes?.allowCodeInstall === true && !options.themes.fixed
+      ? (options.now?.() ?? new Date()).getTime() : undefined,
+  });
   const secureCookies = env.production || env.publicOrigin.startsWith('https://');
   const auth = await registerAuth(app, {
     store: options.authStore ?? new PostgresAuthStore(database.db),

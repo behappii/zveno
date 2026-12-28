@@ -22,6 +22,12 @@ objects. The operator needs read access to source S3 objects. You can switch
 storage adapters in either direction. The new installation computes media
 and logo URLs from its settings. Absolute links entered by authors stay unchanged.
 
+If the source uses `THEME_PIN=builtin`, transfer the reviewed image or
+bundle in `BUILTIN_THEME_DIR` separately. The export includes the registry
+and installed themes. Supply the pinned bundle, set `THEME_PIN=builtin`,
+its directory and `THEME_CODE_INSTALL=0` before starting the destination.
+Verify the version and logos on the site.
+
 ## From source
 
 In both working directories run `bun install --frozen-lockfile`. Check

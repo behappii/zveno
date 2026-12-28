@@ -8,6 +8,7 @@ import {
 
 export const kernelPermissions: readonly PermissionDefinition[] = [
   { name: 'themes.manage', minRole: 'admin' },
+  { name: 'themes.install', minRole: 'admin' },
   { name: 'media.upload', minRole: 'author' },
   { name: 'media.edit', minRole: 'editor' },
   { name: 'media.delete', minRole: 'editor' },
@@ -19,6 +20,7 @@ export class PermissionRegistry {
   constructor(
     modules: readonly ModuleDefinition[],
     extra: readonly PermissionDefinition[] = kernelPermissions,
+    private readonly policy: { themeInstallSince?: number } = {},
   ) {
     for (const permission of extra) this.add(permission, 'kernel');
     for (const module of modules) {
@@ -43,14 +45,16 @@ export class PermissionRegistry {
     return this.byName.has(name);
   }
 
-  allows(role: Role, name: string): boolean {
+  allows(role: Role, name: string, createdAt?: Date): boolean {
+    if (name === 'themes.install') {
+      const since = this.policy.themeInstallSince;
+      if (since === undefined || !createdAt || !(createdAt.getTime() >= since)) return false;
+    }
     const permission = this.byName.get(name);
     return permission ? roleAtLeast(role, permission.minRole) : false;
   }
 
-  forRole(role: Role): string[] {
-    return [...this.byName.values()]
-      .filter((permission) => roleAtLeast(role, permission.minRole))
-      .map((permission) => permission.name);
+  forRole(role: Role, createdAt?: Date): string[] {
+    return [...this.byName.keys()].filter((name) => this.allows(role, name, createdAt));
   }
 }

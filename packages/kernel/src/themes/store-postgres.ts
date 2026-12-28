@@ -1,9 +1,9 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, like } from 'drizzle-orm';
 import { themes, settings, type Database } from '../../../db/src/index.ts';
 import { themeManifestSchema } from '../../../theme-kit/src/manifest.ts';
 import { ApiError } from '../../../module-kit/src/index.ts';
 import { PostgresMediaStore } from '../media/store-postgres.ts';
-import type { ThemeRecord, ThemeStore } from './store.ts';
+import { themeSettingsPrefix, type ThemeRecord, type ThemeStore } from './store.ts';
 
 function toRecord(row: typeof themes.$inferSelect): ThemeRecord {
   return { ...row, manifest: themeManifestSchema.parse(row.manifest) };
@@ -11,6 +11,11 @@ function toRecord(row: typeof themes.$inferSelect): ThemeRecord {
 export class PostgresThemeStore implements ThemeStore {
   constructor(readonly db: Database) {}
   async list() { return (await this.db.select().from(themes).orderBy(asc(themes.name))).map(toRecord); }
+  async listThemeSettings() {
+    const rows = await this.db.select({ key: settings.key, value: settings.value }).from(settings)
+      .where(and(eq(settings.locale, ''), like(settings.key, `${themeSettingsPrefix}%`))).orderBy(asc(settings.key));
+    return new Map(rows.map(({ key, value }) => [key.slice(themeSettingsPrefix.length), value]));
+  }
   async get(name: string) {
     const [row] = await this.db.select().from(themes).where(eq(themes.name, name));
     return row ? toRecord(row) : null;

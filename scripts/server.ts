@@ -1,6 +1,6 @@
 import { createApp } from '../packages/kernel/src/index.ts';
 import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
-import { resolve } from 'node:path';
+import { startupThemes } from '../packages/kernel/src/themes/bootstrap.ts';
 import { logFields } from '../packages/module-kit/src/logging.ts';
 import { siteConfig } from '../site.config.ts';
 
@@ -8,10 +8,7 @@ let failureEvent = 'server_configuration_failed';
 async function start() {
   const runtimeEnv = readRuntimeEnv();
   failureEvent = 'server_theme_bootstrap_failed';
-  const themes = {
-    root: resolve(runtimeEnv.themesDir),
-    builtinDir: runtimeEnv.builtinThemeDir ? resolve(runtimeEnv.builtinThemeDir) : undefined,
-  };
+  const themes = await startupThemes(runtimeEnv);
   failureEvent = 'server_initialization_failed';
   const { app } = await createApp(siteConfig, {
     themes,

@@ -10,6 +10,7 @@ export function previewBanner(view: { label: string; name: string }, exitHref: s
 export const previewStyles = '<style>.zveno-theme-preview{position:sticky;top:0;z-index:1000;background:#0C1030;color:#FFFFFF;padding:12px 24px;font:15px/1.45 system-ui}.zveno-theme-preview a{color:#FFFFFF;text-decoration:underline}.zveno-theme-preview a:focus-visible{outline:3px solid #4CCBFF;outline-offset:3px}</style>';
 export function registerThemePreview(app: FastifyInstance, deps: { host: ThemeHost; sessionUser(request: import('fastify').FastifyRequest): Promise<AuthUser | null>; secure: boolean }) {
   app.decorateRequest('previewTheme', null);
+  if (deps.host.pinned) return;
   app.addHook('onRequest', async (request, reply) => {
     // Preview is a read-only page concern; mutations must not load a preview session.
     if (request.method !== 'GET' && request.method !== 'HEAD') return;

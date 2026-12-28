@@ -10,6 +10,7 @@ test('validates runtime environment and applies defaults', () => {
     port: 3000,
     publicOrigin: 'http://127.0.0.1:3000',
     themesDir: 'themes',
+    themeCodeInstall: false,
     trustProxy: false,
     production: false,
     htmlCache: false,
@@ -21,6 +22,19 @@ test('validates runtime environment and applies defaults', () => {
     DATABASE_URL: 'postgres://zveno@localhost/zveno',
     PORT: '70000',
   }), /PORT/);
+});
+
+test('theme code changes need an explicit opt-in and cannot override a pin', () => {
+  for (const value of ['1', 'true']) assert.equal(readRuntimeEnv({ THEME_CODE_INSTALL: value }).themeCodeInstall, true);
+  for (const value of [undefined, '', '0', 'false']) {
+    assert.equal(readRuntimeEnv({ THEME_CODE_INSTALL: value, THEME_PIN: '' }).themeCodeInstall, false);
+  }
+  const pinned = { BUILTIN_THEME_DIR: '/app/builtin/default', THEME_PIN: 'builtin' };
+  assert.equal(readRuntimeEnv(pinned).themePin, 'builtin');
+  assert.throws(() => readRuntimeEnv({ THEME_CODE_INSTALL: 'yes' }), /THEME_CODE_INSTALL/);
+  assert.throws(() => readRuntimeEnv({ THEME_PIN: 'default' }), /THEME_PIN/);
+  assert.throws(() => readRuntimeEnv({ THEME_PIN: 'builtin' }), /BUILTIN_THEME_DIR/);
+  assert.throws(() => readRuntimeEnv({ ...pinned, THEME_CODE_INSTALL: '1' }), /THEME_CODE_INSTALL/);
 });
 
 test('HTML_CACHE opts in and rejects unsupported values', () => {

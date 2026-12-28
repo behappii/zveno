@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
 import { eq } from 'drizzle-orm';
-import { users } from '../packages/db/src/index.ts';
+import { settings, users } from '../packages/db/src/index.ts';
 import { createUser } from '../packages/db/src/users.ts';
 import { PostgresMediaStore } from '../packages/kernel/src/media/store-postgres.ts';
 import { rekeyMedia } from '../packages/kernel/src/media/rekey.ts';
@@ -15,7 +15,32 @@ import { coreMigrations } from '../packages/db/src/core-migrations.ts';
 import { runMigrations } from '../packages/db/src/migrate.ts';
 import { testDatabase, testSchema } from './helpers/database.ts';
 import { PostgresThemeStore } from '../packages/kernel/src/themes/store-postgres.ts';
+import { ThemeHost } from '../packages/kernel/src/themes/host.ts';
 import { readObjectInventory } from '../scripts/lib/site-transfer/inventory.ts';
+
+test('theme media usage reads inactive pins inside the deletion transaction and ignores localized settings', {
+  skip: process.env.TEST_MEDIA_DB !== '1',
+}, async t => {
+  const db = await testDatabase(t);
+  const store = new PostgresThemeStore(db);
+  const host = new ThemeHost({ root: tmpdir(), store, requiredTemplates: [], log: { error() {} } });
+  const record = await new PostgresMediaStore(db).insert({
+    key: 'media/logo.png', originalName: 'logo.png', mime: 'image/png', size: 10,
+    width: 4, height: 3, alt: {}, variants: [], uploadedBy: null,
+  });
+  const value = {
+    $pinned: ['brand'], brand: { kind: 'media', id: record.id },
+    badge: { kind: 'svg', key: 'theme-logos/custom/badge.svg', width: 4, height: 3 },
+  };
+  await db.insert(settings).values({ key: 'theme.settings.localized', locale: 'ru', value });
+  await db.transaction(async tx => {
+    await store.forTransaction(tx).setSetting('theme.settings.custom', value);
+    assert.deepEqual(await host.mediaUsage(record.id, tx), [{ label: 'Логотип темы custom' }]);
+  });
+  assert.deepEqual([...(await readObjectInventory(db))].map(item => item.key), [record.key, value.badge.key]);
+  await store.deleteSetting('theme.settings.custom');
+  assert.deepEqual(await host.mediaUsage(record.id), []);
+});
 
 test('a pending removal blocks new theme logos, rekey and export until retry', {
   skip: process.env.TEST_MEDIA_DB !== '1',

@@ -100,3 +100,23 @@ test('registers kernel media permissions and rejects duplicates of them', () => 
   });
   assert.throws(() => new PermissionRegistry([clash]), /Duplicate permission: media\.upload/);
 });
+
+test('theme code permission is reserved and requires both an explicit grant and admin role', () => {
+  const permissions = new PermissionRegistry([]);
+  assert.equal(permissions.has('themes.install'), true);
+  assert.equal(permissions.allows('admin', 'themes.manage'), true);
+  assert.equal(permissions.allows('admin', 'themes.install'), false);
+  assert.equal(permissions.forRole('admin').includes('themes.install'), false);
+  const current = new Date('2026-02-01T10:00:00Z');
+  const enabled = new PermissionRegistry([], undefined, { themeInstallSince: current.getTime() });
+  assert.equal(enabled.allows('admin', 'themes.install'), false);
+  assert.equal(enabled.allows('admin', 'themes.install', new Date(current.getTime() - 1)), false);
+  for (const role of ['author', 'editor', 'admin'] as const) {
+    assert.equal(enabled.allows(role, 'themes.install', current), role === 'admin');
+    assert.equal(enabled.forRole(role, current).includes('themes.install'), role === 'admin');
+  }
+  const clash = defineModule({
+    name: 'clash', version: '0.0.1', permissions: [{ name: 'themes.install', minRole: 'author' }],
+  });
+  assert.throws(() => new PermissionRegistry([clash]), /Duplicate permission: themes\.install/);
+});

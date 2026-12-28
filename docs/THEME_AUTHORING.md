@@ -48,7 +48,70 @@ Check that the manifest says `theme-example` and `0.1.1`. Deliver the entire
 ZIP. Zveno imports compiled JavaScript during installation, so administrators
 should only upload archives from trusted authors.
 
+## Permissions and upgrades
+
+Rebuild the admin with `bun run admin:build` and restart the server on upgrade.
+Theme permissions require no role or database changes. Administrators retain
+`themes.manage` for colors, logos, previews and activation of installed themes.
+Uploading, replacing and removing themes also requires `themes.install`. Rename
+any third-party permission using this name before upgrading.
+
+The default is `THEME_CODE_INSTALL=0`. The server still imports all installed
+themes at startup, including inactive ones. Review the entire catalog before
+upgrading. Pin a bundle if you trust only that build. To temporarily restore
+the previous permissions, set `THEME_CODE_INSTALL=1`, leave `THEME_PIN` empty
+and restart the server. **Any administrator** who signs in after startup
+can now install server code. Sign in again after each restart to install
+a theme. Renewing a previous session does not grant this permission.
+After installing, restore `0`, restart the server and reload the admin page.
+
+Application logs record `theme.code` events with the action, user ID, outcome
+and HTTP status. A validated manifest supplies the theme name and version.
+The SHA-256 digest identifies the uploaded ZIP. Requests denied before body
+handling have no archive metadata. Removal has no ZIP digest.
+
+### Pinning a theme and rolling back
+
+With `THEME_PIN=builtin`, the server loads one operator-reviewed bundle directly
+from `BUILTIN_THEME_DIR`. The supplied image uses `/app/builtin/default`. Keep
+the directory separate from uploaded themes and deny writes by the web process.
+On a standalone test site, use the bundle from the previous section.
+
+```bash
+BUILTIN_THEME_DIR=dist/themes/theme-example/0.1.1 THEME_PIN=builtin THEME_CODE_INSTALL=0 bun run start
+```
+
+The server skips imports from the registry, leaves an empty volume untouched
+and preserves the previous selection. Startup fails if the bundle cannot load
+or ZIP installation is enabled. Administrators can still change settings.
+Switching and previews are disabled. Versions sharing a theme name also share
+its settings. To preserve logos for rollback, avoid reusing installed logo
+field keys for color fields.
+
+Save the reviewed bundle or image separately from the site backup. To roll
+back, restore the previous bundle or clear `THEME_PIN` and restore the old
+`BUILTIN_THEME_DIR`, then restart the server. Check all registered themes and
+files before clearing the pin. A fresh installation without a registry needs
+Default for normal startup.
+
+### Custom theme stores
+
+Add `listThemeSettings(): Promise<Map<string, unknown>>` to custom
+`ThemeStore` implementations and the store returned by `forTransaction`.
+Read all non-localized `theme.settings.*` values in the same transaction,
+including themes outside the registry. Key the map by the theme name without
+the prefix. Preserve the internal `$pinned` array of field names saved while
+pinned. Existing settings without this array are supported. This protects
+hidden colors and media references during rollback. To release a logo, clear
+it in a theme version that exposes its field.
+
 ## Install and test the theme
+
+To test ZIP installation, start a separate staging site with uploads enabled.
+
+```bash
+THEME_PIN= THEME_CODE_INSTALL=1 bun run start
+```
 
 1. Sign in as an administrator and open `/admin/themes`. Click **Upload theme (.zip)**, select `dist/theme-example-0.1.1.zip` and check that the Theme Example card shows `0.1.1`.
 2. Click **Preview**. At `/?theme=theme-example` you should see a Theme Example preview banner. Visit another published page in the same session and verify the banner remains. Open the same preview URL in a private window while signed out. The active site theme should appear without the banner.

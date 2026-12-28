@@ -1,20 +1,53 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { sanitizeSvg } from './svg.ts';
 import type { Storage } from '../storage/storage.ts';
 import multipart from '@fastify/multipart';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ApiError, type ModuleAuth } from '../../../module-kit/src/index.ts';
+import { requestLogFields } from '../../../module-kit/src/logging.ts';
 import { themeNameSchema } from '../../../theme-kit/src/manifest.ts';
 import { defaultArchiveLimits } from './archive.ts';
 import type { ThemeHost } from './host.ts';
+
+type Target = { name: string; version: string };
+
+function logCodeChange(request: FastifyRequest, status: number, target?: Target, sha256?: string) {
+  request.log.info(requestLogFields(request, 'theme.code', {
+    action: request.method === 'POST' ? 'install' : 'remove', status, actorId: request.user?.id ?? null,
+    result: status === 401 || status === 403 ? 'denied' : status >= 400 ? 'failure' : 'success',
+    theme: target?.name ?? null, version: target?.version ?? null, sha256: sha256 ?? null,
+  }));
+}
 
 export async function registerThemeRoutes(app: FastifyInstance, deps: { host: ThemeHost; auth: ModuleAuth; maxBytes?: number; storage: Storage }) {
   await app.register(async (scope) => {
     scope.addHook('onRequest', deps.auth.requirePermission('themes.manage'));
     await scope.register(multipart, { limits: { fileSize: deps.maxBytes ?? defaultArchiveLimits.maxArchiveBytes, files: 1, fields: 0, parts: 1 } });
-    scope.get('/', async () => ({ themes: await deps.host.list() }));
-    scope.post('/', { onRequest: async () => deps.host.assertMutable() }, async (request, reply) => {
+    const started = new WeakSet<FastifyRequest>();
+    const codeChange = {
+      onRequest: [deps.auth.requirePermission('themes.install'), async () => deps.host.assertMutable()],
+      async onResponse(request: FastifyRequest, reply: FastifyReply) {
+        // Authentication, authorization and input parsing can reject a request before the host runs.
+        if (!started.has(request)) logCodeChange(request, reply.statusCode);
+      },
+    };
+    async function runChange<T>(request: FastifyRequest, status: 201 | 204, run: (report: (target: Target) => void) => Promise<T>, sha256?: string) {
+      // The client may disconnect while the host is changing the files and registry.
+      started.add(request);
+      let target: Target | undefined;
+      let result: T;
+      try {
+        result = await run(({ name, version }) => { target = { name, version }; });
+      } catch (error) {
+        logCodeChange(request, error instanceof ApiError ? error.status : 500, target, sha256);
+        throw error;
+      }
+      logCodeChange(request, status, target, sha256);
+      return result;
+    }
+    scope.get('/', async () => ({ themes: await deps.host.list(), pinned: deps.host.pinned }));
+    scope.post('/', codeChange, async (request, reply) => {
       if (!request.isMultipart()) throw new ApiError(400, 'validation_failed', 'Выберите zip-архив темы');
       let buffer: Buffer | undefined;
       try {
@@ -28,7 +61,10 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: { host: Th
         throw error;
       }
       if (!buffer) throw new ApiError(400, 'validation_failed', 'Выберите zip-архив темы');
-      return reply.code(201).send({ theme: await deps.host.install(buffer) });
+      const archive = buffer;
+      const sha256 = createHash('sha256').update(archive).digest('hex');
+      const theme = await runChange(request, 201, report => deps.host.install(archive, report), sha256);
+      return reply.code(201).send({ theme });
     });
     const nameOf = (params: unknown) => {
       const result = themeNameSchema.safeParse((params as { name?: unknown }).name);
@@ -70,8 +106,8 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: { host: Th
       await deps.host.activate(name);
       return { theme: (await deps.host.list()).find((theme) => theme.name === name) };
     });
-    scope.delete('/:name', { onRequest: async () => deps.host.assertMutable() }, async (request, reply) => {
-      await deps.host.remove(nameOf(request.params));
+    scope.delete('/:name', codeChange, async (request, reply) => {
+      await runChange(request, 204, report => deps.host.remove(nameOf(request.params), report));
       return reply.code(204).send();
     });
   }, { prefix: '/api/themes' });

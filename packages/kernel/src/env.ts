@@ -9,6 +9,8 @@ export type RuntimeEnv = {
   publicOrigin: string;
   themesDir: string;
   builtinThemeDir?: string;
+  themePin?: 'builtin';
+  themeCodeInstall: boolean;
   trustProxy: false | number | string[];
   production: boolean;
   htmlCache: boolean;
@@ -128,6 +130,11 @@ export function readRuntimeEnv(env: NodeJS.ProcessEnv = process.env): RuntimeEnv
     throw new Error('MEDIA_MAX_BYTES must be a positive integer');
   }
   const storage = readStorage(env);
+  const themeCodeInstall = readFlag('THEME_CODE_INSTALL', env.THEME_CODE_INSTALL);
+  const themePin = env.THEME_PIN || undefined;
+  if (themePin !== undefined && themePin !== 'builtin') throw new Error('THEME_PIN must be empty or builtin');
+  if (themePin && !env.BUILTIN_THEME_DIR) throw new Error('THEME_PIN=builtin requires BUILTIN_THEME_DIR');
+  if (themePin && themeCodeInstall) throw new Error('THEME_CODE_INSTALL must be off with THEME_PIN');
   const requestTokenSecret = env.REQUEST_TOKEN_SECRET || undefined;
   if (requestTokenSecret) validateRequestTokenSecret(requestTokenSecret);
 
@@ -139,6 +146,8 @@ export function readRuntimeEnv(env: NodeJS.ProcessEnv = process.env): RuntimeEnv
     publicOrigin,
     themesDir: env.THEMES_DIR || 'themes',
     ...(env.BUILTIN_THEME_DIR ? { builtinThemeDir: env.BUILTIN_THEME_DIR } : {}),
+    ...(themePin ? { themePin } : {}),
+    themeCodeInstall,
     trustProxy: readTrustProxy(env.TRUST_PROXY),
     production: env.NODE_ENV === 'production',
     htmlCache: readFlag('HTML_CACHE', env.HTML_CACHE),

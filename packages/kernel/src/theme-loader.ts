@@ -45,6 +45,11 @@ export async function loadTheme(
     await mkdir(resolve(root, '.runtime'), { recursive: true });
     await cp(themeDir, runtimeDir, { recursive: true, errorOnExist: true, force: false });
   }
+  return importThemeBundle(themeDir, manifest, runtimeDir);
+}
+
+export async function importThemeBundle(themeDir: string, manifest: ThemeManifest, runtimeDir?: string): Promise<LoadedTheme> {
+  const { name, version } = manifest;
   const entry = resolve(runtimeDir ?? themeDir, 'server/index.js');
   let imported;
   try { imported = await import(`${pathToFileURL(entry).href}?version=${version}`); }

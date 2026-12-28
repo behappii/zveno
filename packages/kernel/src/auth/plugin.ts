@@ -56,11 +56,11 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
     secure: options.secureCookies,
     maxAge: SESSION_TTL_MS / 1000,
   };
-  const toAuthUser = (user: StoredSession['user']): AuthUser => ({
+  const toAuthUser = (user: StoredSession['user'], createdAt: Date): AuthUser => ({
     id: user.id,
     email: user.email,
     role: user.role,
-    permissions: permissions.forRole(user.role),
+    permissions: Object.freeze(permissions.forRole(user.role, createdAt)),
   });
 
   async function readSession(token: string, reply?: FastifyReply): Promise<AuthUser | null> {
@@ -76,7 +76,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
       await store.extendSession(tokenHash, new Date(next));
       reply.setCookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: Math.floor((next - at) / 1000) });
     }
-    return toAuthUser(session.user);
+    return toAuthUser(session.user, session.createdAt);
   }
 
   // Несколько экземпляров сервера по-прежнему ограничивает общая таблица;
@@ -148,7 +148,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
       }, found);
       if (!issued) return { user: null } as const;
       await store.clearFailures(email, request.ip);
-      return { user: found, token } as const;
+      return { user: found, token, createdAt } as const;
     });
     if ('blocked' in outcome) {
       reply.header('Retry-After', String(outcome.blocked));
@@ -157,7 +157,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
     const { user, token } = outcome;
     if (!user) throw new ApiError(401, 'unauthenticated', 'Неверная почта или пароль');
     reply.setCookie(SESSION_COOKIE, token, cookieOptions);
-    return { user: toAuthUser(user), csrfToken: csrfTokenFor(token) };
+    return { user: toAuthUser(user, outcome.createdAt), csrfToken: csrfTokenFor(token) };
   });
 
   app.post('/api/auth/logout', async (request, reply) => {
@@ -188,7 +188,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
       if (!permissions.has(name)) throw new Error(`Unknown permission: ${name}`);
       return async (request) => {
         if (!request.user) throw new ApiError(401, 'unauthenticated', 'Войдите, чтобы продолжить.');
-        if (!permissions.allows(request.user.role, name)) {
+        if (!request.user.permissions.includes(name)) {
           throw new ApiError(403, 'forbidden', 'Недостаточно прав для этого действия.');
         }
       };

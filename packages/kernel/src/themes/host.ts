@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ApiError, type PublicThemes, type PublicServices } from '../../../module-kit/src/index.ts';
+import { logFields } from '../../../module-kit/src/logging.ts';
 import type { ThemeSettingsValues, TemplateProps } from '../../../theme-kit/src/index.ts';
 import { KeyLock } from '../auth/key-lock.ts';
 import { loadTheme, type LoadedTheme } from '../theme-loader.ts';
@@ -13,8 +14,18 @@ import { extractThemeArchive } from './archive.ts';
 import { assertInstalledThemes, prepareDefaultTheme } from './bootstrap.ts';
 import type { ThemeRecord, ThemeStore } from './store.ts';
 
+type ReportTheme = (target: Pick<ThemeRecord, 'name' | 'version'>) => void;
+
+// Manifest keys cannot start with "$". Keep just the field names so ordinary
+// upgrades can still release removed logos while a pinned version can return.
+function pinFields(raw: unknown) {
+  const keys = (raw as { $pinned?: unknown } | null)?.$pinned;
+  return new Set<string>(Array.isArray(keys)
+    ? keys.filter(key => typeof key === 'string' && /^[a-z][a-zA-Z0-9]{0,31}$/.test(key)) : []);
+}
+
 export type ThemeView = { name: string; version: string; label: string; description: string; accent: string | null; installedAt: string; active: boolean; error: string | null };
-type HostDeps = { root: string; fixed?: LoadedTheme; builtinDir?: string; store: ThemeStore; requiredTemplates: readonly string[]; log: { error(obj: object, msg: string): void }; now?: () => Date; media?: MediaServices; storage?: Storage; siteName?: string; site?: { name: string; locales: readonly string[]; defaultLocale: string }; invalidateHtmlCache?: () => void };
+type HostDeps = { root: string; fixed?: LoadedTheme; builtinDir?: string; store: ThemeStore; requiredTemplates: readonly string[]; log: { error(obj: object): void }; now?: () => Date; media?: MediaServices; storage?: Storage; siteName?: string; site?: { name: string; locales: readonly string[]; defaultLocale: string }; invalidateHtmlCache?: () => void };
 function defaults(theme: LoadedTheme): ThemeSettingsValues {
   return Object.fromEntries(Object.entries(theme.manifest.settings).map(([key, field]) => [key,
     field.type === 'color' ? field.default : { ...field.default, src: `${theme.assetBase}/${field.default.src}`, alt: theme.manifest.label },
@@ -44,7 +55,7 @@ export class ThemeHost {
         await this.initManaged();
       }
       for (const record of await this.records()) await this.clearPendingLogo(record.name);
-      this.cleanupTimer = setInterval(() => { void this.expirePendingLogos().catch((error) => this.deps.log.error({ error }, 'Не удалось очистить временные логотипы')); }, 3_600_000);
+      this.cleanupTimer = setInterval(() => { void this.expirePendingLogos().catch(() => this.deps.log.error(logFields('theme_pending_logo_cleanup_failed'))); }, 3_600_000);
       this.cleanupTimer.unref();
     });
   }
@@ -78,7 +89,7 @@ export class ThemeHost {
           throw new Error(`Не удалось загрузить активную тему ${record.name}@${record.version}`, { cause: error });
         }
         this.errors.set(record.name, 'Не удалось загрузить тему');
-        this.deps.log.error({ error, theme: record.name }, 'Не удалось загрузить тему');
+        this.deps.log.error(logFields('theme_load_failed', { theme: record.name, version: record.version }));
       }
     }
     this.current = (chosen?.name ? this.renderers.get(chosen.name) : undefined) ?? this.renderers.get('default') ?? null;
@@ -88,8 +99,9 @@ export class ThemeHost {
   private async records() {
     return this.fixedRecord ? [this.fixedRecord] : this.deps.store.list();
   }
+  get pinned() { return !!this.deps.fixed; }
   assertMutable() {
-    if (this.deps.fixed) throw new ApiError(403, 'forbidden', 'Темой управляет оператор');
+    if (this.pinned) throw new ApiError(403, 'forbidden', 'Темой управляет оператор');
   }
   private async loadLocalDefault() {
     const versions = (await readdir(join(this.deps.root, 'default'), { withFileTypes: true })).filter((item) => item.isDirectory());
@@ -122,7 +134,7 @@ export class ThemeHost {
   async list() { return (await this.records()).map((record) => this.view(record)); }
   active() { if (!this.current) throw new Error('ThemeHost не инициализирован'); return this.current; }
   loaded(name: string) { return this.renderers.get(name) ?? null; }
-  async install(buffer: Buffer) {
+  async install(buffer: Buffer, report?: ReportTheme) {
     this.assertMutable();
     return this.lock.run('themes', async () => {
       const staging = join(this.deps.root, `.staging-${randomUUID()}`);
@@ -131,6 +143,7 @@ export class ThemeHost {
       let candidate: LoadedTheme | undefined;
       try {
         const manifest = await extractThemeArchive(buffer, staging);
+        report?.(manifest);
         const old = await this.deps.store.get(manifest.name);
         if (old?.version === manifest.version) throw new ApiError(409, 'conflict', `Версия ${manifest.version} уже установлена, поднимите номер версии`);
         const missing = this.deps.requiredTemplates.filter((key) => !manifest.templates.includes(key));
@@ -153,7 +166,7 @@ export class ThemeHost {
         this.deps.invalidateHtmlCache?.();
         if (old) {
           try { await rm(join(this.deps.root, old.name, old.version), { recursive: true, force: true }); }
-          catch (error) { this.deps.log.error({ error, theme: old.name }, 'Не удалось удалить прежнюю версию темы'); }
+          catch { this.deps.log.error(logFields('theme_version_cleanup_failed', { theme: old.name, version: old.version })); }
         }
         return this.view(record);
       } catch (error) {
@@ -182,11 +195,13 @@ export class ThemeHost {
       this.deps.invalidateHtmlCache?.();
     });
   }
-  async remove(name: string) {
+  async remove(name: string, report?: ReportTheme) {
     this.assertMutable();
     await this.lock.run('themes', async () => {
+      const record = await this.deps.store.get(name);
+      if (!record) throw new ApiError(404, 'not_found', 'Тема не найдена');
+      report?.(record);
       if (this.current?.name === name) throw new ApiError(409, 'conflict', 'Активную тему удалить нельзя');
-      if (!await this.deps.store.get(name)) throw new ApiError(404, 'not_found', 'Тема не найдена');
       await this.clearPendingLogo(name);
       await this.cleanupLogos(await this.deps.store.getSetting(`theme.settings.${name}`), {});
       await rm(join(this.deps.root, name), { recursive: true, force: true });
@@ -242,10 +257,30 @@ export class ThemeHost {
           catch { throw new ApiError(400, 'validation_failed', 'SVG-логотип не найден'); }
         }
       }
-      const old = await this.deps.store.getSetting(`theme.settings.${name}`);
+      const old = await this.deps.store.getSetting(`theme.settings.${name}`) as StoredThemeSettings | null;
+      const pinned = pinFields(old);
+      const keep = new Set(pinned);
+      if (this.pinned) {
+        const installed = (await this.deps.store.get(name))?.manifest.settings ?? {};
+        for (const key of Object.keys(installed)) keep.add(key);
+      }
+      // Versions share a settings key. Keep fields unavailable in the current form.
+      for (const key of keep) {
+        if (!old || !Object.hasOwn(old, key)) continue;
+        const value = old[key];
+        if (!Object.hasOwn(values, key)) values[key] = value;
+        else if (value !== null && (typeof value === 'string') !== (theme.manifest.settings[key].type === 'color')) {
+          throw new ApiError(409, 'conflict', 'В другой версии темы это поле имеет другой тип.');
+        }
+      }
+      if (this.pinned) {
+        // A later ZIP may drop shared fields, including unchanged values inherited from an older site.
+        for (const key of Object.keys(theme.manifest.settings)) if (Object.hasOwn(values, key)) pinned.add(key);
+      }
       const mediaIds = Object.values(values).flatMap(value =>
         value && typeof value === 'object' && value.kind === 'media' ? [value.id] : []);
-      await this.deps.store.setSetting(`theme.settings.${name}`, values, mediaIds);
+      const saved = pinned.size ? { ...values, $pinned: [...pinned] } : values;
+      await this.deps.store.setSetting(`theme.settings.${name}`, saved, mediaIds);
       this.settingsRevision++; this.settingsCache.delete(name);
       this.deps.invalidateHtmlCache?.();
       await this.cleanupLogos(old, values);
@@ -288,18 +323,26 @@ export class ThemeHost {
     const retained = new Set(keys(values));
     for (const key of keys(old)) if (!retained.has(key)) {
       try { await this.deps.storage?.delete(key); }
-      catch (error) { this.deps.log.error({ error, key }, 'Не удалось удалить прежний SVG-логотип'); }
+      catch { this.deps.log.error(logFields('theme_logo_cleanup_failed')); }
     }
   }
   async mediaUsage(id: number, transaction?: unknown): Promise<MediaUsage[]> {
     const store = transaction && this.deps.store.forTransaction
       ? this.deps.store.forTransaction(transaction) : this.deps.store;
     const used: MediaUsage[] = [];
-    for (const record of this.fixedRecord ? [this.fixedRecord] : await store.list()) {
-      const raw = await store.getSetting(`theme.settings.${record.name}`);
-      const current = raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([key]) => record.manifest.settings[key]?.type === 'logo')) : null;
-      if (current && typeof current === 'object' && Object.values(current).some((value) => value && typeof value === 'object' && value.kind === 'media' && value.id === id)) {
-        used.push({ label: `Логотип темы ${record.manifest.label}`, href: '/admin/themes' });
+    // Pinned bundles need not be present in the registry. Read all saved settings
+    // through the deletion transaction, including inactive pins.
+    const records = new Map((await store.list()).map(record => [record.name, record]));
+    for (const [name, raw] of await store.listThemeSettings()) {
+      if (!raw || typeof raw !== 'object') continue;
+      const registered = records.get(name);
+      const visible = this.fixedRecord ? (this.fixedRecord.name === name ? this.fixedRecord : null) : registered;
+      const pinned = pinFields(raw);
+      const keys = Object.entries(raw).filter(([, value]) => value?.kind === 'media' && value.id === id).map(([key]) => key);
+      const editable = keys.some(key => visible?.manifest.settings[key]?.type === 'logo');
+      if (editable || keys.some(key => !registered || registered.manifest.settings[key]?.type === 'logo' || pinned.has(key))) {
+        const label = `Логотип темы ${visible?.manifest.label ?? registered?.manifest.label ?? name}`;
+        used.push(editable ? { label, href: '/admin/themes' } : { label });
       }
     }
     return used;

@@ -29,6 +29,8 @@ export async function createTestApp(
   options: {
     locales?: readonly string[];
     themesRoot?: string;
+    themes?: CreateAppOptions['themes'] & { store: MemoryThemeStore };
+    authStore?: MemoryAuthStore;
     public?: CreateAppOptions['public'];
     themeMaxBytes?: number;
     modules?: readonly ModuleDefinition[];
@@ -44,8 +46,8 @@ export async function createTestApp(
 ) {
   passwordHash ??= hashPassword(password);
   const hash = await passwordHash;
-  const store = new MemoryAuthStore();
-  store.users.push(
+  const store = options.authStore ?? new MemoryAuthStore();
+  if (!options.authStore) store.users.push(
     { id: 1, email: 'admin@zveno.local', passwordHash: hash, role: 'admin' },
     { id: 2, email: 'editor@zveno.local', passwordHash: hash, role: 'editor' },
     { id: 3, email: 'author@zveno.local', passwordHash: hash, role: 'author' },
@@ -68,7 +70,7 @@ export async function createTestApp(
     {
       realtimeConnectionQuota: options.realtimeConnectionQuota,
       public: options.public,
-      themes: options.themesRoot ? { root: options.themesRoot, store: new MemoryThemeStore(), maxBytes: options.themeMaxBytes } : undefined,
+      themes: options.themes ?? (options.themesRoot ? { root: options.themesRoot, store: new MemoryThemeStore(), maxBytes: options.themeMaxBytes } : undefined),
       authStore: store,
       settingsStore: new MemorySettingsStore(),
       logger: options.logger ?? false,
@@ -99,7 +101,7 @@ export async function createTestApp(
     assert.equal(response.statusCode, 200, response.body);
     const cookie = response.cookies.find((item) => item.name === 'zveno_session');
     assert.ok(cookie, 'session cookie');
-    const body = response.json() as { user: { id: number; role: string }; csrfToken: string };
+    const body = response.json() as { user: { id: number; role: string; permissions: string[] }; csrfToken: string };
     return {
       token: cookie.value,
       user: body.user,
