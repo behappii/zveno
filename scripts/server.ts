@@ -5,6 +5,8 @@ import { logFields } from '@zveno/module-kit/logging';
 import { siteConfig } from '../site.config.ts';
 
 let failureEvent = 'server_configuration_failed';
+const devLauncher = process.env.NODE_ENV === 'development' && process.connected;
+
 async function start() {
   const runtimeEnv = readRuntimeEnv();
   failureEvent = 'server_theme_bootstrap_failed';
@@ -34,9 +36,13 @@ async function start() {
   failureEvent = 'server_listen_failed';
   await app.listen({ host: runtimeEnv.host, port: runtimeEnv.port });
   app.log.info(logFields('server_started'));
+  if (devLauncher) process.send?.('server_started');
 }
 
-await start().catch(() => {
+await start().catch((error: NodeJS.ErrnoException) => {
+  if (devLauncher && failureEvent === 'server_listen_failed' && error?.code === 'EADDRINUSE') {
+    process.send?.('server_port_in_use');
+  }
   console.error(JSON.stringify(logFields(failureEvent)));
   process.exit(1);
 });

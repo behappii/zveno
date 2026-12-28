@@ -2,6 +2,7 @@ import defaultManifest from '../packages/theme-default/theme.json' with { type: 
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,6 +11,17 @@ import test, { type TestContext } from 'node:test';
 const packagePath = resolve('package.json');
 const devPath = resolve('scripts/dev.ts');
 const seedPath = resolve('scripts/seed.ts');
+
+async function listenOnLoopback() {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  return { server, port: String(address.port) };
+}
 
 async function fixture(t: TestContext) {
   const cwd = await mkdtemp(join(tmpdir(), 'zveno-dev-start-'));
@@ -66,6 +78,11 @@ esac
       for (const asset of [process.env.BUILTIN_THEME_DIR, 'dist/admin/index.html', 'dist/islands/manifest.json']) {
         if (!existsSync(asset)) process.exit(22);
       }
+      if (process.env.PORT_TAKEN_DURING_BUILD) {
+        process.send?.('server_port_in_use');
+        process.exit(1);
+      }
+      process.send?.('server_started');
     `,
   };
   for (const [step, code] of Object.entries(steps)) {
@@ -89,11 +106,14 @@ ${code}
 `);
   }
 
+  const { server, port } = await listenOnLoopback();
+  await new Promise<void>(resolve => server.close(() => resolve()));
   const childEnv = (env: NodeJS.ProcessEnv) => ({
-    PATH: bin + ':/usr/bin:/bin', FOREIGN_CONTAINER: '', ORPHAN_VOLUME: '', DOCKER_ENDPOINT: 'unix:///var/run/docker.sock', ...env,
+    PATH: bin + ':/usr/bin:/bin', FOREIGN_CONTAINER: '', ORPHAN_VOLUME: '', DOCKER_ENDPOINT: 'unix:///var/run/docker.sock', PORT: port, ...env,
   });
   return {
     cwd,
+    port,
     envFile,
     run(args: string[] = [], env: NodeJS.ProcessEnv = {}) {
       const result = spawnSync(process.execPath, ['run', 'dev', ...args], {
@@ -129,6 +149,35 @@ ${code}
   };
 }
 
+test('dev detects an occupied HTTP port before writing .env, building or touching the database', async t => {
+  const f = await fixture(t);
+  const { server, port } = await listenOnLoopback();
+  t.after(() => { server.close(); });
+  const result = f.run([], { PORT: port });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, new RegExp('port ' + port + '.*already in use', 'i'));
+  assert.match(result.output, /Ctrl\+C/);
+  assert.doesNotMatch(result.output, /Admin:|Demo login:/);
+  await assert.rejects(f.calls(), { code: 'ENOENT' });
+  await assert.rejects(stat(f.envFile), { code: 'ENOENT' });
+});
+
+test('dev does not announce the admin panel or demo login if the server fails to start', async t => {
+  const f = await fixture(t);
+  const result = f.run([], { FAIL_STEP: 'server' });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /server failed/);
+  assert.doesNotMatch(result.output, /Admin:|Demo login:/);
+});
+
+test('dev still explains a port conflict if another process starts during the build', async t => {
+  const f = await fixture(t);
+  const result = f.run([], { PORT_TAKEN_DURING_BUILD: '1' });
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, new RegExp('port ' + f.port + '.*already in use', 'i'));
+  assert.doesNotMatch(result.output, /Admin:|Demo login:/);
+});
+
 test('dev builds a fresh checkout, creates private stable credentials, migrates, seeds and starts', async t => {
   const f = await fixture(t);
   const first = f.run();
@@ -139,7 +188,7 @@ test('dev builds a fresh checkout, creates private stable credentials, migrates,
   assert.equal(secrets.length, 3);
   assert.equal(new Set(secrets.map(([, , secret]) => secret)).size, 3);
   for (const [, , secret] of secrets) assert.equal(first.output.includes(secret), false);
-  assert.match(first.output, /http:\/\/127\.0\.0\.1:3000\/admin/);
+  assert.ok(first.output.includes('http://127.0.0.1:' + f.port + '/admin'));
   assert.match(first.output, /admin@zveno\.local/);
   assert.match(first.output, /DEV_SEED_PASSWORD.*\.env|\.env.*DEV_SEED_PASSWORD/);
 

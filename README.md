@@ -54,6 +54,10 @@ restart `bun run dev`. When the version and setting definitions match, the serve
 fresh build from `dist` and preserves the installed copy. Explicitly
 setting `BUILTIN_THEME_DIR` disables this override.
 
+Before restarting, press `Ctrl+C` in the terminal running `bun run dev`.
+If the HTTP port is busy, the command stops before building or migrating.
+The admin URL appears once the server starts listening.
+
 Keep the same Compose project and `.env` when restarting. `dev` reuses
 the password and port from an existing local `DATABASE_URL`. If
 `POSTGRES_PASSWORD` or `POSTGRES_PORT` is set as well, it must agree

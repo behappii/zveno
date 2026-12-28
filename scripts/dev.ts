@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { MIN_PASSWORD_LENGTH } from '@zveno/kernel/auth/passwords';
 import { readRuntimeEnv } from '@zveno/kernel/env';
@@ -10,10 +11,32 @@ import { readDevConfig, saveDevEnv } from './lib/dev-env.ts';
 const composeFile = 'docker-compose.yml';
 const interrupted = Symbol('Development startup interrupted');
 
-async function run(command: string, args: string[], env: NodeJS.ProcessEnv, step: string) {
+function portInUse(port: number) {
+  return `HTTP port ${port} is already in use. If Zveno is running, press Ctrl+C in its terminal before restarting.`;
+}
+
+async function checkDevPort(host: string, port: number) {
+  // The actual server still has to bind after the build and migrations.
+  await new Promise<void>((resolve, reject) => {
+    const probe = createServer(socket => socket.destroy());
+    probe.once('error', (error: NodeJS.ErrnoException) => {
+      reject(new Error(error.code === 'EADDRINUSE'
+        ? portInUse(port)
+        : `Cannot listen on HTTP port ${port}. Check HOST and PORT.`));
+    });
+    probe.listen({ host, port, exclusive: true }, () => {
+      probe.close(error => error ? reject(error) : resolve());
+    });
+  });
+}
+
+async function run(command: string, args: string[], env: NodeJS.ProcessEnv, step: string, onMessage?: (message: unknown) => void) {
   // Forward a terminal signal to the active step once, including its subprocesses.
   const detached = process.platform !== 'win32';
-  const child = spawn(command, args, { stdio: 'inherit', env, detached });
+  const child = spawn(command, args, {
+    stdio: onMessage ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit', env, detached,
+  });
+  if (onMessage) child.once('message', onMessage);
   let stopping = false;
   const stop = () => {
     if (stopping) return;
@@ -61,6 +84,7 @@ async function startDev() {
   await assertSeparateBuildPaths(outputs, themeRoots.flatMap(root => [root, resolve(root, defaultTheme.name, defaultTheme.version)]));
   if (runtime.builtinThemeDir) await assertSeparateBuildPaths(outputs, [resolve(runtime.builtinThemeDir)], 'the configured built-in theme');
   if (runtime.storage.kind === 'disk') await assertSeparateBuildPaths(outputs, [resolve(runtime.storage.uploadsDir)], 'media storage');
+  await checkDevPort(runtime.host, runtime.port);
 
   const composeEnv = postgres && localDockerEnv({
     ...process.env,
@@ -95,11 +119,16 @@ async function startDev() {
 
   const useDevDefault = !env.BUILTIN_THEME_DIR;
   env.BUILTIN_THEME_DIR ||= output;
-  console.log('Admin: ' + runtime.publicOrigin + '/admin');
-  if (seed && env.DEV_SEED_PASSWORD) {
-    console.log('Demo login: admin@zveno.local. Password: DEV_SEED_PASSWORD from the environment, or .env by default.');
-  }
-  await script('server', ...(useDevDefault ? ['--dev-default'] : []));
+  const serverArgs = ['--no-env-file', 'scripts/server.ts'];
+  if (useDevDefault) serverArgs.push('--dev-default');
+  await run(process.execPath, serverArgs, env, 'server', message => {
+    if (message === 'server_port_in_use') console.error(portInUse(runtime.port));
+    if (message !== 'server_started') return;
+    console.log('Admin: ' + runtime.publicOrigin + '/admin');
+    if (seed && env.DEV_SEED_PASSWORD) {
+      console.log('Demo login: admin@zveno.local. Password: DEV_SEED_PASSWORD from the environment, or .env by default.');
+    }
+  });
 }
 
 await startDev().catch((error: unknown) => {
