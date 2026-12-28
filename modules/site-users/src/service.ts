@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify';
 import { normalizeEmail } from '../../../packages/db/src/users.ts';
-import { ApiError, type ModuleContext } from '../../../packages/module-kit/src/index.ts';
+import { ApiError, type ModuleContext } from '@zveno/module-kit';
 import type { SiteUser, SiteUsersStore } from './store.ts';
 
 export const SITE_SESSION_COOKIE = 'zveno_site_session';

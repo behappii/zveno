@@ -13,7 +13,7 @@
     "bun": "1.5.0"
   },
   "scripts": {
-    "dev": "bun run theme:build && bun run admin:build && bun run islands:build && bun scripts/dev.ts",
+    "dev": "bun scripts/dev.ts",
     "start": "bun scripts/server.ts",
     "db:migrate": "bun scripts/migrate.ts",
     "db:seed": "bun scripts/seed.ts",
@@ -28,7 +28,7 @@
     "forms:purge": "bun scripts/purge-submissions.ts",
     "test:media-db": "TEST_MEDIA_DB=1 bun test --isolate --timeout 30000 tests/media-db.test.ts",
     "test:auth-db": "TEST_AUTH_DB=1 bun test --isolate --timeout 30000 tests/auth-db.test.ts",
-    "test:cms-db": "TEST_CMS_DB=1 bun test --isolate --timeout 60000 tests/cms-full-db.test.ts tests/form-retention.test.ts",
+    "test:cms-db": "TEST_CMS_DB=1 bun test --isolate --timeout 60000 tests/cms-full-db.test.ts tests/form-retention.test.ts tests/cms-archive-db.test.ts tests/transfer-estimate.test.ts",
     "test:s3": "TEST_S3=1 bun test --isolate --timeout 30000 tests/storage-s3.test.ts",
     "svelte:check": "bun run --bun svelte-check --tsconfig ./tsconfig.svelte.json",
     "typecheck": "bun run --bun tsc --noEmit",

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import type { ModuleContext } from '../../../packages/module-kit/src/index.ts';
+import type { ModuleContext } from '@zveno/module-kit';
 import { SITE_AUTH_BODY_LIMIT, loginBody, registerBody, siteCookieOptions } from './http.ts';
 import {
   SITE_SESSION_COOKIE,

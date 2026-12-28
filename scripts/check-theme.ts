@@ -39,7 +39,7 @@ function overlaps(first: string, second: string) {
   return containsPath(first, second) || containsPath(second, first);
 }
 
-async function assertSeparateBuildPaths(outputs: string[], installedPaths: string[]) {
+export async function assertSeparateBuildPaths(outputs: string[], installedPaths: string[]) {
   const installed = await Promise.all(installedPaths.map(async (path) => ({ path, canonical: await canonicalPath(path) })));
   for (const output of outputs) {
     const canonical = await canonicalPath(output);

@@ -9,6 +9,7 @@ import {
 import {
   assertEmptyDirectory, assertSeparatePaths, checkDirectory, copyFileStream, inspectPath, measureFile, openReadStream,
 } from './lib/site-transfer/files.ts';
+import { estimateInventory } from './lib/site-transfer/estimate.ts';
 import { exportObjects, exportThemes, readObjectInventory } from './lib/site-transfer/inventory.ts';
 import {
   BundleFiles, DUMP_FILE, readManifest, verifyBundle, writeManifest, type Manifest,
@@ -22,6 +23,22 @@ function transferSettings(bundle: string) {
   assertSeparatePaths(uploads ? [bundle, themes, uploads] : [bundle, themes]);
   if (env.builtinThemeDir) assertSeparatePaths([bundle, resolve(env.builtinThemeDir)]);
   return { env, themes, uploads, storage: createStorage(env.storage) };
+}
+
+// A live inventory cannot replace the final checks on a quiescent export.
+export async function estimateSite() {
+  const env = readRuntimeEnv();
+  const build = await inspectBuild();
+  const database = await openTransferDatabase(env.databaseUrl);
+  try {
+    const migrations = await readMigrations(database.client);
+    assertMigrationJournal(migrations, build.migrationIds);
+    const [db] = await database.client<{ bytes: string }[]>`SELECT pg_database_size(current_database())::text AS bytes`;
+    const report = await estimateInventory(database.db, {
+      version: 1, ...build.metadata, postgresVersion: database.version, migrations,
+    }, resolve(env.themesDir));
+    return { ...report, databaseBytesOnDisk: Number(db.bytes) };
+  } finally { await database.close(); }
 }
 
 export async function exportSite(directory: string) {

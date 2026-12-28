@@ -55,7 +55,7 @@ export type CreateAppOptions = {
   configureServer?: (app: FastifyInstance) => void;
   requestRateLimitStore?: RequestRateLimitStore;
   settingsStore?: SettingsStore;
-  themes?: { root: string; fixed?: LoadedTheme; builtinDir?: string; store?: ThemeStore; maxBytes?: number; allowCodeInstall?: boolean };
+  themes?: { root: string; fixed?: LoadedTheme; devDefault?: LoadedTheme; builtinDir?: string; store?: ThemeStore; maxBytes?: number; allowCodeInstall?: boolean };
   public?: PublicServices;
   theme?: LoadedTheme;
   /** Separate IP counters and connection budget for this app within the process limit. */
@@ -199,6 +199,7 @@ export async function createApp(
   const themeHost = options.themes ? new ThemeHost({
     root: options.themes.root,
     fixed: options.themes.fixed,
+    devDefault: env.production ? undefined : options.themes.devDefault,
     builtinDir: options.themes.builtinDir,
     store: options.themes.store ?? new PostgresThemeStore(database.db),
     requiredTemplates: registry.modules.flatMap((module) => Object.keys(module.templates ?? {}).map((key) => `${module.name}/${key}`)),

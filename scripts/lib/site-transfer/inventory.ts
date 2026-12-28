@@ -32,14 +32,14 @@ export async function readObjectInventory(db: Database) {
       throw new Error(`Inconsistent stored object metadata for ${file.key}.`);
     }
     if (existing?.size === undefined) objects.set(file.key, file);
-    if (objects.size >= MAX_FILES) throw new Error('Transfer contains too many files.');
+    if (objects.size >= MAX_FILES) throw new Error(`Transfer exceeds ${MAX_FILES} files including the dump.`);
   };
 
   const records = await db.select({ id: media.id, deleting: media.deleting, key: media.key, mime: media.mime, size: media.size, variants: media.variants })
     .from(media).orderBy(asc(media.id)).limit(MAX_FILES).catch(() => {
       throw new Error('Could not read the source media catalog.');
     });
-  if (records.length === MAX_FILES) throw new Error('Transfer contains too many files.');
+  if (records.length === MAX_FILES) throw new Error(`Transfer exceeds ${MAX_FILES} files including the dump.`);
   for (const row of records) {
     if (row.deleting) throw new Error(`Retry removal of media #${row.id} before exporting the site.`);
     add({ key: row.key, contentType: row.mime, size: row.size });
@@ -85,7 +85,7 @@ export async function exportObjects(files: BundleFiles, storage: Storage, object
   }
 }
 
-export async function exportThemes(files: BundleFiles, db: Database, root: string) {
+export async function* themeFiles(db: Database, root: string) {
   const records = await new PostgresThemeStore(db).list().catch(() => {
     throw new Error('Could not read the source theme catalog.');
   });
@@ -104,8 +104,12 @@ export async function exportThemes(files: BundleFiles, db: Database, root: strin
     }
     const assets = await inspectPath(join(root, directory, 'assets'));
     if (assets && !assets.isDirectory()) throw new Error(`Invalid assets directory for ${name}@${version}.`);
-    for await (const path of walkFiles(root, directory)) {
-      await files.copy(`themes/${path}`, () => openReadStream(join(root, path)));
-    }
+    yield* walkFiles(root, directory);
+  }
+}
+
+export async function exportThemes(files: BundleFiles, db: Database, root: string) {
+  for await (const path of themeFiles(db, root)) {
+    await files.copy(`themes/${path}`, () => openReadStream(join(root, path)));
   }
 }

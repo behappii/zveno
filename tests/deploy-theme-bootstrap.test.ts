@@ -290,3 +290,40 @@ test('a pinned color field cannot silently replace an installed logo under the s
   assert.deepEqual(await store.getSetting('theme.settings.default'), saved);
   assert.equal((await host.mediaUsage(21)).length, 1);
 });
+
+test('a local dev build refreshes the matching Default renderer without overwriting installed assets', async t => {
+  const { root, builtinDir, store, makeHost } = await setup(t);
+  const first = makeHost();
+  await first.init();
+  await first.close();
+  const installed = join(root, 'default/7.0.0/assets/probe.css');
+  await writeFile(installed, 'installed locally');
+  await writeTheme(builtinDir, 'default', '7.0.0', 'edited in sources');
+  await writeFile(join(builtinDir, 'server/index.js'), 'export function render() { return { head: "", body: "edited" }; }');
+  const env = readRuntimeEnv({ THEMES_DIR: root, BUILTIN_THEME_DIR: builtinDir, NODE_ENV: 'development' });
+  const dev = new ThemeHost({ ...await startupThemes(env, true), store, requiredTemplates: manifest.templates, log: { error() {} } });
+  t.after(() => dev.close());
+  await dev.init();
+  assert.equal(await readFile(join(dev.active().assetsDir, 'probe.css'), 'utf8'), 'edited in sources');
+  const render = await dev.publicThemes().forRequest({} as never);
+  assert.equal((await render.render('cms/page', {})).body, 'edited');
+  assert.equal(await readFile(installed, 'utf8'), 'installed locally');
+  const production = await startupThemes({ ...env, production: true }, true);
+  assert.ok(!('devDefault' in production && production.devDefault));
+});
+
+test('dev keeps the installed Default when the local settings schema differs', async t => {
+  const { root, builtinDir, store, makeHost } = await setup(t);
+  const first = makeHost();
+  await first.init();
+  await first.close();
+  const path = join(builtinDir, 'theme.json');
+  const changed = JSON.parse(await readFile(path, 'utf8'));
+  changed.settings = {};
+  await writeFile(path, JSON.stringify(changed));
+  const env = readRuntimeEnv({ THEMES_DIR: root, BUILTIN_THEME_DIR: builtinDir });
+  const dev = new ThemeHost({ ...await startupThemes(env, true), store, requiredTemplates: manifest.templates, log: { error() {} } });
+  t.after(() => dev.close());
+  await dev.init();
+  assert.deepEqual(dev.active().manifest.settings, manifest.settings);
+});

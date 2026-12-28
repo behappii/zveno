@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { resolveThemeSettings, validateThemeSettings, svgBelongs, type StoredThemeSettings } from './settings.ts';
 import type { MediaServices, MediaUsage } from '../../../module-kit/src/index.ts';
 import type { Storage } from '../storage/storage.ts';
@@ -25,7 +26,7 @@ function pinFields(raw: unknown) {
 }
 
 export type ThemeView = { name: string; version: string; label: string; description: string; accent: string | null; installedAt: string; active: boolean; error: string | null };
-type HostDeps = { root: string; fixed?: LoadedTheme; builtinDir?: string; store: ThemeStore; requiredTemplates: readonly string[]; log: { error(obj: object): void }; now?: () => Date; media?: MediaServices; storage?: Storage; siteName?: string; site?: { name: string; locales: readonly string[]; defaultLocale: string }; invalidateHtmlCache?: () => void };
+type HostDeps = { root: string; fixed?: LoadedTheme; devDefault?: LoadedTheme; builtinDir?: string; store: ThemeStore; requiredTemplates: readonly string[]; log: { error(obj: object): void }; now?: () => Date; media?: MediaServices; storage?: Storage; siteName?: string; site?: { name: string; locales: readonly string[]; defaultLocale: string }; invalidateHtmlCache?: () => void };
 function defaults(theme: LoadedTheme): ThemeSettingsValues {
   return Object.fromEntries(Object.entries(theme.manifest.settings).map(([key, field]) => [key,
     field.type === 'color' ? field.default : { ...field.default, src: `${theme.assetBase}/${field.default.src}`, alt: theme.manifest.label },
@@ -80,7 +81,10 @@ export class ThemeHost {
     }
     for (const record of records) {
       try {
-        const theme = await loadTheme(record.name, record.version, this.deps.root, randomUUID());
+        const local = this.deps.devDefault;
+        const theme = local && record.name === local.name && record.version === local.version
+          && isDeepStrictEqual(record.manifest.settings, local.manifest.settings)
+          ? local : await loadTheme(record.name, record.version, this.deps.root, randomUUID());
         if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
         await this.probe(theme);
         this.renderers.set(record.name, theme);

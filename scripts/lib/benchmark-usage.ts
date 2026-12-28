@@ -26,3 +26,21 @@ export function benchmarkPostIndices(size: number) {
   const count = size === 200 ? size : 20;
   return Array.from({ length: count }, (_, i) => Math.round(i * (size - 1) / (count - 1)));
 }
+
+export function baselineTarget(raw: string, posts: number) {
+  const url = new URL(raw);
+  if (!['postgres:', 'postgresql:'].includes(url.protocol) || !['localhost', '127.0.0.1'].includes(url.hostname)
+    || url.search || url.hash || ![1000, 10000].includes(posts) || url.pathname !== '/zveno_bench_' + posts) {
+    throw new Error('Use an isolated local zveno_bench_1000 or zveno_bench_10000 database matching BENCH_POSTS');
+  }
+  return posts;
+}
+
+type Counts = { calls: number; rows: number };
+
+export function sqlDelta(before: Counts, after: Counts) {
+  const calls = after.calls - before.calls;
+  const rows = after.rows - before.rows;
+  if (calls < 0 || rows < 0) throw new Error('PostgreSQL counters changed unexpectedly');
+  return { calls, rows };
+}

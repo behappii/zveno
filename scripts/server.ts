@@ -8,7 +8,7 @@ let failureEvent = 'server_configuration_failed';
 async function start() {
   const runtimeEnv = readRuntimeEnv();
   failureEvent = 'server_theme_bootstrap_failed';
-  const themes = await startupThemes(runtimeEnv);
+  const themes = await startupThemes(runtimeEnv, process.env.NODE_ENV === 'development' && process.argv[2] === '--dev-default');
   failureEvent = 'server_initialization_failed';
   const { app } = await createApp(siteConfig, {
     themes,

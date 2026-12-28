@@ -8,7 +8,7 @@ import { createDb } from '../../packages/db/src/index.ts';
 import { entries } from '../../modules/cms/src/schema.ts';
 import { seedEntries } from './seed-entries.ts';
 import { seedSettings } from './seed-settings.ts';
-import { benchmarkPostIndices, parseUsage, summarizeUsage } from './benchmark-usage.ts';
+import { benchmarkPostIndices, parseUsage, sqlDelta, summarizeUsage } from './benchmark-usage.ts';
 
 const size = Number(process.env.BENCH_POSTS ?? 200);
 const indices = new Set(benchmarkPostIndices(size));
@@ -106,7 +106,7 @@ async function verify(route, get) {
   assert(html === route.html, 'Unexpected HTML for ' + route.path);
 }
 
-async function traffic(get, duration, record) {
+async function traffic(get, duration, clients, record) {
   const start = performance.now();
   let next = 0;
   let error;
@@ -127,17 +127,77 @@ async function traffic(get, duration, record) {
       error = cause;
     }
   }
-  await Promise.all(Array.from({ length: 16 }, client));
+  await Promise.all(Array.from({ length: clients }, client));
   if (error) throw error;
 }
 
-export async function concurrent(get, pid, mode, round) {
+function stats(list) {
+  list.sort((a, b) => a - b);
+  const at = p => list[Math.ceil(list.length * p / 100) - 1];
+  return { count: list.length, p50: at(50), p95: at(95), p99: at(99) };
+}
+
+// Two identical crawls in a fresh process. Only the repeated crawl can hit
+// the HTML cache. This measures first visits, not a cold PostgreSQL buffer pool.
+async function crawl(get, pid, clients, readyMs, snapshot) {
+  const routes = [archive, ...posts.flatMap((post, index) => [post, pages[index]])];
+  for (const pass of ['cold', 'repeat']) {
+    const before = await snapshot();
+    let next = 0;
+    const timings = [];
+    async function client() {
+      while (next < routes.length) {
+        const route = routes[next++];
+        const start = performance.now();
+        await verify(route, get);
+        timings.push({ path: route.path, ms: performance.now() - start });
+      }
+    }
+    await Promise.all(Array.from({ length: clients }, client));
+    const sql = sqlDelta(before, await snapshot());
+    console.log(JSON.stringify({ pass, clients, size, readyMs, sql, rssEnd: usage(pid).mib,
+      ...stats(timings.map(row => row.ms)), timings }));
+  }
+}
+
+// One database per test server. Never reset shared PostgreSQL counters.
+export async function measureBaseline(get, pid, mode, clients, readyMs, url, cold) {
+  const sql = postgres(url, { max: 1 });
+  async function snapshot() {
+    const [row] = await sql`SELECT coalesce(sum(calls), 0)::float8 AS calls, coalesce(sum(rows), 0)::float8 AS rows
+      FROM pg_stat_statements
+      WHERE dbid = (SELECT oid FROM pg_database WHERE datname = current_database())
+        AND toplevel AND query NOT LIKE '%pg_stat_statements%'`;
+    return row;
+  }
+  try {
+    if (cold) return await crawl(get, pid, clients, readyMs, snapshot);
+    const probes = [];
+    for (const route of [pages[0], posts[0], archive]) {
+      const probe = { path: route.path };
+      for (const pass of ['first', 'repeat']) {
+        const before = await snapshot();
+        const html = await get(route.path);
+        probe[pass] = sqlDelta(before, await snapshot());
+        probe.bytes = Buffer.byteLength(html);
+      }
+      probes.push(probe);
+    }
+    console.log(JSON.stringify({ mode, clients, size, readyMs, probes }));
+    return await concurrent(get, pid, mode, 1, clients, snapshot);
+  } finally {
+    await sql.end();
+  }
+}
+
+export async function concurrent(get, pid, mode, round, clients = 16, snapshot) {
   for (const route of [...pages, ...posts, archive]) await verify(route, get);
   const hash = createHash('sha256');
   for (const route of [...pages, ...posts, archive]) hash.update(route.html).update('\0');
   console.log(JSON.stringify({ mode, round, size, verified: pages.length + posts.length + 1,
     archiveBytes: Buffer.byteLength(archive.html), sha256: hash.digest('hex') }));
-  await traffic(get, 30000);
+  await traffic(get, 30000, clients);
+  const before = await snapshot?.();
   const samples = [usage(pid)];
   const all = [];
   const times = { page: [], post: [], archive: [] };
@@ -148,7 +208,7 @@ export async function concurrent(get, pid, mode, round) {
     catch (error) { sampleError = error; }
   }, 1000);
   try {
-    await traffic(get, 90000, (kind, ms) => {
+    await traffic(get, 90000, clients, (kind, ms) => {
       if (sampleError) throw sampleError;
       times[kind].push(ms);
       all.push(ms);
@@ -158,14 +218,10 @@ export async function concurrent(get, pid, mode, round) {
   }
   const elapsed = performance.now() - start;
   samples.push(usage(pid));
-  function stats(list) {
-    list.sort((a, b) => a - b);
-    const at = p => list[Math.ceil(list.length * p / 100) - 1];
-    return { count: list.length, p50: at(50), p95: at(95), p99: at(99) };
-  }
   const { count, ...latency } = stats(all);
+  const sql = snapshot ? sqlDelta(before, await snapshot()) : undefined;
   const metrics = { rps: count * 1000 / elapsed, ...latency, ...summarizeUsage(samples, elapsed, count) };
-  console.log(JSON.stringify({ mode, round, elapsed, count, ...metrics, samples: samples.length,
+  console.log(JSON.stringify({ mode, round, size, clients, elapsed, count, sql, ...metrics, samples: samples.length,
     page: stats(times.page), post: stats(times.post), archive: stats(times.archive) }));
   return metrics;
 }

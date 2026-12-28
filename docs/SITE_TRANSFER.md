@@ -2,6 +2,28 @@
 
 **English** · [Русский](SITE_TRANSFER.ru.md)
 
+## Estimate before downtime
+
+Run `bun run cms export --estimate` on the live source with the operator
+configuration. In Compose, use the same transfer service and variables as
+for export. The command reads the PostgreSQL catalog and installed themes.
+It creates no dump and downloads no S3 objects.
+
+The JSON field `files` counts the dump, distinct media objects and logos
+(`objects`), and theme files (`themeFiles`). Exceeding 100,000 files exits
+with status 1 and a message on stderr. If `manifestBytesUpperBound` exceeds
+32 MiB, the command prints JSON with `fits: false` and exits with status 1.
+The bound reserves space for the digits of unknown sizes.
+
+`knownFileBytes` includes theme files and object sizes recorded in the
+catalog. `unknownObjectSizes` counts objects with missing sizes.
+`databaseBytesOnDisk` measures physical database storage. Compressed dump
+size and disk space needs depend on the data. The `fits` flag concerns
+format limits only. Repeat the estimate if the site changes. The final
+export checks the limits and actual files again.
+
+## Prepare the transfer
+
 Stop the source and destination apps for the entire transfer. Stop jobs and
 operator commands that write to PostgreSQL, the media library or the themes
 directory. Only one operator should work on the destination until verification

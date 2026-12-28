@@ -38,7 +38,7 @@ COPY packages/block-kit/ ./packages/block-kit/
 COPY packages/kernel/ ./packages/kernel/
 COPY packages/module-kit/ ./packages/module-kit/
 COPY packages/theme-kit/ ./packages/theme-kit/
-COPY modules/ ./modules/
+COPY --from=production-deps /app/modules/ ./modules/
 COPY examples/real-estate/ ./examples/real-estate/
 COPY design/system/tokens.css design/system/zveno.css ./design/system/
 COPY design/fonts.css ./design/

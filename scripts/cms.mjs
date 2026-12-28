@@ -6,6 +6,7 @@ const usage = [
   '  cms migrate',
   '  cms theme build [<theme-dir>] [--install]',
   '  cms user <create|password|role> …',
+  '  cms export --estimate',
   '  cms export <directory>',
   '  cms import <directory> (--check | --apply)',
 ].join('\n');
@@ -23,6 +24,11 @@ try {
   } else if (command === 'user') {
     const { runUserCommand } = await import('./user.ts');
     await runUserCommand(args);
+  } else if (command === 'export' && args.length === 1 && args[0] === '--estimate') {
+    const { estimateSite } = await import('./site-transfer.ts');
+    const report = await estimateSite();
+    console.log(JSON.stringify(report, null, 2));
+    if (!report.fits) process.exitCode = 1;
   } else if (command === 'export' && args.length === 1 && args[0] && !args[0].startsWith('-')) {
     const { exportSite } = await import('./site-transfer.ts');
     await exportSite(args[0]);

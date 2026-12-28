@@ -4,6 +4,15 @@ import type { EntryRecord } from '../entries/store.ts';
 import { isReservedServicePath, publicPath } from '../paths.ts';
 
 export type PublicStoreConfig = { locales: readonly string[]; defaultLocale: string; types?: readonly string[] };
+export type ArchiveCard = Pick<ContentEntry, 'id' | 'type' | 'locale' | 'translationGroup' | 'slug' | 'title' | 'data'> & {
+  publishedAt: Date | null;
+};
+export type ArchivePage = {
+  items: ArchiveCard[];
+  total: number;
+  translations: { group: string; locale: string }[];
+};
+
 export interface PublicContentStore {
   find(path: string): Promise<PublishedSeoEntry | null>;
   resolveRedirect(path: string): Promise<import('../redirects/store.ts').ResolvedRedirect | null>;

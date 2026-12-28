@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFile, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test, { type TestContext } from 'node:test';
+
+async function fixture(t: TestContext) {
+  const cwd = await mkdtemp(join(tmpdir(), 'zveno-prod-'));
+  t.after(() => rm(cwd, { force: true, recursive: true }));
+  const file = join(cwd, '.env.deploy');
+  await copyFile('.env.deploy.example', file + '.example');
+  const config = {
+    services: {
+      postgres: { environment: { POSTGRES_PASSWORD: 'private-original' } },
+      operator: { environment: { PGPASSWORD: 'b'.repeat(64) } },
+      app: { image: 'zveno:test', environment: {
+        DATABASE_URL: 'postgres://zveno_app@postgres:5432/zveno', PGPASSWORD: 'c'.repeat(64),
+        PUBLIC_ORIGIN: 'https://site.test', REQUEST_TOKEN_SECRET: 'd'.repeat(64), STORAGE: 'disk',
+      } },
+    },
+  };
+  await writeFile(join(cwd, 'docker'), `#!/bin/sh
+echo "$*" >> calls
+test -z "$POSTGRES_PASSWORD$PUBLIC_ORIGIN$DATABASE_URL$COMPOSE_FILE" || exit 23
+case "$*" in
+  *"config --format json") cat config ;;
+  *"cms migrate") test ! -f fail ;;
+  *"user create"*) read -r password && test "$password" = "private-stdin" ;;
+esac
+`, { mode: 0o700 });
+  function run(...args: string[]) {
+    const result = spawnSync(process.execPath, ['--no-env-file', resolve('scripts/prod.ts'), ...args], {
+      cwd, env: { PATH: cwd + ':/usr/bin:/bin', POSTGRES_PASSWORD: 'private-dev', PUBLIC_ORIGIN: 'http://dev.test',
+        DATABASE_URL: 'private-dev', COMPOSE_FILE: 'docker-compose.yml' },
+      encoding: 'utf8', input: 'private-stdin\n', timeout: 15000,
+    });
+    const output = result.stdout + result.stderr;
+    assert.doesNotMatch(output, /private-|[bcd]{64}/);
+    return { status: result.status, output };
+  }
+  async function configured() {
+    await writeFile(file, '# already configured\n', { mode: 0o600 });
+    await writeFile(join(cwd, 'config'), JSON.stringify(config));
+  }
+  return { cwd, run, file, config, configured, calls: () => readFile(join(cwd, 'calls'), 'utf8') };
+}
+
+test('prod creates a private template once without starting Docker or changing existing secrets', async t => {
+  const f = await fixture(t);
+  const result = f.run();
+  assert.match(result.output, /PUBLIC_ORIGIN/);
+  assert.notEqual(result.status, 0);
+  assert.equal((await stat(f.file)).mode & 0o777, 0o600);
+  const text = await readFile(f.file, 'utf8');
+  const values = [...text.matchAll(/^(?:POSTGRES_PASSWORD|ZVENO_OWNER_PASSWORD|ZVENO_APP_PASSWORD|REQUEST_TOKEN_SECRET)=([a-f0-9]{64})$/gm)];
+  assert.equal(new Set(values.map(m => m[1])).size, 4);
+  for (const [, secret] of values) assert.equal(result.output.includes(secret), false);
+  await assert.rejects(f.calls(), { code: 'ENOENT' });
+  assert.notEqual(f.run().status, 0);
+  assert.equal(await readFile(f.file, 'utf8'), text);
+});
+
+test('prod isolates the dev environment, builds before shutdown and uses the operator without seeding', async t => {
+  const f = await fixture(t);
+  await f.configured();
+  const result = f.run('--project', 'example', '--build', '--admin', 'admin@example.test');
+  assert.equal(result.status, 0, result.output);
+  const calls = await f.calls();
+  assert.match(calls, /--env-file .env.deploy -p example -f compose.deploy.yml/);
+  assert.match(calls, /build .*zveno:test.*stop app.*up .*--wait postgres.*run .*bootstrap.*run .*operator bun run cms migrate.*run .*operator bun run cms user create --email admin@example.test --role admin.*up .*--wait app/s);
+  assert.doesNotMatch(calls, /private-|seed|reset|down|[bcd]{64}/);
+  assert.equal(await readFile(f.file, 'utf8'), '# already configured\n');
+});
+
+test('prod stops before replacing the app on invalid config or unsuccessful migration', async t => {
+  const f = await fixture(t);
+  f.config.services.app.environment.STORAGE = 's3';
+  await f.configured();
+  assert.notEqual(f.run().status, 0);
+  assert.doesNotMatch(await f.calls(), /stop app|up -d|bootstrap/);
+  f.config.services.app.environment.STORAGE = 'disk';
+  await f.configured();
+  await writeFile(join(f.cwd, 'fail'), '');
+  const result = f.run();
+  assert.notEqual(result.status, 0);
+  assert.match(await f.calls(), /operator bun run cms migrate/);
+  assert.doesNotMatch(await f.calls(), /--wait app|user create/);
+});

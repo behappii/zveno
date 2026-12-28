@@ -4,32 +4,59 @@
 
 ## Quick start
 
-Install Bun 1.5.0 and create a dedicated PostgreSQL 17 database for the site.
 Set the site name and enabled modules in [site.config.ts](../../site.config.ts).
 Set locales in [cms.config.ts](../../cms.config.ts). The [CMS configuration](../../modules/cms/src/config.ts)
 defines pages, posts, categories and tags.
 
-From the site root, install dependencies and create the environment file.
+### Local development
+
+Install Bun 1.5.0 and Docker Compose with support for `--wait`. Use Docker
+Engine 28 or newer for loopback isolation. Run these commands from the site root.
+
+```bash
+bun install --frozen-lockfile
+bun run dev
+```
+
+On an unconfigured checkout, `dev` creates a private `.env` with separate
+PostgreSQL, demo login and request token secrets. It builds the assets,
+starts the local PostgreSQL 17 service, applies migrations, loads demo
+content and starts the server. Open `http://127.0.0.1:3000/admin` and sign in
+as `admin@zveno.local` with `DEV_SEED_PASSWORD` from `.env`. Environment
+variables set in the shell take precedence over `.env`.
+
+Use a local Docker socket for local PostgreSQL. The command stops before
+starting Compose if the Docker context is remote. After editing Default,
+restart `bun run dev`. When the version and setting definitions match, the server uses the
+fresh build from `dist` and preserves the installed copy. Explicitly
+setting `BUILTIN_THEME_DIR` disables this override.
+
+Keep the same Compose project and `.env` when restarting. `dev` reuses
+the password and port from an existing local `DATABASE_URL`. If
+`POSTGRES_PASSWORD` or `POSTGRES_PORT` is set as well, it must agree
+with the URL. For a second checkout, set a distinct `COMPOSE_PROJECT_NAME`,
+`POSTGRES_PORT` and HTTP `PORT`. When adjusting an existing checkout, update
+the port in `DATABASE_URL` as well.
+
+### An existing development database
+
+Set `DEV_DATABASE_URL` to an explicitly chosen test database. Select it with
+`bun run dev --external-db` and add `--seed` if you want demo content. The
+command migrates that database and runs without Compose. When both URLs
+are set, plain `bun run dev` uses the local configuration from `DATABASE_URL`.
+
+### Manual setup
+
+For a site with a separately managed PostgreSQL 17 database, create `.env`
+from the example and set `DATABASE_URL`. For a reverse proxy, set
+`PUBLIC_ORIGIN` to the public origin. Build the assets and start the site.
 
 ```bash
 bun install --frozen-lockfile
 cp .env.example .env
 ```
 
-Set `DATABASE_URL` in `.env` for an existing database. To use local Docker
-Compose on Docker Engine 28 or newer, set `POSTGRES_PASSWORD` to a password
-generated with `openssl rand -hex 32`. The example `DATABASE_URL` uses
-this password and `POSTGRES_PORT`. Start PostgreSQL on loopback with
-`docker compose --env-file .env up -d --wait postgres`.
-[Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
-
-For an existing Compose volume, keep the same project and volume. To change
-its password, open `docker compose --env-file .env exec postgres psql -U zveno -d zveno`,
-run `\password zveno`, and enter the password from `.env` twice. Exit with
-`\q`, update `DATABASE_URL`, and restart the site.
-
-If the site runs behind a reverse proxy, set `PUBLIC_ORIGIN` to the public
-origin. Build the assets and start the site.
+Run the following commands after configuring `.env`.
 
 ```bash
 bun run cms theme build --install
@@ -50,6 +77,27 @@ or the directory specified by `THEMES_DIR`.
 
 For Linux, Docker Compose, HTTPS and S3, see the [deployment guide](../../docs/DEPLOYMENT.md).
 For exports and restores on a clean installation, see [site transfer](../../docs/SITE_TRANSFER.md).
+
+### Start local PostgreSQL manually with Compose
+
+For manual setup with Compose, generate a password with `openssl rand -hex 32`
+and put it in `POSTGRES_PASSWORD` in `.env`. The example `DATABASE_URL` uses
+this password and `POSTGRES_PORT`, which defaults to 5432. The database is
+published on IPv4 loopback. Use Docker Engine 28 or newer for loopback
+isolation. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+
+```bash
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d --wait postgres
+```
+
+With an existing Compose volume, keep the same project and credentials.
+For the manual commands above, set `POSTGRES_PASSWORD` to the existing
+database password. The image applies the value when initializing an empty
+volume. To change the password on an existing volume, open
+`docker compose --env-file .env exec postgres psql -U zveno -d zveno`,
+run `\password zveno`, and enter the new password twice. Exit with `\q`,
+update `POSTGRES_PASSWORD` and `DATABASE_URL` in `.env`, and restart Zveno.
 
 ## Licensing
 

@@ -26,7 +26,7 @@ async function readBundle(dir: string, requireAssets: boolean) {
   return manifest;
 }
 
-export async function startupThemes(env: RuntimeEnv) {
+export async function startupThemes(env: RuntimeEnv, useDevDefault = false) {
   const root = resolve(env.themesDir);
   const builtinDir = env.builtinThemeDir ? resolve(env.builtinThemeDir) : undefined;
   if (env.themePin === 'builtin') {
@@ -34,6 +34,12 @@ export async function startupThemes(env: RuntimeEnv) {
     if (!builtinDir) throw new Error('THEME_PIN=builtin requires BUILTIN_THEME_DIR');
     const manifest = await readBundle(builtinDir, false);
     return { root, fixed: await importThemeBundle(builtinDir, manifest) };
+  }
+  if (useDevDefault && !env.production && builtinDir) {
+    const manifest = await readBundle(builtinDir, true);
+    if (manifest.name !== 'default') throw new Error('Expected the development Default theme.');
+    const devDefault = await importThemeBundle(builtinDir, manifest);
+    return { root, builtinDir, devDefault, allowCodeInstall: env.themeCodeInstall };
   }
   return { root, builtinDir, allowCodeInstall: env.themeCodeInstall };
 }

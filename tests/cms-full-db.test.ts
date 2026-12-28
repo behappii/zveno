@@ -9,6 +9,7 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import { sql } from 'drizzle-orm';
 import { createUser, schema as tables, type Database } from '../packages/db/src/index.ts';
 import { PostgresMediaStore } from '../packages/kernel/src/media/store-postgres.ts';
+import type { MediaView } from '../packages/kernel/src/media/service.ts';
 import { runMigrations } from '../packages/db/src/migrate.ts';
 import { createApp, type CreateAppOptions } from '../packages/kernel/src/index.ts';
 import { PostgresThemeStore } from '../packages/kernel/src/themes/store-postgres.ts';
@@ -22,10 +23,12 @@ import { PostgresEntryStore } from '../modules/cms/src/entries/store-postgres.ts
 import { withBuilder } from '../modules/builder/src/index.ts';
 import { PostgresBuilderStore } from '../modules/builder/src/store-postgres.ts';
 import type { RevisionSnapshot, RevisionAction } from '../modules/cms/src/revisions/types.ts';
+import type { SubmissionDetail, SubmissionList } from '../modules/cms/src/forms/types.ts';
 import { siteConfig } from '../site.config.ts';
 import { testSchema } from './helpers/database.ts';
 import { png } from './helpers/images.ts';
 import { multipart } from './helpers/multipart.ts';
+import { createLegacySite, openLegacySite } from './helpers/legacy-site.ts';
 
 const postgresOnly = { skip: process.env.TEST_CMS_DB !== '1' };
 const origin = 'http://example.test';
@@ -41,6 +44,85 @@ type Entry = Pick<RevisionSnapshot, 'title' | 'data' | 'blocks' | 'seo' | 'termI
 type Term = { id: number; translationGroup: string };
 type Revision = { id: number; action: RevisionAction };
 type RevisionDetail = Revision & { snapshot: RevisionSnapshot };
+
+test('the legacy site reads its content and files after reopening', postgresOnly, async (t) => {
+  const { url, connect } = await testSchema(t);
+  const root = await mkdtemp(join(tmpdir(), 'zveno-legacy-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const db = connect();
+  const fixture = await createLegacySite({ db, url, root });
+  const app = await openLegacySite(db, root);
+  t.after(() => app.close());
+
+  const get = async (path: string, headers?: Record<string, string>, status = 200) => {
+    const response = await app.inject({ url: path, headers });
+    assert.equal(response.statusCode, status, `${path}: ${response.body}`);
+    return response;
+  };
+  const { admin, editor, ruId, enId, draftId, imageId, svgUrl } = fixture;
+  for (const [headers, role] of [[admin, 'admin'], [editor, 'editor']] as const) {
+    const session = await get('/api/auth/session', headers);
+    assert.equal(session.json().user.role, role);
+  }
+
+  const redirect = await get('/blog/legacy-release-v0', undefined, 301);
+  assert.equal(redirect.headers.location, '/blog/legacy-release');
+  const ru = await get('/blog/legacy-release');
+  assert.match(ru.body, /Контрольная публикация/);
+  assert.ok(ru.body.includes('href="/en/blog/legacy-release" hreflang="en"'));
+  assert.ok(ru.body.includes(`src="${svgUrl}"`));
+  assert.doesNotMatch(ru.body, /Рабочая правка/);
+  const en = await get('/en/blog/legacy-release');
+  assert.match(en.body, /Legacy publication/);
+  await get('/blog/legacy-draft', undefined, 404);
+
+  const entry = async (id: number) => (await get(`/api/cms/entries/${id}`, editor)).json<Entry>();
+  const working = await entry(ruId);
+  const translation = await entry(enId);
+  assert.equal(working.title, 'Рабочая правка');
+  assert.equal(working.status, 'published');
+  assert.equal(working.translationGroup, translation.translationGroup);
+  assert.equal(working.data.imageMediaId, imageId);
+  assert.equal(translation.data.imageMediaId, imageId);
+  assert.equal((await entry(draftId)).status, 'draft');
+  const futureBlock = { type: 'rich-text', version: 99, props: { fixture: ['retain', { version: 99 }] } };
+  assert.deepEqual(working.blocks.at(-1), futureBlock);
+  const revisionsPath = `/api/cms/entries/${ruId}/revisions`;
+  const history = (await get(revisionsPath, editor)).json<{ items: Revision[] }>().items;
+  const published = history.find(({ action }) => action === 'publish');
+  assert.ok(published);
+  const revision = (await get(`${revisionsPath}/${published.id}`, editor)).json<RevisionDetail>();
+  assert.equal(revision.snapshot.title, 'Контрольная публикация');
+  assert.deepEqual(revision.snapshot.blocks.at(-1), futureBlock);
+
+  const themeList = (await get('/api/themes', admin)).json<{ themes: { name: string; version: string; active: boolean; error: string | null }[] }>();
+  assert.deepEqual(themeList.themes.map(({ name, active, error }) => ({ name, active, error })), [
+    { name: 'default', active: false, error: null }, { name: 'plain', active: true, error: null },
+  ]);
+  const plain = themeList.themes[1];
+  assert.match((await get(`/themes/plain/${plain.version}/assets/plain.css`)).headers['content-type'] ?? '', /^text\/css/);
+  const logo = await get(svgUrl);
+  assert.equal(logo.headers['content-type'], 'image/svg+xml');
+  assert.match(logo.body, /<svg[\s>]/);
+  const media = (await get(`/api/media/${imageId}`, admin)).json<MediaView>();
+  assert.deepEqual(media.usage?.map(({ label }) => label).sort(), [
+    'Legacy publication (EN)', 'Логотип темы Default', 'Рабочая правка (RU)',
+  ]);
+  assert.ok(media.variants.length > 0);
+  for (const { url: asset, size } of [media, ...media.variants]) {
+    assert.equal((await get(asset)).rawPayload.length, size);
+  }
+
+  const submissions = '/api/cms/submissions';
+  const list = (await get(submissions, admin)).json<SubmissionList>();
+  assert.deepEqual(list.items.map(({ locale, status }) => ({ locale, status })).sort((a, b) => a.locale.localeCompare(b.locale)), [
+    { locale: 'en', status: 'new' }, { locale: 'ru', status: 'new' },
+  ]);
+  for (const { id, locale } of list.items) {
+    const detail = (await get(`${submissions}/${id}`, admin)).json<SubmissionDetail>();
+    assert.equal(detail.email, `${locale}-visitor@example.test`);
+  }
+});
 
 async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule(), injectStores = false,
   logger = false as CreateAppOptions['logger'] } = {}) {

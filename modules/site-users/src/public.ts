@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ApiError, type PublicModuleContext } from '../../../packages/module-kit/src/index.ts';
-import { requestLogFields } from '../../../packages/module-kit/src/logging.ts';
+import { ApiError, requestLogFields, type PublicModuleContext } from '@zveno/module-kit';
 import { escapeHtml, type RenderResult } from '../../../packages/theme-kit/src/index.ts';
 import { EMAIL_MAX_LENGTH, SITE_AUTH_TEMPLATE } from './auth-contract.ts';
 import { SITE_AUTH_BODY_LIMIT, loginBody, registerBody, siteCookieOptions } from './http.ts';

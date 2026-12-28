@@ -27,3 +27,14 @@ test('large benchmarks cover the first, middle and last posts without a full cra
   assert.equal(benchmarkPostIndices(200).length, 200);
   assert.throws(() => benchmarkPostIndices(-1));
 });
+
+test('baseline uses isolated databases only and measures work between two samples', async () => {
+  const { baselineTarget, sqlDelta } = await import('../scripts/lib/benchmark-usage.ts');
+  assert.equal(baselineTarget('postgres://tester@127.0.0.1:5000/zveno_bench_1000', 1000), 1000);
+  for (const url of ['postgres://host/zveno_bench_1000', 'postgres://localhost/sample',
+    'postgres://localhost/zveno_bench_1000?host=remote', 'postgres://localhost/zveno_bench_10000']) {
+    assert.throws(() => baselineTarget(url, 1000));
+  }
+  assert.deepEqual(sqlDelta({ calls: 9, rows: 11 }, { calls: 16, rows: 241 }), { calls: 7, rows: 230 });
+  assert.throws(() => sqlDelta({ calls: 9, rows: 11 }, { calls: 1, rows: 5 }));
+});

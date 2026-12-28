@@ -7,6 +7,13 @@ import { createDb } from '../packages/db/src/index.ts';
 import { seedEntries, type SeedEntry } from './lib/seed-entries.ts';
 import { seedUsers, defaultSeedUsers } from './lib/seed-users.ts';
 import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
+import { MIN_PASSWORD_LENGTH } from '../packages/kernel/src/auth/passwords.ts';
+
+if (process.env.NODE_ENV === 'production') throw new Error('Demo seed is unavailable with NODE_ENV=production.');
+const seedPassword = process.env.DEV_SEED_PASSWORD || null;
+if (seedPassword && seedPassword.length < MIN_PASSWORD_LENGTH) {
+  throw new Error('DEV_SEED_PASSWORD must be at least ' + MIN_PASSWORD_LENGTH + ' characters.');
+}
 
 const url = readRuntimeEnv().databaseUrl;
 const sql = postgres(url);
@@ -18,7 +25,6 @@ const [developmentUser] = await sql<{ id: number }[]>`
 `;
 if (!developmentUser) throw new Error('Development user was not created');
 
-const seedPassword = process.env.DEV_SEED_PASSWORD || null;
 const seedConnection = createDb(url);
 const seedResult = await seedUsers(seedConnection.db, defaultSeedUsers, seedPassword);
 console.log(seedPassword

@@ -56,6 +56,9 @@
     },
     "modules/site-users": {
       "name": "@zveno/site-users",
+      "dependencies": {
+        "@zveno/module-kit": "workspace:*",
+      },
     },
     "packages/admin": {
       "name": "@zveno/admin",

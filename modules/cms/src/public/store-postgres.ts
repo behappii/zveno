@@ -11,7 +11,7 @@ import type { PublishedSeoEntry, SeoFields } from '../seo/types.ts';
 import type { RevisionSnapshot } from '../revisions/types.ts';
 import { entries, revisions, redirects } from '../schema.ts';
 import { parsePublicPath, publicPath } from '../paths.ts';
-import { assertPublicRouteAvailability, type PublicContentStore, type PublicStoreConfig } from './store.ts';
+import { assertPublicRouteAvailability, type ArchivePage, type PublicContentStore, type PublicStoreConfig } from './store.ts';
 
 const publishedRevision = and(eq(revisions.entryId, entries.id), eq(revisions.id, entries.publishedRevisionId));
 const publishedFields = {
@@ -118,6 +118,45 @@ export class PostgresPublicContentStore implements PublicContentStore {
     const rows = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision).where(filter)
       .orderBy(desc(entries.publishedAt), desc(entries.id)).limit(query.perPage).offset((query.page - 1) * query.perPage);
     return { items: rows.map(publishedEntry), total: total.value };
+  }
+
+  async archivePage({ locale, type, page, perPage }: { locale: string; type: string; page: number; perPage: number }): Promise<ArchivePage> {
+    if (!this.config.locales.includes(locale) || !this.allowsType(type)) return { items: [], total: 0, translations: [] };
+    const offset = (page - 1) * perPage;
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(perPage) || perPage < 1
+      || !Number.isSafeInteger(offset)) throw new Error('Invalid public pagination');
+
+    const filter = this.filter(locale, type);
+    const others = this.config.locales.filter((code) => code !== locale);
+    return this.db.transaction(async (tx) => {
+      const [{ total }] = await tx.select({ total: count() }).from(entries).where(filter);
+      if (offset >= total) return { items: [], total, translations: [] };
+
+      // Use the public order index to page entry metadata before touching revision snapshots.
+      const orderDate = sql`coalesce(${entries.publishedAt}, 'infinity'::timestamptz)`;
+      const archive = tx.select({
+        id: entries.id, type: entries.type, locale: entries.locale, translationGroup: entries.translationGroup,
+        publishedAt: entries.publishedAt, publishedRevisionId: entries.publishedRevisionId, orderDate: orderDate.as('order_date'),
+      }).from(entries).where(filter).orderBy(desc(orderDate), desc(entries.id)).limit(perPage).offset(offset).as('archive_page');
+      const translationLocales = tx.select({ locale: entries.locale }).from(entries)
+        .where(and(published, eq(entries.type, archive.type), eq(entries.translationGroup, archive.translationGroup), inArray(entries.locale, others)))
+        .orderBy(entries.locale);
+      const rows = await tx.select({
+        id: archive.id, type: archive.type, locale: archive.locale, translationGroup: archive.translationGroup,
+        publishedAt: archive.publishedAt,
+        title: sql<string>`${revisions.snapshot}->>'title'`,
+        slug: sql<string>`${revisions.snapshot}->>'slug'`,
+        data: sql<RevisionSnapshot['data']>`${revisions.snapshot}->'data'`,
+        locales: others.length ? sql<string[]>`array(${translationLocales.getSQL()})` : sql<string[]>`array[]::text[]`,
+      }).from(archive).innerJoin(revisions, and(eq(revisions.entryId, archive.id), eq(revisions.id, archive.publishedRevisionId)))
+        .orderBy(desc(archive.orderDate), desc(archive.id));
+
+      return {
+        items: rows.map(({ locales: _locales, ...item }) => item),
+        total,
+        translations: rows.flatMap((row) => row.locales.map((locale) => ({ group: row.translationGroup, locale }))),
+      };
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   }
 
   // Custom archive themes can read every field, including blocks, on every published entry.

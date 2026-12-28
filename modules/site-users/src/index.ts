@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import type { Database } from '../../../packages/db/src/index.ts';
-import { defineModule, type ModuleContext } from '../../../packages/module-kit/src/index.ts';
+import { defineModule, type ModuleContext } from '@zveno/module-kit';
 import { registerSiteUsersPublic, type SiteUsersPublicOptions } from './public.ts';
 import { registerSiteUsersRoutes } from './routes.ts';
 import { siteUsers, siteUserSessions } from './schema.ts';

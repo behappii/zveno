@@ -6,15 +6,20 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { baselineTarget } from './lib/benchmark-usage.ts';
 
 const [cli, server, flag] = process.argv.slice(2);
 assert([undefined, '--long', '--concurrent'].includes(flag));
-const load = flag === '--concurrent' ? await import('./lib/benchmark-load.mjs') : null;
+const cold = cli === '--cold';
+const baseline = cli === '--baseline' || cold;
+if (baseline) assert.equal(process.argv.length, 3, 'Expected --baseline or --cold only');
+const load = baseline || flag === '--concurrent' ? await import('./lib/benchmark-load.mjs') : null;
 const reuse = process.env.BENCH_REUSE === '1';
 const long = flag === '--long';
-assert(cli && server && process.env.BENCH_DATABASE_URL, 'Set BENCH_DATABASE_URL and pass the AOT CLI and server paths');
+assert(cli && (server || baseline) && process.env.BENCH_DATABASE_URL, 'Set BENCH_DATABASE_URL and pass the AOT CLI and server paths');
 const requests = 1000;
-if (load) {
+if (baseline) baselineTarget(process.env.BENCH_DATABASE_URL, Number(process.env.BENCH_POSTS));
+if (load && !baseline) {
   const db = new URL(process.env.BENCH_DATABASE_URL);
   assert(['localhost', '127.0.0.1'].includes(db.hostname) && /^\/zveno_bench_\w+$/.test(db.pathname) && !db.search,
     'Concurrent mode needs a new local zveno_bench_* database');
@@ -29,7 +34,7 @@ const env = {
 };
 const modes = [
   { name: 'JIT', cli: [process.execPath, '--no-env-file', 'scripts/cms.mjs'], server: [process.execPath, '--no-env-file', 'scripts/server.ts'] },
-  { name: 'AOT', cli: [resolve(cli)], server: [resolve(server)] },
+  ...(baseline ? [] : [{ name: 'AOT', cli: [resolve(cli)], server: [resolve(server)] }]),
 ];
 const samples = { JIT: [], AOT: [] };
 let reference;
@@ -98,6 +103,7 @@ async function measure(mode, round) {
     }
     const readyMs = performance.now() - start;
     assert.equal(JSON.parse(health).service, 'zveno-kernel');
+    if (baseline) return await load.measureBaseline(get, child.pid, mode.name, mode.clients, readyMs, env.DATABASE_URL, cold);
     if (load) return await load.concurrent(get, child.pid, mode.name, round);
     reference ??= await get('/blog');
     if (long) return await sustained(mode.name, round);
@@ -118,23 +124,32 @@ try {
   await new Promise((resolve, reject) => probe.on('error', reject).listen(39751, env.HOST, resolve));
   await new Promise(resolve => probe.close(resolve));
   if (load) {
-    await load.checkDatabase(env.DATABASE_URL, reuse);
-    // The CMS migration command rebuilds the search index. Keep it outside the timed pairs.
-    migrate(modes[1]);
-    await load.seedLoad(env.DATABASE_URL, reuse);
+    await load.checkDatabase(env.DATABASE_URL, baseline || reuse);
+    // Keep migrations outside the timed pairs. The baseline uses a prepared database.
+    if (!baseline) migrate(modes[1]);
+    await load.seedLoad(env.DATABASE_URL, baseline || reuse);
   }
   await cp(env.BUILTIN_THEME_DIR, join(env.THEMES_DIR, 'default', '1.0.0'), { recursive: true });
-  for (let round = long || load ? 1 : 0; round <= rounds; round++) {
-    for (const mode of round % 2 ? modes.toReversed() : modes) {
-      const row = await measure(mode, round);
-      if (round) samples[mode.name].push(row);
+  if (baseline) {
+    for (const clients of [1, 16]) {
+      for (const cache of cold ? ['1'] : ['0', '1']) {
+        env.HTML_CACHE = cache;
+        await measure({ ...modes[0], name: 'jit-cache-' + cache + '-clients-' + clients, clients }, 1);
+      }
     }
-  }
-  for (const [mode, rows] of Object.entries(samples)) {
-    for (const metric of Object.keys(rows[0])) {
-      const values = rows.map(row => row[metric]).sort((a, b) => a - b);
-      const median = (values[Math.floor((rounds - 1) / 2)] + values[Math.floor(rounds / 2)]) / 2;
-      console.log(mode, metric, { median, min: values[0], max: values.at(-1) });
+  } else {
+    for (let round = long || load ? 1 : 0; round <= rounds; round++) {
+      for (const mode of round % 2 ? modes.toReversed() : modes) {
+        const row = await measure(mode, round);
+        if (round) samples[mode.name].push(row);
+      }
+    }
+    for (const [mode, rows] of Object.entries(samples)) {
+      for (const metric of Object.keys(rows[0])) {
+        const values = rows.map(row => row[metric]).sort((a, b) => a - b);
+        const median = (values[Math.floor((rounds - 1) / 2)] + values[Math.floor(rounds / 2)]) / 2;
+        console.log(mode, metric, { median, min: values[0], max: values.at(-1) });
+      }
     }
   }
 } finally {
