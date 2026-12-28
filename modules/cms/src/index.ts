@@ -67,8 +67,9 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
   const { editorComponent } = extension;
   const standalone = editorComponent === editorial.editorComponent;
   const usesCanvas = standalone || extension.admin.pages.some(page => page.component === editorial.editorComponent);
-  let store = options.entryStore;
-  const storeFor = (context: ModuleContext) => (store ??= new PostgresEntryStore(context.db as Database));
+  const { entryStore } = options;
+  const storeFor = (context: ModuleContext) =>
+    entryStore ?? new PostgresEntryStore(context.db as Database);
   const cms = defineModule({
     name: 'cms',
     version: '0.1.0',

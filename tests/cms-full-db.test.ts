@@ -34,7 +34,7 @@ type Term = { id: number; translationGroup: string };
 type Revision = { id: number; action: RevisionAction };
 type RevisionDetail = Revision & { snapshot: RevisionSnapshot };
 
-async function setup(t: test.TestContext, { legacy = false, poolSize = 10 } = {}) {
+async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule() } = {}) {
   const { url, client } = await testSchema(t);
   const pool = postgres(url, {
     max: poolSize,
@@ -55,7 +55,6 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10 } = {}
     }
   });
 
-  const cms = createCmsModule();
   const migrations = [...siteConfig.coreMigrations, ...(cms.migrations ?? [])];
   let legacyId: number | undefined;
   if (legacy) {
@@ -79,7 +78,7 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10 } = {}
   uploadsDir = await mkdtemp(join(tmpdir(), 'zveno-cms-db-'));
   const renders: { template: string; props: TemplateProps }[] = [];
   const { app } = await createApp({ ...siteConfig, modules: [cms] }, {
-    database: { db, close: async () => {} },
+    database: { db, close: () => pool.end({ timeout: 1 }) },
     adminDir: null,
     logger: false,
     storageEnv: { kind: 'disk', uploadsDir },
@@ -133,8 +132,25 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10 } = {}
     assert.ok(image);
     return image;
   }
-  return { app, call, client, legacyId, login, post, publish, render, uploadImage, write };
+  return { app, call, client, legacyId, login, post, publish, render, uploadImage, write, editor };
 }
+
+test('one CMS definition can serve separate application databases', postgresOnly, async (t) => {
+  const cms = createCmsModule();
+  const a = await setup(t, { cms });
+  const b = await setup(t, { cms });
+  const photo = await a.uploadImage();
+  const other = await b.uploadImage();
+  assert.equal(photo.id, other.id);
+  await a.post({ slug: 'first', title: 'First', data: { imageMediaId: photo.id } });
+  const used = await a.app.inject({ url: `/api/media/${photo.id}`, headers: a.editor });
+  assert.equal(used.json().usage.length, 1);
+  const details = await b.app.inject({ url: `/api/media/${other.id}`, headers: b.editor });
+  assert.deepEqual(details.json().usage, []);
+  await a.app.close();
+  const post = await b.publish(await b.post({ slug: 'first', title: 'Second' }));
+  assert.equal((await b.render('/blog/first', 'cms/post')).props?.entry?.id, post.id);
+});
 
 test('media checks share the write connection even with a saturated pool', postgresOnly, async (t) => {
   const f = await setup(t, { poolSize: 1 });
