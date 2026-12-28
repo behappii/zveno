@@ -1,7 +1,9 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { BuilderDefinition } from './builder.ts';
+import type { ModuleMaintenance } from './maintenance.ts';
 
 export type { BuilderBlock, BuilderDefinition, BuilderTarget, Props } from './builder.ts';
+export type { ModuleBackfill, ModuleMaintenance } from './maintenance.ts';
 export { logFields, requestLogFields } from './logging.ts';
 
 export const roles = ['author', 'editor', 'admin'] as const;
@@ -206,6 +208,7 @@ export type ModuleDefinition = {
   realtime?: Record<string, RealtimeChannel>;
   islands?: Readonly<Record<string, string>>; // Локальные имена и абсолютные пути к .svelte
   migrations?: readonly Migration[];
+  maintenance?: ModuleMaintenance;
   register?: (
     app: FastifyInstance,
     context: ModuleContext,

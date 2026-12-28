@@ -137,6 +137,7 @@ test('invalid CLI arguments exit before resolving a theme or connecting to a dat
   for (const flags of [
     ['create-site'], ['create-site', 'side effect', '--unknown'],
     ['migrate', '--unknown'], ['theme', 'build', '--unknown'],
+    ['migrate', '--force-backfill'], ['migrate', '--force-backfill', 'cms-search-index', 'extra'],
     ['theme', 'build', '--install', '--install'],
     ['theme', 'build', 'one', 'two'], ['user', 'unknown'],
   ]) {
@@ -145,6 +146,16 @@ test('invalid CLI arguments exit before resolving a theme or connecting to a dat
     assert.match(result.output, /usage|использован|аргумент|неизвестн/i, result.output);
   }
   assert.deepEqual(await readdir(root), []);
+});
+
+test('migrate refuses unavailable backfills before connecting to PostgreSQL', async (t) => {
+  const root = await workspace(t);
+  for (const id of ['other-index', 'cms-localized-settings']) {
+    const result = cli(root, ['migrate', '--force-backfill', id], launcher, { DATABASE_URL: 'postgres://127.0.0.1:1/unreachable' });
+    assert.equal(result.status, 1, result.output);
+    assert.ok(result.output.includes(id), result.output);
+    assert.doesNotMatch(result.output, /ECONNREFUSED|connect EPERM/);
+  }
 });
 
 test('cms theme build makes a working ZIP and installs only with the flag', async (t) => {

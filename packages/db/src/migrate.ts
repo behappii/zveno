@@ -7,16 +7,71 @@ import type { Migration } from '../../module-kit/src/index.ts';
 import type { Database } from './index.ts';
 import { schema } from './schema.ts';
 
-type MigrationQueries = Pick<Database, 'execute' | 'select' | 'insert' | 'delete'>;
+export type MigrationQueries = Pick<Database, 'execute' | 'select' | 'insert' | 'delete'>;
 export type MigrationDatabase = {
   transaction<T>(action: (db: MigrationQueries) => Promise<T>): Promise<T>;
 };
 
+export type MigrationBackfill = {
+  id: string;
+  version: number;
+  run(tx: MigrationQueries): Promise<void>;
+  allowForce?: boolean;
+};
+
+type AfterMigrations = (db: MigrationDatabase) => Promise<void>;
+type MigrationOptions = {
+  backfills: readonly MigrationBackfill[];
+  forceBackfill?: string;
+  after?: AfterMigrations;
+};
+
+const versionSuffix = /-v([1-9]\d*)$/;
+
+function planBackfills(migrations: readonly Migration[], { backfills, forceBackfill }: MigrationOptions) {
+  const versions = new Map<string, number>();
+  const steps = backfills.map(task => {
+    const { id, version } = task;
+    if (typeof id !== 'string' || !/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/.test(id)) {
+      throw new Error(`Invalid backfill ID: ${id}`);
+    }
+    if (!Number.isSafeInteger(version) || version < 1) throw new Error(`Invalid backfill version for ${id}`);
+    if (versions.has(id)) throw new Error(`Duplicate backfill: ${id}`);
+    versions.set(id, version);
+    const forced = id === forceBackfill;
+    if (forced && task.allowForce !== true) throw new Error(`Forcing backfill ${id} is not allowed.`);
+    return { task, marker: `${id}-v${version}`, forced };
+  });
+  if (forceBackfill !== undefined && !versions.has(forceBackfill)) throw new Error(`Unknown backfill: ${forceBackfill}`);
+  // Earlier versions remain in the journal even after a backfill is upgraded.
+  for (const { id } of migrations) {
+    if (versions.has(id) || versions.has(id.replace(versionSuffix, ''))) {
+      throw new Error(`Backfill conflicts with SQL migration: ${id}`);
+    }
+  }
+  return { steps, versions };
+}
+
+function assertBackfillVersions(appliedIds: ReadonlySet<string>, versions: ReadonlyMap<string, number>) {
+  if (!versions.size) return;
+  for (const marker of appliedIds) {
+    const suffix = versionSuffix.exec(marker);
+    if (!suffix) continue;
+    const id = marker.slice(0, suffix.index);
+    const version = versions.get(id);
+    if (version !== undefined && Number(suffix[1]) > version) {
+      throw new Error(`Cannot downgrade backfill ${id} to v${version}. Version ${suffix[1]} is already applied.`);
+    }
+  }
+}
+
 export async function runMigrations(
   migrations: readonly Migration[],
   url = process.env.DATABASE_URL ?? 'postgres://zveno@127.0.0.1:5432/zveno',
-  backfill?: (db: MigrationDatabase) => Promise<void>,
+  options: MigrationOptions | AfterMigrations = { backfills: [] },
 ) {
+  const config = typeof options === 'function' ? { backfills: [], after: options } : options;
+  const { steps, versions } = planBackfills(migrations, config);
   let connectionLost = false;
   const client = postgres(url, {
     max: 1, idle_timeout: undefined, max_lifetime: null,
@@ -75,6 +130,7 @@ export async function runMigrations(
       return tx.execute<{ id: string }>(sql`SELECT id FROM _zveno_migrations`);
     });
     const appliedIds = new Set(applied.map((migration) => migration.id));
+    assertBackfillVersions(appliedIds, versions);
 
     for (const migration of migrations) {
       if (appliedIds.has(migration.id)) continue;
@@ -84,7 +140,15 @@ export async function runMigrations(
         await tx.execute(sql`INSERT INTO _zveno_migrations (id) VALUES (${migration.id})`);
       });
     }
-    await backfill?.({ transaction });
+    for (const { task, marker, forced } of steps) {
+      const completed = appliedIds.has(marker);
+      if (completed && !forced) continue;
+      await transaction(async (tx) => {
+        await task.run(tx);
+        if (!completed) await tx.execute(sql`INSERT INTO _zveno_migrations (id) VALUES (${marker})`);
+      });
+    }
+    await config.after?.({ transaction });
   } catch (error) {
     if (error instanceof DrizzleQueryError && error.cause) throw error.cause;
     throw error;

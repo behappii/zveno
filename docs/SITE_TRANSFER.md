@@ -77,7 +77,10 @@ bun run cms migrate
 `--check` validates backup contents, compatibility and an empty destination.
 `--apply` repeats the checks, places the files and restores the PostgreSQL
 dump in one database transaction. `migrate` checks the log against the current
-build and reconciles derived CMS data. Before starting from source, build
+build and runs pending versions of CMS backfills. A restored search index
+with a matching journal entry is preserved. If necessary, you can
+[rebuild it explicitly](DEPLOYMENT.md#updating-the-search-index).
+Before starting from source, build
 the admin panel and islands with `bun run admin:build` and `bun run islands:build`.
 
 ## With Docker Compose

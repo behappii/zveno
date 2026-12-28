@@ -72,6 +72,27 @@ one PostgreSQL schema wait until the current run finishes, including CMS
 data updates. Fix any failure and rerun the command. The migration log
 allows already committed migrations to be skipped.
 
+### Updating the search index
+
+When upgrading an installation without the `cms-search-index-v1` marker,
+allow time for a one-time rebuild across all entries. The CMS then updates
+the index as publications change. Migrations skip completed versions of
+each backfill. Each task commits its changes and journal marker in the same
+transaction. After a failure, fix the cause and retry.
+
+To repair missing or damaged search rows, pause content writes and run
+the following command as part of the usual upgrade procedure. It also
+applies pending site migrations.
+
+```bash
+zveno_compose run --rm operator bun run cms migrate --force-backfill cms-search-index
+```
+
+From source, run `bun run cms migrate --force-backfill cms-search-index`.
+Only tasks that explicitly support a forced rerun accept this option.
+Rebuilding search preserves localized settings. If the journal contains a
+newer task version, use a compatible build or follow the rollback procedure.
+
 ## PostgreSQL roles and existing volumes
 
 | Service | Role | Purpose |

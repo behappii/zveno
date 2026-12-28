@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -22,6 +23,7 @@ import type { Role, SiteConfig } from '../packages/module-kit/src/index.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { defineBlock } from '../modules/cms/src/blocks/define.ts';
 import { PostgresEntryStore } from '../modules/cms/src/entries/store-postgres.ts';
+import { PostgresSearchStore } from '../modules/cms/src/search/store-postgres.ts';
 import type { MenuItem, SiteSettings } from '../modules/cms/src/site/types.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import { PostgresBuilderStore } from '../modules/builder/src/store-postgres.ts';
@@ -259,6 +261,118 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
   const removeImage = (id: number) => app.inject({ method: 'DELETE', url: `/api/media/${id}`, headers: editor });
   return { app, call, client, legacyId, login, post, publish, render, renders, uploadImage, write, editor, storage, removeImage, mediaStore, usageLookups };
 }
+
+function runCmsMigrate(url: string, ...args: string[]) {
+  const result = spawnSync(process.execPath, ['--no-env-file', 'scripts/cms.mjs', 'migrate', ...args], {
+    env: { DATABASE_URL: url }, encoding: 'utf8', timeout: 15_000,
+  });
+  if (result.error) throw result.error;
+  return { status: result.status, stderr: result.stderr.replaceAll(url, '[DATABASE_URL]') };
+}
+
+test('CMS migration skips completed backfills and can repair the search index on demand', postgresOnly, async (t) => {
+  const { url, client, connect } = await testSchema(t);
+  const cmsMigrations = siteConfig.modules.flatMap(module => module.migrations ?? []);
+  await runMigrations([...siteConfig.coreMigrations, ...cmsMigrations.filter(({ id }) => id === 'cms-0000-content')], url);
+  const [published, noindex] = await client<{ id: number }[]>`
+    INSERT INTO entries (type, locale, translation_group, slug, status, title, published_at)
+    VALUES ('post', 'en', ${randomUUID()}, 'publication', 'published', 'Orchard publication', now()),
+      ('post', 'en', ${randomUUID()}, 'private', 'published', 'Orchard private', now()),
+      ('post', 'en', ${randomUUID()}, 'draft', 'draft', 'Orchard draft', NULL)
+    RETURNING id
+  `;
+  await runMigrations([...siteConfig.coreMigrations, ...cmsMigrations], url);
+  await client`UPDATE entries SET title = 'Greenhouse working copy' WHERE id = ${published.id}`;
+  await client`
+    UPDATE revisions SET snapshot = jsonb_set(snapshot, '{seo,noindex}', 'true'::jsonb)
+    WHERE entry_id = ${noindex.id}
+  `;
+  await client`
+    INSERT INTO settings (key, locale, value) VALUES
+      ('site.name', '', ${client.json('Legacy name')}),
+      ('site.name', 'en', ${client.json('Existing translation')})
+  `;
+  // The legacy CLI completed this task. A missing locale must stay missing.
+  await client`INSERT INTO _zveno_migrations (id) VALUES ('cms-localized-settings-v1')`;
+  const readSettings = () => client`SELECT locale, value, xmin::text FROM settings WHERE key = 'site.name' ORDER BY locale`;
+  const initialSettings = await readSettings();
+  const readMarkers = () => client<{ id: string; xmin: string }[]>`
+    SELECT id, xmin::text FROM _zveno_migrations
+    WHERE id IN ('cms-localized-settings-v1', 'cms-search-index-v1') ORDER BY id
+  `;
+  const [localizedMarker] = await readMarkers();
+  const migrate = (...args: string[]) => {
+    const { status, stderr } = runCmsMigrate(url, ...args);
+    assert.equal(status, 0, stderr);
+  };
+  const search = new PostgresSearchStore(connect(), siteConfig);
+  const find = (q: string) => search.search({ locale: 'en', q, page: 1, perPage: 20 });
+  const expected = { total: 1, items: [{ title: 'Orchard publication', href: '/en/blog/publication', excerpt: '' }] };
+  const readIndex = () => client<{ entry_id: number; xmin: string }[]>`
+    SELECT entry_id, xmin::text FROM entry_search ORDER BY entry_id
+  `;
+
+  await client`ALTER TABLE entry_search ADD CONSTRAINT fixture_reject_index_write CHECK (false)`;
+  const failed = runCmsMigrate(url);
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.match(failed.stderr, /fixture_reject_index_write/);
+  assert.deepEqual([...(await readMarkers())], [localizedMarker]);
+  assert.equal((await readIndex()).length, 0);
+  await client`ALTER TABLE entry_search DROP CONSTRAINT fixture_reject_index_write`;
+
+  migrate();
+  const index = await readIndex();
+  assert.deepEqual(index.map(row => row.entry_id), [published.id]);
+  assert.deepEqual(await find('orchard'), expected);
+  assert.deepEqual(await find('greenhouse'), { total: 0, items: [] });
+  const markers = await readMarkers();
+  migrate();
+  assert.deepEqual(await readIndex(), index, 'unchanged migration must preserve the index row xmin');
+  assert.deepEqual(markers.map(row => row.id), ['cms-localized-settings-v1', 'cms-search-index-v1']);
+  assert.deepEqual(await readMarkers(), markers);
+  assert.deepEqual(markers[0], localizedMarker);
+  assert.deepEqual(await readSettings(), initialSettings);
+
+  await client`DELETE FROM entry_search WHERE entry_id = ${published.id}`;
+  migrate();
+  assert.equal((await readIndex()).length, 0);
+  migrate('--force-backfill', 'cms-search-index');
+  assert.deepEqual(await find('orchard'), expected);
+  assert.deepEqual((await readIndex()).map(row => row.entry_id), [published.id]);
+  assert.deepEqual((await readMarkers())[0], localizedMarker);
+  assert.deepEqual(await readSettings(), initialSettings);
+});
+
+test('CMS localized settings backfill retries after invalid legacy data is corrected', postgresOnly, async (t) => {
+  const { url, client } = await testSchema(t);
+  await runMigrations(siteConfig.coreMigrations, url);
+  await client`
+    INSERT INTO settings (key, locale, value) VALUES
+      ('site.name', '', ${client.json({ title: 'Invalid legacy name' })}),
+      ('site.name', 'en', ${client.json('Existing translation')})
+  `;
+  const readSettings = () => client<{ locale: string; value: unknown; xmin: string }[]>`
+    SELECT locale, value, xmin::text FROM settings WHERE key = 'site.name' ORDER BY locale
+  `;
+  const readMarker = () => client`SELECT id FROM _zveno_migrations WHERE id = 'cms-localized-settings-v1'`;
+  const invalidSettings = await readSettings();
+  const failed = runCmsMigrate(url);
+  assert.equal(failed.status, 1, failed.stderr);
+  assert.match(failed.stderr, /Invalid legacy site\.name/);
+  assert.equal((await readMarker()).length, 0);
+  assert.deepEqual(await readSettings(), invalidSettings);
+
+  const legacyValue = { value: 'Legacy name' };
+  await client`UPDATE settings SET value = ${client.json(legacyValue)} WHERE key = 'site.name' AND locale = ''`;
+  const [legacy, translated] = await readSettings();
+  const retried = runCmsMigrate(url);
+  assert.equal(retried.status, 0, retried.stderr);
+  assert.equal((await readMarker()).length, 1);
+  const [original, english, russian] = await readSettings();
+  assert.deepEqual(original, legacy);
+  assert.deepEqual(english, translated);
+  assert.deepEqual({ locale: russian.locale, value: russian.value }, { locale: 'ru', value: legacyValue.value });
+});
 
 test('explicit PostgreSQL stores share the removal transaction with a single connection', postgresOnly, async (t) => {
   const f = await setup(t, { poolSize: 1, injectStores: true });
