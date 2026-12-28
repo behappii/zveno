@@ -38,7 +38,9 @@ export async function formsHttp(options: { logger?: FastifyServerOptions['logger
   app.setValidatorCompiler(validatorCompiler);
   const authStore = new MemoryAuthStore();
   authStore.users.push({ id: 1, email: 'admin@fixture.local', passwordHash: null, role: 'admin' });
-  await authStore.createSession({ userId: 1, tokenHash: hashSessionToken('fixture-session'), expiresAt: new Date('2027-01-01') });
+  await authStore.createSession({
+    tokenHash: hashSessionToken('fixture-session'), createdAt: at, expiresAt: new Date('2027-01-01'),
+  }, authStore.users[0]);
   const auth = await registerAuth(app, { store: authStore, permissions: new PermissionRegistry([]), publicOrigin: formOrigin, secureCookies: false, now: () => at });
   app.post('/api/probe/protected', { preHandler: auth.requireUser }, async () => ({ ok: true }));
   const service = createFormService({ locales: ['ru', 'en', 'fr'], store: { insertOnce: async (input) => {

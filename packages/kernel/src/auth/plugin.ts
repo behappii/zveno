@@ -1,5 +1,5 @@
 import cookie from '@fastify/cookie';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import {
   ApiError,
@@ -12,6 +12,7 @@ import { verifyPassword } from './passwords.ts';
 import type { PermissionRegistry } from './permissions.ts';
 import { checkLoginAllowed, recordLoginFailure } from './rate-limit.ts';
 import {
+  SESSION_ABSOLUTE_TTL_MS,
   SESSION_COOKIE,
   SESSION_RENEW_BELOW_MS,
   SESSION_TTL_MS,
@@ -20,7 +21,7 @@ import {
   hashSessionToken,
   safeEqual,
 } from './sessions.ts';
-import type { AuthStore, StoredUser } from './store.ts';
+import type { AuthStore, StoredSession } from './store.ts';
 
 export type AuthOptions = {
   store: AuthStore;
@@ -54,12 +55,28 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
     secure: options.secureCookies,
     maxAge: SESSION_TTL_MS / 1000,
   };
-  const toAuthUser = (user: StoredUser): AuthUser => ({
+  const toAuthUser = (user: StoredSession['user']): AuthUser => ({
     id: user.id,
     email: user.email,
     role: user.role,
     permissions: permissions.forRole(user.role),
   });
+
+  async function readSession(token: string, reply?: FastifyReply): Promise<AuthUser | null> {
+    const tokenHash = hashSessionToken(token);
+    const session = await store.findSession(tokenHash);
+    if (!session) return null;
+    const at = now().getTime();
+    const expires = session.expiresAt.getTime();
+    const deadline = session.createdAt.getTime() + SESSION_ABSOLUTE_TTL_MS;
+    if (!(at < expires && at < deadline)) return null;
+    const next = Math.min(at + SESSION_TTL_MS, deadline);
+    if (reply && expires - at < SESSION_RENEW_BELOW_MS && next > expires) {
+      await store.extendSession(tokenHash, new Date(next));
+      reply.setCookie(SESSION_COOKIE, token, { ...cookieOptions, maxAge: Math.floor((next - at) / 1000) });
+    }
+    return toAuthUser(session.user);
+  }
 
   // Несколько экземпляров сервера по-прежнему ограничивает общая таблица;
   // гонка там не шире одного обращения к базе.
@@ -90,26 +107,14 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
       );
     }
 
-    const token = request.cookies[SESSION_COOKIE];
-    if (token) {
-      const at = now();
-      const tokenHash = hashSessionToken(token);
-      const session = await store.findSession(tokenHash);
-      if (session && session.expiresAt.getTime() > at.getTime()) {
-        const user = await store.findUserById(session.userId);
-        if (user) {
-          request.user = toAuthUser(user);
-          request.sessionToken = token;
-          if (session.expiresAt.getTime() - at.getTime() < SESSION_RENEW_BELOW_MS) {
-            await store.extendSession(tokenHash, new Date(at.getTime() + SESSION_TTL_MS));
-            reply.setCookie(SESSION_COOKIE, token, cookieOptions);
-          }
-        }
-      }
-    }
-
     // Страница входа не знает CSRF-значения старой сессии, её защищает проверка Origin.
-    if (isMutation && request.user && request.sessionToken && pattern !== loginPath) {
+    if (pattern === loginPath) return;
+    const token = request.cookies[SESSION_COOKIE];
+    if (!token) return;
+    request.user = await readSession(token, reply);
+    if (!request.user) return;
+    request.sessionToken = token;
+    if (isMutation) {
       const header = request.headers['x-csrf-token'];
       if (typeof header !== 'string' || !safeEqual(header, csrfTokenFor(request.sessionToken))) {
         throw new ApiError(403, 'csrf_failed', 'Сессия устарела. Обновите страницу и повторите.');
@@ -138,23 +143,23 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
       const found = await store.findUserByEmail(email);
       const valid = await verifyPassword(found?.passwordHash ?? null, input.password);
       if (!found || !valid) return { user: null } as const;
+      const createdAt = now();
+      await store.deleteExpiredSessions(createdAt);
+      const token = createSessionToken();
+      const issued = await store.createSession({
+        tokenHash: hashSessionToken(token), createdAt,
+        expiresAt: new Date(createdAt.getTime() + SESSION_TTL_MS),
+      }, found);
+      if (!issued) return { user: null } as const;
       await store.clearFailures(email, request.ip);
-      return { user: found } as const;
+      return { user: found, token } as const;
     });
     if ('blocked' in outcome) {
       reply.header('Retry-After', String(outcome.blocked));
       throw new ApiError(429, 'rate_limited', 'Слишком много попыток. Повторите позже.');
     }
-    const user = outcome.user;
+    const { user, token } = outcome;
     if (!user) throw new ApiError(401, 'unauthenticated', 'Неверная почта или пароль');
-
-    await store.deleteExpiredSessions(at);
-    const token = createSessionToken();
-    await store.createSession({
-      userId: user.id,
-      tokenHash: hashSessionToken(token),
-      expiresAt: new Date(at.getTime() + SESSION_TTL_MS),
-    });
     reply.setCookie(SESSION_COOKIE, token, cookieOptions);
     return { user: toAuthUser(user), csrfToken: csrfTokenFor(token) };
   });
@@ -180,12 +185,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
   return {
     async sessionUser(request) {
       const token = request.cookies[SESSION_COOKIE];
-      if (!token) return null;
-      const at = now();
-      const session = await store.findSession(hashSessionToken(token));
-      if (!session || session.expiresAt.getTime() <= at.getTime()) return null;
-      const user = await store.findUserById(session.userId);
-      return user ? toAuthUser(user) : null;
+      return token ? readSession(token) : null;
     },
     requireUser,
     requirePermission(name: string): RouteGuard {

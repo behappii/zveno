@@ -15,14 +15,30 @@ test('memory store keeps users, sessions and expiry', async () => {
   assert.equal(await store.findUserByEmail('b@zveno.local'), null);
   assert.equal((await store.findUserById(1))?.email, 'a@zveno.local');
 
-  await store.createSession({ userId: 1, tokenHash: 'h1', expiresAt: at('2026-10-20T00:00:00Z') });
-  await store.createSession({ userId: 1, tokenHash: 'h2', expiresAt: at('2026-10-01T00:00:00Z') });
+  const verified = (await store.findUserById(1))!;
+  await store.createSession({ tokenHash: 'h1', createdAt: at('2026-10-13'), expiresAt: at('2026-10-20') }, verified);
+  await store.createSession({ tokenHash: 'h2', createdAt: at('2026-09-24'), expiresAt: at('2026-10-01') }, verified);
+  await store.createSession({ tokenHash: 'h3', createdAt: at('2026-09-13'), expiresAt: at('2026-10-20') }, verified);
   await store.extendSession('h1', at('2026-10-25T00:00:00Z'));
   assert.equal((await store.findSession('h1'))?.expiresAt.toISOString(), '2026-10-25T00:00:00.000Z');
   await store.deleteExpiredSessions(at('2026-10-13T00:00:00Z'));
   assert.equal(await store.findSession('h2'), null);
+  assert.equal(await store.findSession('h3'), null);
   await store.deleteSession('h1');
   assert.equal(await store.findSession('h1'), null);
+});
+
+test('memory sessions keep the original creation time if the clock or a returned date changes', async () => {
+  const store = new MemoryAuthStore();
+  store.users.push({ id: 1, email: 'a@zveno.local', passwordHash: 'hash', role: 'admin' });
+  const createdAt = at('2026-10-01');
+  await store.createSession({ tokenHash: 'h1', createdAt, expiresAt: at('2026-10-08') }, store.users[0]);
+  createdAt.setUTCDate(2);
+  const read = (await store.findSession('h1'))!;
+  assert.equal(read.createdAt.getTime(), at('2026-10-01').getTime());
+  read.createdAt.setUTCDate(3);
+  assert.equal((await store.findSession('h1'))?.createdAt.getTime(), at('2026-10-01').getTime());
+  assert.deepEqual(read.user, { id: 1, email: 'a@zveno.local', role: 'admin' });
 });
 
 test('blocks the fifth failure of an email+ip pair inside the window', async () => {

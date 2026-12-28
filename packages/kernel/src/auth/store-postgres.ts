@@ -1,4 +1,4 @@
-import { and, count, eq, gte, lt, lte, min } from 'drizzle-orm';
+import { and, count, eq, gte, isNull, lt, lte, min, or } from 'drizzle-orm';
 import {
   loginAttempts,
   sessions,
@@ -6,7 +6,15 @@ import {
   type Database,
 } from '../../../db/src/index.ts';
 import { isRole } from '../../../module-kit/src/index.ts';
-import type { AuthStore, FailureCount, StoredSession, StoredUser } from './store.ts';
+import { SESSION_ABSOLUTE_TTL_MS } from './sessions.ts';
+import {
+  matchesVerifiedUser,
+  type AuthStore,
+  type FailureCount,
+  type NewSession,
+  type StoredSession,
+  type StoredUser,
+} from './store.ts';
 
 type UserRow = typeof users.$inferSelect;
 
@@ -37,18 +45,34 @@ export class PostgresAuthStore implements AuthStore {
     return row ? toStoredUser(row) : null;
   }
 
-  async createSession(session: StoredSession) {
-    await this.db.insert(sessions).values(session);
+  async createSession(session: NewSession, verified: StoredUser) {
+    return this.db.transaction(async (tx) => {
+      // Password verification runs outside the transaction. Recheck under the
+      // same lock as password/role changes and hold it through the INSERT.
+      const [row] = await tx.select().from(users).where(eq(users.id, verified.id)).for('update');
+      if (!row || !matchesVerifiedUser(toStoredUser(row), verified)) return false;
+      await tx.insert(sessions).values({ ...session, userId: row.id, roleAtLogin: row.role });
+      return true;
+    });
   }
 
-  async findSession(tokenHash: string) {
-    const [row] = await this.db.select().from(sessions)
+  async findSession(tokenHash: string): Promise<StoredSession | null> {
+    const [row] = await this.db.select({
+      createdAt: sessions.createdAt, expiresAt: sessions.expiresAt,
+      id: users.id, email: users.email, role: users.role,
+    }).from(sessions)
+      .innerJoin(users, and(eq(users.id, sessions.userId), eq(users.role, sessions.roleAtLogin)))
       .where(eq(sessions.tokenHash, tokenHash)).limit(1);
-    return row ? { userId: row.userId, tokenHash: row.tokenHash, expiresAt: row.expiresAt } : null;
+    if (!row || !isRole(row.role)) return null;
+    return {
+      tokenHash, createdAt: row.createdAt, expiresAt: row.expiresAt,
+      user: { id: row.id, email: row.email, role: row.role },
+    };
   }
 
   async extendSession(tokenHash: string, expiresAt: Date) {
-    await this.db.update(sessions).set({ expiresAt }).where(eq(sessions.tokenHash, tokenHash));
+    await this.db.update(sessions).set({ expiresAt })
+      .where(and(eq(sessions.tokenHash, tokenHash), lt(sessions.expiresAt, expiresAt)));
   }
 
   async deleteSession(tokenHash: string) {
@@ -56,7 +80,11 @@ export class PostgresAuthStore implements AuthStore {
   }
 
   async deleteExpiredSessions(now: Date) {
-    await this.db.delete(sessions).where(lte(sessions.expiresAt, now));
+    await this.db.delete(sessions).where(or(
+      isNull(sessions.roleAtLogin),
+      lte(sessions.expiresAt, now),
+      lte(sessions.createdAt, new Date(now.getTime() - SESSION_ABSOLUTE_TTL_MS)),
+    ));
   }
 
   async recordFailure(email: string, ip: string, at: Date) {

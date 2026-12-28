@@ -1,4 +1,5 @@
 import type { Role } from '../../../module-kit/src/index.ts';
+import { SESSION_ABSOLUTE_TTL_MS } from './sessions.ts';
 
 export type StoredUser = {
   id: number;
@@ -7,11 +8,18 @@ export type StoredUser = {
   role: Role;
 };
 
-export type StoredSession = {
-  userId: number;
+export type NewSession = {
   tokenHash: string;
+  createdAt: Date;
   expiresAt: Date;
 };
+
+export type StoredSession = NewSession & { user: Omit<StoredUser, 'passwordHash'> };
+
+export function matchesVerifiedUser(current: StoredUser, verified: StoredUser): boolean {
+  return current.id === verified.id && current.email === verified.email
+    && current.role === verified.role && current.passwordHash === verified.passwordHash;
+}
 
 export type FailureCount = {
   count: number;
@@ -21,7 +29,9 @@ export type FailureCount = {
 export interface AuthStore {
   findUserByEmail(email: string): Promise<StoredUser | null>;
   findUserById(id: number): Promise<StoredUser | null>;
-  createSession(session: StoredSession): Promise<void>;
+  /** Recheck the verified account and issue a session atomically with respect to revocation. */
+  createSession(session: NewSession, verified: StoredUser): Promise<boolean>;
+  /** Read the session and its user together. Reject a missing or changed login role. */
   findSession(tokenHash: string): Promise<StoredSession | null>;
   extendSession(tokenHash: string, expiresAt: Date): Promise<void>;
   deleteSession(tokenHash: string): Promise<void>;
@@ -36,29 +46,46 @@ type Failure = { email: string; ip: string; at: Date };
 
 export class MemoryAuthStore implements AuthStore {
   readonly users: StoredUser[] = [];
-  private readonly sessions = new Map<string, StoredSession>();
+  private readonly sessions = new Map<string, { user: StoredUser; createdAt: number; expiresAt: number }>();
   private failures: Failure[] = [];
 
   async findUserByEmail(email: string) {
-    return this.users.find((user) => user.email === email) ?? null;
+    const user = this.users.find((user) => user.email === email);
+    return user ? { ...user } : null;
   }
 
   async findUserById(id: number) {
-    return this.users.find((user) => user.id === id) ?? null;
+    const user = this.users.find((user) => user.id === id);
+    return user ? { ...user } : null;
   }
 
-  async createSession(session: StoredSession) {
-    this.sessions.set(session.tokenHash, { ...session });
+  async createSession(session: NewSession, verified: StoredUser) {
+    const current = this.users.find((user) => user.id === verified.id);
+    if (!current || !matchesVerifiedUser(current, verified)) return false;
+    this.sessions.set(session.tokenHash, {
+      user: { ...current }, createdAt: session.createdAt.getTime(), expiresAt: session.expiresAt.getTime(),
+    });
+    return true;
   }
 
-  async findSession(tokenHash: string) {
+  async findSession(tokenHash: string): Promise<StoredSession | null> {
     const session = this.sessions.get(tokenHash);
-    return session ? { ...session } : null;
+    if (!session) return null;
+    const current = this.users.find((user) => user.id === session.user.id);
+    if (!current || !matchesVerifiedUser(current, session.user)) {
+      this.sessions.delete(tokenHash);
+      return null;
+    }
+    const { id, email, role } = current;
+    return {
+      tokenHash, user: { id, email, role },
+      createdAt: new Date(session.createdAt), expiresAt: new Date(session.expiresAt),
+    };
   }
 
   async extendSession(tokenHash: string, expiresAt: Date) {
     const session = this.sessions.get(tokenHash);
-    if (session) session.expiresAt = expiresAt;
+    if (session) session.expiresAt = Math.max(session.expiresAt, expiresAt.getTime());
   }
 
   async deleteSession(tokenHash: string) {
@@ -66,8 +93,11 @@ export class MemoryAuthStore implements AuthStore {
   }
 
   async deleteExpiredSessions(now: Date) {
+    const at = now.getTime();
     for (const [tokenHash, session] of this.sessions) {
-      if (session.expiresAt.getTime() <= now.getTime()) this.sessions.delete(tokenHash);
+      if (session.expiresAt <= at || session.createdAt + SESSION_ABSOLUTE_TTL_MS <= at) {
+        this.sessions.delete(tokenHash);
+      }
     }
   }
 

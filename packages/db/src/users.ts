@@ -36,24 +36,27 @@ export async function findUserByEmail(
   return row ? { ...row, role: row.role as Role } : null;
 }
 
-export async function setUserPassword(
+async function updateCredentials(
   db: Database,
   email: string,
-  passwordHash: string,
+  change: { passwordHash: string } | { role: Role },
 ): Promise<boolean> {
-  const [row] = await db.update(users)
-    .set({ passwordHash })
-    .where(eq(users.email, normalizeEmail(email)))
-    .returning({ id: users.id });
-  if (!row) return false;
-  await db.delete(sessions).where(eq(sessions.userId, row.id));
-  return true;
+  return db.transaction(async (tx) => {
+    // Login takes the same user lock before inserting its session.
+    const [row] = await tx.select({ id: users.id, role: users.role }).from(users)
+      .where(eq(users.email, normalizeEmail(email))).for('update');
+    if (!row) return false;
+    if ('role' in change && row.role === change.role) return true;
+    await tx.update(users).set(change).where(eq(users.id, row.id));
+    await tx.delete(sessions).where(eq(sessions.userId, row.id));
+    return true;
+  });
 }
 
-export async function setUserRole(db: Database, email: string, role: Role): Promise<boolean> {
-  const rows = await db.update(users)
-    .set({ role })
-    .where(eq(users.email, normalizeEmail(email)))
-    .returning({ id: users.id });
-  return rows.length > 0;
+export function setUserPassword(db: Database, email: string, passwordHash: string): Promise<boolean> {
+  return updateCredentials(db, email, { passwordHash });
+}
+
+export function setUserRole(db: Database, email: string, role: Role): Promise<boolean> {
+  return updateCredentials(db, email, { role });
 }

@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { Socket } from 'node:net';
 import test from 'node:test';
 import { hashSessionToken } from '../packages/kernel/src/auth/sessions.ts';
-import { defineModule } from '../packages/module-kit/src/index.ts';
+import { defineModule, type ModuleContext } from '../packages/module-kit/src/index.ts';
 import { createTestApp, origin, password } from './helpers/app.ts';
 
 const probe = defineModule({
@@ -15,6 +17,9 @@ const probe = defineModule({
     app.post('/guarded', { preHandler: context.auth.requirePermission('probe.manage') }, async () => ({
       ok: true,
     }));
+  },
+  registerSite: (app, context) => {
+    app.get('/identity', async (request) => ({ user: await context.auth.sessionUser(request) }));
   },
 });
 
@@ -99,7 +104,7 @@ test('stores only the token hash and sets safe cookie attributes', async () => {
     assert.doesNotMatch(header, /Secure/);
     const token = response.cookies[0].value;
     assert.equal(await store.findSession(token), null);
-    assert.equal((await store.findSession(hashSessionToken(token)))?.userId, 1);
+    assert.equal((await store.findSession(hashSessionToken(token)))?.user.id, 1);
   } finally {
     await app.close();
   }
@@ -128,6 +133,116 @@ test('rejects an expired session and renews an ageing one', async () => {
     assert.equal(expired.statusCode, 401);
   } finally {
     await app.close();
+  }
+});
+
+for (const change of [{ role: 'admin' as const }, { passwordHash: null }]) {
+  test(`a concurrent ${Object.keys(change)[0]} change prevents login with stale credentials`, async (t) => {
+    const { app, store } = await createTestApp({ modules: [probe] });
+    t.after(() => app.close());
+    const create = store.createSession.bind(store);
+    store.createSession = async (...args) => {
+      // Password verification has completed, but the session is not yet committed.
+      Object.assign(store.users[1], change);
+      return create(...args);
+    };
+    const email = 'editor@zveno.local';
+    const ip = '10.5.0.1';
+    const response = await app.inject({
+      method: 'POST', url: '/api/auth/login', headers: { origin }, remoteAddress: ip,
+      payload: { email, password },
+    });
+    assert.equal(response.statusCode, 401);
+    assert.equal(response.json().error.message, 'Неверная почта или пароль');
+    assert.equal(response.cookies.length, 0);
+    assert.equal((await store.countFailures({ email, ip, since: new Date(0) })).count, 1);
+  });
+}
+
+test('a session cannot inherit new privileges in the API or in sessionUser', async (t) => {
+  const { app, login, store } = await createTestApp({ modules: [probe] });
+  t.after(() => app.close());
+  const { headers } = await login('author@zveno.local');
+  const identity = async () => (await app.inject({ url: '/_site/identity', headers })).json().user;
+  assert.equal((await identity()).role, 'author');
+  store.users[2].role = 'admin';
+  assert.equal((await app.inject({ method: 'POST', url: '/api/probe/guarded', headers })).statusCode, 401);
+  assert.equal(await identity(), null);
+  assert.equal((await login('author@zveno.local')).user.role, 'admin');
+});
+
+test('renewal stops at 30 days and never extends the cookie past that limit', async (t) => {
+  const start = Date.parse('2026-10-13T10:00:00Z');
+  let current = start;
+  const { app, login, store } = await createTestApp({ modules: [probe], now: () => new Date(current) });
+  t.after(() => app.close());
+  const { token, headers } = await login('admin@zveno.local');
+  const request = () => app.inject({ url: '/api/auth/session', headers });
+  current = start + day;
+  assert.equal((await request()).headers['set-cookie'], undefined, 'six full days remaining');
+  for (const days of [6, 12, 18, 22, 27]) {
+    current = start + days * day;
+    const renewed = await request();
+    assert.equal(renewed.statusCode, 200);
+    if (days === 27) {
+      assert.match(String(renewed.headers['set-cookie']), /Max-Age=259200/);
+    }
+  }
+  const deadline = start + 30 * day;
+  assert.equal((await store.findSession(hashSessionToken(token)))?.expiresAt.getTime(), deadline);
+  current = deadline - 1;
+  const last = await request();
+  assert.equal(last.statusCode, 200);
+  assert.equal(last.headers['set-cookie'], undefined);
+  current = deadline;
+  assert.equal((await request()).statusCode, 401);
+  assert.equal((await app.inject({ url: '/_site/identity', headers })).json().user, null);
+});
+
+test('the idle timeout rejects a session exactly seven days after login', async (t) => {
+  let current = Date.parse('2026-10-13T10:00:00Z');
+  const { app, login } = await createTestApp({ modules: [probe], now: () => new Date(current) });
+  t.after(() => app.close());
+  const { headers } = await login('author@zveno.local');
+  current += 7 * day;
+  assert.equal((await app.inject({ url: '/api/auth/session', headers })).statusCode, 401);
+});
+
+test('a WebSocket subscription rechecks the login role and absolute deadline before delivery', async (t) => {
+  let context: ModuleContext;
+  const realtime = defineModule({
+    name: 'realtime', version: '0.0.1',
+    register(_app, services) { context = services; },
+    realtime: { updates: { async authorize(request) { return !!await context.auth.sessionUser(request); } } },
+  });
+  let now = Date.parse('2026-10-13T10:00:00Z');
+  const { app, login, store } = await createTestApp({
+    modules: [realtime], realtimeConnectionQuota: 2, now: () => new Date(now),
+  });
+  t.after(() => app.close());
+  for (const reason of ['role', 'expiry']) {
+    const { headers, token } = await login('editor@zveno.local');
+    const socket = new Socket();
+    const ws = await app.injectWS('/_site/realtime', { headers, rawHeaders: ['Origin', origin], socket });
+    try {
+      const subject = { channel: 'realtime.updates', key: reason };
+      const next = () => once(ws, 'message').then(([data]) => JSON.parse(data.toString()));
+      const subscribed = next();
+      ws.send(JSON.stringify({ op: 'subscribe', ...subject }));
+      assert.deepEqual(await subscribed, { op: 'subscribed', ...subject });
+      if (reason === 'role') {
+        store.users[1].role = 'admin';
+      } else {
+        await store.extendSession(hashSessionToken(token), new Date(now + 31 * day));
+        now += 30 * day;
+      }
+      const revoked = next();
+      await context!.realtime.publish('updates', reason, 2);
+      assert.deepEqual(await revoked, { op: 'revoked', ...subject });
+    } finally {
+      ws.terminate();
+      socket.destroy();
+    }
   }
 });
 

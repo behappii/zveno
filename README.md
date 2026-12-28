@@ -162,6 +162,33 @@ Generate a unique `REQUEST_TOKEN_SECRET` for this installation with
 `openssl rand -hex 32`. Restart the site and open `/contact`. Administrators
 can review submissions in the admin panel under “Обращения” (Inquiries).
 
+## Admin sessions
+
+When upgrading, stop the old Zveno processes, run `bun run cms migrate`,
+then start the new version. Migration `core-0006-session-role` adds the
+role at sign-in to `sessions`. Earlier sessions lack this information,
+so everyone using the admin panel must sign in again. Accounts and
+passwords are preserved.
+
+A session lasts seven days. When less than six days remain, an API request
+extends the session to seven days from that request. Even with continuous
+activity, the session ends 30 days after sign-in.
+
+Use the corresponding command to change a password or role.
+
+```bash
+bun run cms user password --email editor@example.com
+bun run cms user role --email editor@example.com --role editor
+```
+
+Changing the password or role revokes all sessions for that account in
+the same transaction. New privileges take effect on the next sign-in.
+Direct edits to `users` bypass revocation. If you supply a custom
+[`AuthStore`](packages/kernel/src/auth/store.ts), have `createSession`
+recheck the verified account under a lock and return `false` on a mismatch.
+In `findSession`, read the session and user together, include the creation
+time, and reject sessions whose original role is missing or has changed.
+
 ## Licensing
 
 Copyright (c) 2026 Stepan Boyarkin
