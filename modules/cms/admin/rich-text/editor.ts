@@ -1,1 +1,1 @@
-export * from '../../../../packages/admin/src/kit/rich-text/editor.ts';
+export * from '@zveno/admin/rich-text/editor';

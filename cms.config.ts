@@ -1,7 +1,7 @@
-import { contentTypes, createEntrySeedSchema, schemaForType } from './modules/cms/src/config.ts';
+import { contentTypes, createEntrySeedSchema, schemaForType } from '@zveno/cms/config';
 import { defaultLocale, locales } from './site.locales.ts';
 
-export { contentTypes, taxonomies } from './modules/cms/src/config.ts';
+export { contentTypes, taxonomies } from '@zveno/cms/config';
 export { defaultLocale, locales };
 
 export const contentSchemas = Object.fromEntries(contentTypes.map((definition) => [definition.name, schemaForType(definition)]));

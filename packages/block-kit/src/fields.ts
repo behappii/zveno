@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_DB_INTEGER } from '../../module-kit/src/index.ts';
+import { MAX_DB_INTEGER } from '@zveno/module-kit';
 import { isSafeBlockUrl } from './safe-url.ts';
 import type { BlockField, ScalarField } from './types.ts';
 

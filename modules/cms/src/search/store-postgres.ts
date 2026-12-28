@@ -1,5 +1,5 @@
 import { inArray, sql } from 'drizzle-orm';
-import type { Database } from '../../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { publicPath } from '../paths.ts';
 import type { PublicStoreConfig } from '../public/store.ts';
 import type { RevisionSnapshot } from '../revisions/types.ts';

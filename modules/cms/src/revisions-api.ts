@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { MAX_DB_INTEGER } from '../../../packages/module-kit/src/index.ts';
+import { MAX_DB_INTEGER } from '@zveno/module-kit';
 import { actor, idParams, listQuery, publicationBody } from './api.ts';
 import type { EntryRouteContext } from './entry-extension.ts';
 import type { createEditorialCommands } from './entry-commands.ts';

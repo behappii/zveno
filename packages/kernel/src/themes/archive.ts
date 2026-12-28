@@ -1,8 +1,8 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fromBuffer, type Entry, type ZipFile } from 'yauzl';
-import { themeManifestSchema } from '../../../theme-kit/src/manifest.ts';
-import type { ThemeManifest } from '../../../theme-kit/src/index.ts';
+import { themeManifestSchema } from '@zveno/theme-kit/manifest';
+import type { ThemeManifest } from '@zveno/theme-kit';
 
 export type ArchiveLimits = { maxArchiveBytes: number; maxFiles: number; maxUnpackedBytes: number };
 export const defaultArchiveLimits: ArchiveLimits = { maxArchiveBytes: 52_428_800, maxFiles: 2000, maxUnpackedBytes: 209_715_200 };

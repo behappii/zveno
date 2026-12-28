@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { MAX_DB_INTEGER, type ModuleAuth } from '../../../../packages/module-kit/src/index.ts';
+import { MAX_DB_INTEGER, type ModuleAuth } from '@zveno/module-kit';
 import { maxTermSlugLength, slugPattern } from '../paths.ts';
 import type { createTermService } from './service.ts';
 

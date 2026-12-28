@@ -3,10 +3,10 @@ import { cp, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { resolveInside } from './static.ts';
-import type { PublicServices } from '../../module-kit/src/index.ts';
-import type { ThemeManifest } from '../../theme-kit/src/index.ts';
-import { themeManifestSchema } from '../../theme-kit/src/manifest.ts';
-import type { ThemeRenderer } from '../../theme-kit/src/index.ts';
+import type { PublicServices } from '@zveno/module-kit';
+import type { ThemeManifest } from '@zveno/theme-kit';
+import { themeManifestSchema } from '@zveno/theme-kit/manifest';
+import type { ThemeRenderer } from '@zveno/theme-kit';
 
 const identifier = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 

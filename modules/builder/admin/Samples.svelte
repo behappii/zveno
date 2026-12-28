@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ApiFailure, api } from '../../../packages/admin/src/kit/index';
+  import { ApiFailure, api } from '@zveno/admin';
 
   type Sample = { slug: string; label: string };
   let { target, locale, slug = $bindable() }: { target: string; locale: string; slug?: string } = $props();

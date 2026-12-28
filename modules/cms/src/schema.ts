@@ -16,7 +16,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
-import { users } from '../../../packages/db/src/schema.ts';
+import { users } from '@zveno/db/schema';
 
 export const entries = pgTable('entries', {
   id: serial('id').primaryKey(),

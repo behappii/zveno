@@ -1,1 +1,1 @@
-export * from '../../../packages/admin/src/kit/builder/drag.ts';
+export * from '@zveno/admin/builder/drag';

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { EmptyState, Field, Toolbar, api, can, link, location, navigate, session, setNavigationGuard } from '../../../packages/admin/src/kit/index';
+  import { EmptyState, Field, Toolbar, api, can, link, location, navigate, session, setNavigationGuard } from '@zveno/admin';
   import { slugify } from './lib/translit';
   import { listTerms, scopeQuery, taxonomyLabel, termError, termsApi, termsPath } from './lib/terms';
   import type { TermInfo, TypesResponse } from './lib/types';

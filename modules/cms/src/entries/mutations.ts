@@ -1,4 +1,4 @@
-import { ApiError } from '../../../../packages/module-kit/src/index.ts';
+import { ApiError } from '@zveno/module-kit';
 import type { EntryStore } from './store.ts';
 
 export type CmsMutationCommand =

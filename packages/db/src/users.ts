@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import type { Role } from '../../module-kit/src/index.ts';
+import type { Role } from '@zveno/module-kit';
 import type { Database } from './index.ts';
 import { sessions, users } from './schema.ts';
 

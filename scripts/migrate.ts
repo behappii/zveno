@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
-import { runMigrations, type MigrationBackfill, type MigrationDatabase } from '../packages/db/src/migrate.ts';
-import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
-import type { SiteConfig } from '../packages/module-kit/src/index.ts';
-import { ModuleRegistry } from '../packages/module-kit/src/registry.ts';
+import { runMigrations, type MigrationBackfill, type MigrationDatabase } from '@zveno/db/migrate';
+import { readRuntimeEnv } from '@zveno/kernel/env';
+import type { SiteConfig } from '@zveno/module-kit';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
 
 export function siteMigrationPlan(config: SiteConfig) {
   const { name, locales, defaultLocale } = config;

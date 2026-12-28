@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
-  import { ApiFailure, Field, api, can, link, navigateUnguarded } from '../../../packages/admin/src/kit/index';
-  import { roleAtLeast } from '../../../packages/module-kit/src/index';
+  import { ApiFailure, Field, api, can, link, navigateUnguarded } from '@zveno/admin';
+  import { roleAtLeast } from '@zveno/module-kit';
   import type { EntryDetails, EntrySidebarContext } from './lib/types';
 
   let { context }: { context: EntrySidebarContext } = $props();

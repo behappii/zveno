@@ -1,4 +1,4 @@
-import type { MediaServices } from '../../../packages/module-kit/src/index.ts';
+import type { MediaServices } from '@zveno/module-kit';
 import { collectMediaIds, resolveImages, toImageData } from './blocks/images.ts';
 import { upgradeBlocks, type BlockRegistry, type StoredBlock } from './blocks/registry.ts';
 

@@ -1,6 +1,6 @@
 import { and, eq, sql } from 'drizzle-orm';
-import type { Database } from '../../../../packages/db/src/index.ts';
-import { ApiError } from '../../../../packages/module-kit/src/index.ts';
+import type { Database } from '@zveno/db';
+import { ApiError } from '@zveno/module-kit';
 import { entries, entryTerms, revisions, terms } from '../schema.ts';
 import { isUniqueViolation, lockEntryWrites } from '../entries/store-postgres.ts';
 import { lockCmsWrites } from '../locks.ts';

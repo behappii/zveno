@@ -1,6 +1,7 @@
 FROM oven/bun:1.5.0-debian AS workspaces
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
+COPY design/package.json ./design/
 COPY packages/ ./packages/
 COPY modules/ ./modules/
 
@@ -19,7 +20,8 @@ RUN bun run theme:build packages/theme-default \
     && cp -R "dist/themes/default/$version" /app/builtin/default
 
 FROM workspaces AS production-deps
-RUN bun install --frozen-lockfile --production
+# The runtime serves the compiled admin. Its workspace pulls in the build toolchain.
+RUN bun install --frozen-lockfile --production --filter '!@zveno/admin'
 
 FROM oven/bun:1.5.0-debian AS runtime
 WORKDIR /app
@@ -33,15 +35,16 @@ ENV NODE_ENV=production \
 COPY --from=production-deps /app/node_modules/ ./node_modules/
 COPY package.json bun.lock *.config.ts site.locales.ts ./
 COPY LICENSE TRADEMARKS.md TRADEMARKS.ru.md THIRD_PARTY_NOTICES ./
-COPY packages/db/ ./packages/db/
-COPY packages/block-kit/ ./packages/block-kit/
-COPY packages/kernel/ ./packages/kernel/
-COPY packages/module-kit/ ./packages/module-kit/
-COPY packages/theme-kit/ ./packages/theme-kit/
+COPY --from=production-deps /app/packages/db/ ./packages/db/
+COPY --from=production-deps /app/packages/block-kit/ ./packages/block-kit/
+COPY --from=production-deps /app/packages/kernel/ ./packages/kernel/
+COPY --from=production-deps /app/packages/module-kit/ ./packages/module-kit/
+COPY --from=production-deps /app/packages/theme-kit/ ./packages/theme-kit/
 COPY --from=production-deps /app/modules/ ./modules/
 COPY examples/real-estate/ ./examples/real-estate/
 COPY design/system/tokens.css design/system/zveno.css ./design/system/
-COPY design/fonts.css ./design/
+COPY design/package.json design/fonts.css ./design/
+COPY design/fonts.ts ./design/
 COPY design/fonts/ ./design/fonts/
 COPY scripts/server.ts scripts/migrate.ts scripts/cms.mjs scripts/user.ts scripts/site-transfer.ts scripts/purge-submissions.ts ./scripts/
 COPY scripts/lib/read-password.ts scripts/lib/user-command.ts scripts/lib/maintenance.ts ./scripts/lib/

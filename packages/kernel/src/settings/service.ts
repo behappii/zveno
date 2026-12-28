@@ -1,4 +1,4 @@
-import type { SettingsServices } from '../../../module-kit/src/index.ts';
+import type { SettingsServices } from '@zveno/module-kit';
 import type { SettingsStore } from './store.ts';
 export function createSettingsService(store: SettingsStore, invalidateHtmlCache?: () => void): SettingsServices {
   return {

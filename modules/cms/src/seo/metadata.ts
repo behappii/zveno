@@ -1,6 +1,6 @@
 import { publicPath } from '../paths.ts';
 import type { PublishedSeoEntry } from './types.ts';
-import type { SeoMetadata } from '../../../../packages/theme-kit/src/head.ts';
+import type { SeoMetadata } from '@zveno/theme-kit';
 
 type SeoTranslation = Pick<PublishedSeoEntry, 'type' | 'locale' | 'slug' | 'status' | 'seo'>;
 

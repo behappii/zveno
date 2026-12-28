@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { BuilderDefinition } from './builder.ts';
 import type { ModuleMaintenance } from './maintenance.ts';
 
+export type { BlockDefinition, BlockField, BlockMigration, GroupField, ScalarField } from './blocks.ts';
 export type { BuilderBlock, BuilderDefinition, BuilderTarget, Props } from './builder.ts';
 export type { MaintenanceCommand, MaintenanceContext, ModuleBackfill, ModuleMaintenance } from './maintenance.ts';
 export { logFields, requestLogFields } from './logging.ts';

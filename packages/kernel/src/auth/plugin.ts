@@ -6,8 +6,8 @@ import {
   type AuthUser,
   type ModuleAuth,
   type RouteGuard,
-} from '../../../module-kit/src/index.ts';
-import { requestLogFields } from '../../../module-kit/src/logging.ts';
+} from '@zveno/module-kit';
+import { requestLogFields } from '@zveno/module-kit/logging';
 import { KeyLock } from './key-lock.ts';
 import { verifyPassword } from './passwords.ts';
 import type { PermissionRegistry } from './permissions.ts';

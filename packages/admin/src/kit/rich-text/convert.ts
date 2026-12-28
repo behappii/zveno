@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/core';
-import { RICH_TEXT_LIMITS } from '../../../../block-kit/src/rich-text-tree.ts';
+import { RICH_TEXT_LIMITS } from '@zveno/block-kit/rich-text-tree';
 
 const inlineTypes = new Set(['text', 'hardBreak']);
 

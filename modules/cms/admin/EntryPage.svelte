@@ -2,13 +2,13 @@
   import { onDestroy, onMount, tick, untrack, type Snippet } from 'svelte';
   import {
     ApiFailure, EmptyState, Field, api, can, link, location, navigate, navigateUnguarded, plural, session, setNavigationGuard,
-  } from '../../../packages/admin/src/kit/index';
-  import { roleAtLeast } from '../../../packages/module-kit/src/index';
+  } from '@zveno/admin';
+  import { roleAtLeast } from '@zveno/module-kit';
   import SeoFields from './SeoFields.svelte';
   import CoverField from './CoverField.svelte';
   import { toCanvas } from '../src/builder-adapter';
-  import logo from '../../../design/zveno-logo.svg';
-  import mark from '../../../design/zveno-mark.svg';
+  import logo from '@zveno/design/zveno-logo.svg';
+  import mark from '@zveno/design/zveno-mark.svg';
   import './entry.css';
   import { clearBlockErrors, type StoredBlock } from './lib/blocks';
   import { inputType, toData, toFormValues, type FormValue } from './lib/fields';

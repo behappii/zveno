@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ContentEntry } from '../../../../packages/theme-kit/src/index.ts';
+import type { ContentEntry } from '@zveno/theme-kit';
 
 export const seoSchema = z.object({
   noindex: z.boolean({ error: 'Укажите, нужно ли запретить индексацию.' }).default(false),

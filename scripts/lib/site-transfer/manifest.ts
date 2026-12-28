@@ -2,8 +2,8 @@ import { mkdir, opendir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { Readable } from 'node:stream';
 import { z } from 'zod';
-import { assertStorageKey } from '../../../packages/kernel/src/storage/storage.ts';
-import { themeManifestSchema, themeNameSchema, themeVersionSchema } from '../../../packages/theme-kit/src/manifest.ts';
+import { assertStorageKey } from '@zveno/kernel/storage/storage';
+import { themeManifestSchema, themeNameSchema, themeVersionSchema } from '@zveno/theme-kit/manifest';
 import {
   assertRelativePath, checkDirectory, MAX_FILES, MAX_MANIFEST_BYTES, measureFile, openReadStream, readJson, walkFiles,
 } from './files.ts';

@@ -1,4 +1,4 @@
-import { escapeHtml, type RenderResult, type TemplateProps } from '../../../packages/theme-kit/src/index.ts';
+import { escapeHtml, type RenderResult, type TemplateProps } from '@zveno/theme-kit';
 import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, SITE_AUTH_TEMPLATE, siteAuthStyles } from './auth-contract.ts';
 
 export type AccountAction = 'login' | 'register';

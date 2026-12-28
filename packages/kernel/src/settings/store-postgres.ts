@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import { settings, type Database } from '../../../db/src/index.ts';
+import { settings, type Database } from '@zveno/db';
 import type { SettingsStore } from './store.ts';
 export class PostgresSettingsStore implements SettingsStore {
   private readonly db: Database;

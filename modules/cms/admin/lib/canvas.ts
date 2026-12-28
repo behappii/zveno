@@ -1,8 +1,8 @@
 import { writable } from 'svelte/store';
 import {
   createHistory, editorCommands, redo, undo, type History, type LayoutCatalog,
-} from '../../../../packages/admin/src/kit/builder/commands.ts';
-import { canonicalJson } from '../../../../packages/block-kit/src/canonical-json.ts';
+} from '@zveno/admin/builder/commands';
+import { canonicalJson } from '@zveno/block-kit/canonical-json';
 import { fromCanvas, toCanvas } from '../../src/builder-adapter.ts';
 import type { StoredBlock } from './blocks.ts';
 

@@ -12,11 +12,11 @@
       "tokens.css": "design/system/tokens.css"
     },
     "templateAssets": {
-      "cms/search": { "search.css": "modules/cms/templates/search.css" },
-      "cms/taxonomy": { "taxonomy.css": "modules/cms/templates/taxonomy.css" },
+      "cms/search": { "search.css": "@zveno/cms/search.css" },
+      "cms/taxonomy": { "taxonomy.css": "@zveno/cms/taxonomy.css" },
       "builder/page": {
-        "builder.css": "modules/builder/templates/builder.css",
-        "builder-canvas.css": "packages/block-kit/src/canvas.css"
+        "builder.css": "@zveno/builder/builder.css",
+        "builder-canvas.css": "@zveno/block-kit/canvas.css"
       }
     }
   }

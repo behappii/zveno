@@ -1,18 +1,15 @@
 import type { Snippet } from 'svelte';
-import type { BuilderStyle } from '../../block-kit/src/layout.ts';
+import type { ImageData } from '@zveno/block-kit/images';
+import type { BuilderStyle } from '@zveno/block-kit/layout';
+import { isSafeMailto, safeUrl } from '@zveno/block-kit/safe-url';
+
+export type { ImageData };
+export { isSafeMailto, safeUrl };
 
 export type Block = {
   type: string;
   version: number;
   props: Record<string, unknown>;
-};
-
-export type ImageData = {
-  src: string;
-  width: number;
-  height: number;
-  alt: string;
-  sources: Array<{ type: 'image/avif' | 'image/webp'; srcset: string }>;
 };
 
 export function isImageData(value: unknown): value is ImageData {
@@ -202,27 +199,6 @@ export type RichTextNode = {
   marks?: RichTextMark[];
   content?: RichTextNode[];
 };
-
-// Relative URLs are allowed only within this site, never protocol-relative.
-export function safeUrl(value: unknown, fallback = '#'): string {
-  if (typeof value !== 'string') return fallback;
-  const url = value.trim();
-  if (/[\u0000-\u0020\u007f\\]/.test(url)) return fallback;
-  if ((url.startsWith('/') && !url.startsWith('//')) || url.startsWith('#')) return url;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? url : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-// mailto:<address> without whitespace or control characters and with exactly one "@".
-const MAILTO = /^mailto:[^\s\u0000-\u001f\u007f@]+@[^\s\u0000-\u001f\u007f@]+$/i;
-
-export function isSafeMailto(value: string): boolean {
-  return MAILTO.test(value);
-}
 
 // Links inside text: the safeUrl policy plus mailto: addresses.
 export function safeLinkUrl(value: unknown, fallback = '#'): string {

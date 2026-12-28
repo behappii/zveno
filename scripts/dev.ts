@@ -1,8 +1,8 @@
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
-import { MIN_PASSWORD_LENGTH } from '../packages/kernel/src/auth/passwords.ts';
-import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
-import defaultTheme from '../packages/theme-default/theme.json' with { type: 'json' };
+import { MIN_PASSWORD_LENGTH } from '@zveno/kernel/auth/passwords';
+import { readRuntimeEnv } from '@zveno/kernel/env';
+import defaultTheme from '@zveno/theme-default/theme.json' with { type: 'json' };
 import { assertComposeProject, assertNewComposeDatabase, composeArgs, localDockerEnv } from './lib/compose-project.ts';
 import { assertSeparateBuildPaths } from './check-theme.ts';
 import { readDevConfig, saveDevEnv } from './lib/dev-env.ts';

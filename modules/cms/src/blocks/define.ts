@@ -1,1 +1,1 @@
-export * from '../../../../packages/block-kit/src/define.ts';
+export * from '@zveno/block-kit/define';

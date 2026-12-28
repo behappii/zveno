@@ -132,7 +132,7 @@ duplicate versions. For rollback, use an earlier version of the theme.
 | `src/Theme.svelte` | Shared layout with header, menu, language switcher and asset links |
 | `templates/cms/*.svelte` | Module page templates overridden by Plain |
 | `blocks/cms/*.svelte`, `src/Entry.svelte` | Block components and the call to the shared `Blocks` component |
-| `assets/`, `package.json` | Theme files and `zveno.extraAssets` paths relative to the project root |
+| `assets/`, `package.json` | Theme files and `zveno.extraAssets` entries. Use paths relative to the project root or public `@zveno/` package exports. Use `zveno.templateAssets` for files specific to a template, such as `@zveno/cms/search.css` for `cms/search` |
 
 `name` starts with a lowercase ASCII letter and allows lowercase ASCII letters,
 digits and hyphens up to 64 characters in total. Use `X.Y.Z` for `version`,

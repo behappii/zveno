@@ -1,1 +1,1 @@
-export * from '../../../../packages/block-kit/src/registry.ts';
+export * from '@zveno/block-kit/registry';

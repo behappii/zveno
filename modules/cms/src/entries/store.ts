@@ -1,7 +1,7 @@
 import type { RedirectStore, RedirectRecord } from '../redirects/store.ts';
 import type { Term } from '../taxonomies/store.ts';
 import type { NewRevision, RevisionRecord, SeoFields } from '../revisions/types.ts';
-import { ApiError, type MediaUsageScope } from '../../../../packages/module-kit/src/index.ts';
+import { ApiError, type MediaUsageScope } from '@zveno/module-kit';
 
 import type { CmsMutationCommand, CmsMutationStore, CmsMutationTransaction } from './mutations.ts';
 

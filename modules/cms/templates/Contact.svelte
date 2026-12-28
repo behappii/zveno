@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { safeUrl, type ContactCopy, type TemplateProps } from '../../../packages/theme-kit/src/index';
+  import { safeUrl, type ContactCopy, type TemplateProps } from '@zveno/theme-kit';
   import { contactCopy } from './contact-copy';
 
   export let props: TemplateProps;

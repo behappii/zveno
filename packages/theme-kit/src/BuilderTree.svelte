@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Component } from 'svelte';
-  import { isLayoutBlock } from '../../block-kit/src/layout.ts';
+  import { isLayoutBlock } from '@zveno/block-kit/layout';
   import type { BuilderBlockProps, BuilderRenderNode } from './index.ts';
   import FallbackBlock from './FallbackBlock.svelte';
 

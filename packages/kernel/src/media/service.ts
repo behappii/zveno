@@ -6,7 +6,7 @@ import {
   type MediaServices,
   type MediaUsage,
   type ResolvedMedia,
-} from '../../../module-kit/src/index.ts';
+} from '@zveno/module-kit';
 import { StorageNotFound, type Storage } from '../storage/storage.ts';
 import { processImage } from './process.ts';
 import type { MediaListQuery, MediaRecord, MediaStore, MediaVariant } from './store.ts';

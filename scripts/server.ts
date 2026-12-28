@@ -1,7 +1,7 @@
-import { createApp } from '../packages/kernel/src/index.ts';
-import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
-import { startupThemes } from '../packages/kernel/src/themes/bootstrap.ts';
-import { logFields } from '../packages/module-kit/src/logging.ts';
+import { createApp } from '@zveno/kernel';
+import { readRuntimeEnv } from '@zveno/kernel/env';
+import { startupThemes } from '@zveno/kernel/themes/bootstrap';
+import { logFields } from '@zveno/module-kit/logging';
 import { siteConfig } from '../site.config.ts';
 
 let failureEvent = 'server_configuration_failed';

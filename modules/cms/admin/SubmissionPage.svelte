@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { ApiFailure, EmptyState, Toolbar, can, link, location, navigate, relativeDate, session } from '../../../packages/admin/src/kit/index';
+  import { ApiFailure, EmptyState, Toolbar, can, link, location, navigate, relativeDate, session } from '@zveno/admin';
   import { formLabel, getSubmission, readSubmission, removeSubmission, statusLabel, submissionsPath } from './lib/submissions';
   import type { SubmissionDetail } from '../src/forms/types';
 

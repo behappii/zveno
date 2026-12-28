@@ -1,6 +1,6 @@
-import { coreMigrations } from './packages/db/src/core-migrations.ts';
-import { defineSiteConfig } from './packages/module-kit/src/index.ts';
-import { createCmsModule } from './modules/cms/src/index.ts';
+import { coreMigrations } from '@zveno/db/core-migrations';
+import { defineSiteConfig } from '@zveno/module-kit';
+import { createCmsModule } from '@zveno/cms';
 import { locales, defaultLocale } from './site.locales.ts';
 
 export const siteConfig = defineSiteConfig({

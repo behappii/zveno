@@ -1,6 +1,6 @@
 import { and, asc, count, eq, inArray, or } from 'drizzle-orm';
-import type { Database } from '../../../../packages/db/src/index.ts';
-import { ApiError } from '../../../../packages/module-kit/src/index.ts';
+import type { Database } from '@zveno/db';
+import { ApiError } from '@zveno/module-kit';
 import { lockEntryWrites } from '../entries/store-postgres.ts';
 import { parsePublicPath, publicPath } from '../paths.ts';
 import { entries, redirects, revisions } from '../schema.ts';

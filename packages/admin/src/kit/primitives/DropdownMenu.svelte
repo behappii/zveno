@@ -1,6 +1,6 @@
 <script lang="ts">
   import { DropdownMenu as BitsMenu } from 'bits-ui';
-  import down from '../../../../../design/icons/chevron-down.svg';
+  import down from '@zveno/design/icons/chevron-down.svg';
   import MenuItems from './MenuItems.svelte';
   import { focusMenu, type MenuAction } from './menu-action.ts';
 

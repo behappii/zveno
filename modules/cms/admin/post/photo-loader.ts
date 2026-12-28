@@ -1,5 +1,5 @@
-import type { MediaItem } from '../../../../packages/admin/src/kit/index.ts';
-import { MAX_DB_INTEGER } from '../../../../packages/module-kit/src/index.ts';
+import type { MediaItem } from '@zveno/admin';
+import { MAX_DB_INTEGER } from '@zveno/module-kit';
 
 export type PhotoPreview = Pick<MediaItem, 'id' | 'url' | 'originalName' | 'alt' | 'variants'>;
 

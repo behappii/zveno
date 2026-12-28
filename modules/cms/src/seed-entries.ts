@@ -1,5 +1,5 @@
 import { and, eq, or } from 'drizzle-orm';
-import type { Database } from '../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { lockEntryWrites } from './entries/store-postgres.ts';
 import { publicPath } from './paths.ts';
 import { seedRevision } from './revisions/seed.ts';

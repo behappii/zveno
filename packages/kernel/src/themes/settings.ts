@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { ApiError, type MediaServices } from '../../../module-kit/src/index.ts';
-import { isHexColor } from '../../../theme-kit/src/manifest.ts';
-import type { ThemeManifest, ThemeSettingsValues } from '../../../theme-kit/src/index.ts';
+import { ApiError, type MediaServices } from '@zveno/module-kit';
+import { isHexColor } from '@zveno/theme-kit/manifest';
+import type { ThemeManifest, ThemeSettingsValues } from '@zveno/theme-kit';
 
 const logoSchema = z.union([
   z.null(), z.object({ kind: z.literal('media'), id: z.number().int().positive().max(2_147_483_647) }).strict(),

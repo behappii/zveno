@@ -1,9 +1,9 @@
 import { isAbsolute } from 'node:path';
-import type { BuilderBlock, ModuleDefinition } from '../../module-kit/src/index.ts';
+import type { BuilderBlock, ModuleDefinition } from '@zveno/module-kit';
 import { defineBlock } from './define.ts';
 import type { BlockField, ScalarField } from './types.ts';
 
-export type { BuilderBlock, Props } from '../../module-kit/src/builder.ts';
+export type { BuilderBlock, Props } from '@zveno/module-kit';
 export { createCatalogRegistry } from './registry.ts';
 
 export type Catalog = ReadonlyMap<string, BuilderBlock>;

@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { integer, jsonb, pgTable, primaryKey, serial, text, timestamp, unique } from 'drizzle-orm/pg-core';
-import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
-import { users } from '../../../packages/db/src/schema.ts';
+import type { BuilderDocument } from '@zveno/block-kit/document';
+import { users } from '@zveno/db/schema';
 import type { DocumentKind } from './store.ts';
 
 export const builderMigrations = [{

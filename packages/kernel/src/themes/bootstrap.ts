@@ -1,6 +1,6 @@
 import { cp, lstat, mkdir, mkdtemp, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { themeManifestSchema, themeNameSchema, themeVersionSchema } from '../../../theme-kit/src/manifest.ts';
+import { themeManifestSchema, themeNameSchema, themeVersionSchema } from '@zveno/theme-kit/manifest';
 import type { RuntimeEnv } from '../env.ts';
 import { importThemeBundle, loadTheme, type LoadedTheme } from '../theme-loader.ts';
 import type { ThemeRecord } from './store.ts';

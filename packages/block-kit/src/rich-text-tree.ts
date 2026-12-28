@@ -1,6 +1,5 @@
 // Без zod: этот файл попадает и в клиентский фрагмент редактора (zod пробует new Function, а CSP это запрещает).
-import { isSafeMailto } from '../../theme-kit/src/index.ts';
-import { isSafeBlockUrl } from './safe-url.ts';
+import { isSafeBlockUrl, isSafeMailto } from './safe-url.ts';
 
 export const RICH_TEXT_LIMITS = { depth: 32, nodes: 5000, text: 10000 } as const;
 

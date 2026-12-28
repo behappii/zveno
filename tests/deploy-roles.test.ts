@@ -105,6 +105,8 @@ for (const legacy of [false, true]) {
       assert.match(result.stderr, /permission denied|must be owner|not allowed to SET ROLE/i);
     }
     compose(['up', '-d', '--wait', '--wait-timeout', '45', 'app']);
+    const installed = compose(['exec', '-T', 'app', 'ls', '-1', 'node_modules/.bun']);
+    assert.doesNotMatch(installed, /^(?:vite|svelte|bits-ui)@/m, 'Runtime contains admin build dependencies');
     assert.equal(query('zveno_app', 'SELECT name FROM themes'), 'default');
     if (!legacy) {
       query('zveno_owner', `

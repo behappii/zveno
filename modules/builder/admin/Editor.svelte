@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
-  import { ApiFailure, api, can, navigate, session, setNavigationGuard } from '../../../packages/admin/src/kit/index';
-  import Workspace from '../../../packages/admin/src/kit/builder/Workspace.svelte';
+  import { ApiFailure, api, can, navigate, session, setNavigationGuard } from '@zveno/admin';
+  import Workspace from '@zveno/admin/builder/Workspace.svelte';
   import type { DocumentRecord } from '../src/store.ts';
   import Samples from './Samples.svelte';
   import Toolbar from './Toolbar.svelte';
-  import { createView } from '../../../packages/admin/src/kit/builder/view.ts';
+  import { createView } from '@zveno/admin/builder/view';
   import { availableBlocks, catalogPath, documentsPath, pagesPath, publicPath, type CatalogResponse } from './pages.ts';
   import { createEditorSession, type EditorSession } from './session.ts';
 

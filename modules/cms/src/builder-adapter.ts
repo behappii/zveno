@@ -1,4 +1,4 @@
-import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
+import type { BuilderDocument } from '@zveno/block-kit/document';
 import type { StoredBlock } from './blocks/registry.ts';
 
 const prefix = 'cms/';

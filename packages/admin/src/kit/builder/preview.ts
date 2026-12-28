@@ -1,4 +1,4 @@
-import type { BuilderDocument } from '../../../../block-kit/src/document.ts';
+import type { BuilderDocument } from '@zveno/block-kit/document';
 import { ApiFailure } from '../../lib/api.ts';
 
 type PreviewInput = { document: BuilderDocument; title: string; slug?: string; data?: Record<string, unknown>; locale?: string };

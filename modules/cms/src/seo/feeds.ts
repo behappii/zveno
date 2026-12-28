@@ -1,5 +1,5 @@
 import type { RssEntry } from './types.ts';
-import type { SettingsServices } from '../../../../packages/module-kit/src/index.ts';
+import type { SettingsServices } from '@zveno/module-kit';
 import { canonical } from './metadata.ts';
 import { createSitemap, type SitemapOptions } from './sitemap.ts';
 import { buildRss } from './xml.ts';

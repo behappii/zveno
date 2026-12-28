@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { safeUrl, type TemplateProps } from '../../../packages/theme-kit/src/index';
+  import { safeUrl, type TemplateProps } from '@zveno/theme-kit';
   export let props: TemplateProps;
   $: ru = props.locale === 'ru';
   $: action = `${props.locale === props.site.defaultLocale ? '' : `/${props.locale}`}/search`;

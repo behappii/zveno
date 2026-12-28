@@ -1,5 +1,5 @@
-import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
-import { ApiError, type MediaUsageScope } from '../../../packages/module-kit/src/index.ts';
+import type { BuilderDocument } from '@zveno/block-kit/document';
+import { ApiError, type MediaUsageScope } from '@zveno/module-kit';
 
 export type DocumentKind = 'page' | 'template';
 export type NewDocument = { kind: DocumentKind; key: string; locale: string; title: string; document: BuilderDocument };

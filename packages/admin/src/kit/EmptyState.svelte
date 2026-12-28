@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import markUrl from '../../../../design/zveno-mark-muted.svg';
+  import markUrl from '@zveno/design/zveno-mark-muted.svg';
 
   let { title, text, children }: { title: string; text: string; children?: Snippet } = $props();
 </script>

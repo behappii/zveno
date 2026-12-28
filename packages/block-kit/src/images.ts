@@ -1,6 +1,13 @@
-import type { ResolvedMedia } from '../../module-kit/src/index.ts';
-import type { ImageData } from '../../theme-kit/src/index.ts';
+import type { ResolvedMedia } from '@zveno/module-kit';
 import type { BlockRegistry, StoredBlock } from './registry.ts';
+
+export type ImageData = {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+  sources: Array<{ type: 'image/avif' | 'image/webp'; srcset: string }>;
+};
 
 export type ImageRef = { path: string; mediaId: number };
 

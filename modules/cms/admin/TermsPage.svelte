@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { EmptyState, Field, Toolbar, api, can, link, location, navigate, session } from '../../../packages/admin/src/kit/index';
+  import { EmptyState, Field, Toolbar, api, can, link, location, navigate, session } from '@zveno/admin';
   import { byParent, listTerms, scopeQuery, taxonomyLabel, termError, termsPath } from './lib/terms';
   import type { TermInfo, TypesResponse } from './lib/types';
 

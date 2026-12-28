@@ -1,9 +1,45 @@
 {
   "name": "@zveno/builder",
+  "version": "1.0.0",
   "license": "MPL-2.0",
   "private": true,
   "type": "module",
+  "files": [
+    "src",
+    "admin",
+    "blocks",
+    "templates",
+    "migrations"
+  ],
+  "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./builder.css": "./templates/builder.css"
+  },
+  "dependencies": {
+    "@zveno/block-kit": "workspace:*",
+    "@zveno/db": "workspace:*",
+    "@zveno/module-kit": "workspace:*",
+    "@zveno/theme-kit": "workspace:*",
+    "drizzle-orm": "^0.44.5",
+    "fastify": "^5.6.1",
+    "fastify-type-provider-zod": "^7.0.0",
+    "zod": "^4.1.5"
+  },
+  "peerDependencies": {
+    "@zveno/admin": "0.1.0",
+    "svelte": "^5.39.5"
+  },
+  "peerDependenciesMeta": {
+    "@zveno/admin": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@zveno/admin": "workspace:*",
+    "svelte": "^5.39.5"
   }
 }

@@ -1,6 +1,6 @@
-import { MAX_DB_INTEGER } from '../../../../packages/module-kit/src/index.ts';
+import { MAX_DB_INTEGER } from '@zveno/module-kit';
 
-export * from '../../../../packages/block-kit/src/images.ts';
+export * from '@zveno/block-kit/images';
 
 export function isMediaId(id: number) {
   return Number.isInteger(id) && id > 0 && id <= MAX_DB_INTEGER;

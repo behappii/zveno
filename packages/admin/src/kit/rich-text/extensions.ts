@@ -10,7 +10,7 @@ import Italic from '@tiptap/extension-italic';
 import Link from '@tiptap/extension-link';
 import { BulletList, ListItem, OrderedList } from '@tiptap/extension-list';
 import { UndoRedo } from '@tiptap/extensions';
-import { isSafeRichTextHref } from '../../../../block-kit/src/rich-text-tree.ts';
+import { isSafeRichTextHref } from '@zveno/block-kit/rich-text-tree';
 
 const DefinitionList = Node.create({
   name: 'definitionList',

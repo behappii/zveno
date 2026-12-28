@@ -35,12 +35,24 @@ test('only the editor opens without admin navigation in the builder example', ()
   assert.match(source, /pattern: "\/builder\/pages\/:id", component: Page\d+, standalone: true }/);
 });
 
+test('the local Vite config resolves admin assets from the admin directory', async (t) => {
+  const outDir = await mkdtemp(join(tmpdir(), 'zveno-admin-vite-'));
+  t.after(() => rm(outDir, { recursive: true, force: true }));
+  const compiled = spawnSync(process.execPath, ['run', '--bun', 'vite', 'build', '--outDir', outDir], {
+    cwd: resolve('packages/admin'), encoding: 'utf8',
+  });
+  assert.equal(compiled.status, 0, compiled.stderr);
+  assert.match(await readFile(join(outDir, 'index.html'), 'utf8'), /href="\/admin\/assets\/zveno-mark-.*\.svg"/);
+  assert.match(await readFile(join(outDir, 'assets/OFL.txt'), 'utf8'), /Onest Project/);
+});
+
 test('the builder example has a standalone server graph', async (t) => {
   const temp = await mkdtemp(join(tmpdir(), 'zveno-server-graph-'));
   t.after(() => rm(temp, { recursive: true, force: true }));
   const file = join(temp, 'graph.json');
   const compiled = spawnSync(process.execPath, [
-    'build', 'examples/real-estate/dev.ts', '--target=bun', '--packages=external',
+    // Include workspace imports so the metafile covers transitive module dependencies.
+    'build', 'examples/real-estate/dev.ts', '--target=bun',
     '--outdir', temp, '--metafile=' + file,
   ], { encoding: 'utf8' });
   assert.equal(compiled.status, 0, compiled.stderr);

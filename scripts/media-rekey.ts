@@ -1,8 +1,8 @@
-import { createDb } from '../packages/db/src/index.ts';
-import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
-import { rekeyMedia } from '../packages/kernel/src/media/rekey.ts';
-import { PostgresMediaStore } from '../packages/kernel/src/media/store-postgres.ts';
-import { createStorage } from '../packages/kernel/src/storage/factory.ts';
+import { createDb } from '@zveno/db';
+import { readRuntimeEnv } from '@zveno/kernel/env';
+import { rekeyMedia } from '@zveno/kernel/media/rekey';
+import { PostgresMediaStore } from '@zveno/kernel/media/store-postgres';
+import { createStorage } from '@zveno/kernel/storage/factory';
 
 const dryRun = process.argv.includes('--dry-run');
 const env = readRuntimeEnv();

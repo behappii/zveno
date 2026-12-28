@@ -1,5 +1,5 @@
 import { sql, type SQL } from 'drizzle-orm';
-import type { Database } from '../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 
 // Keep public compatible with older writers. Elsewhere the original key
 // seeds the schema hash, so all callers share the same lock namespace.

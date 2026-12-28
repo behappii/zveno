@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { open } from 'node:fs/promises';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { schema } from '../../../packages/db/src/index.ts';
+import { schema } from '@zveno/db';
 
 type Tool = 'pg_dump' | 'pg_restore';
 type PgClient = ReturnType<typeof postgres>;

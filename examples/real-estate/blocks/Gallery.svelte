@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { safeUrl } from '../../../packages/theme-kit/src/index.ts';
+  import { safeUrl } from '@zveno/theme-kit';
 
   let { data }: { data: { title: string; photos: string[] } } = $props();
 </script>

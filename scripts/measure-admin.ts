@@ -3,10 +3,10 @@ import { build } from 'vite';
 import { initialFiles } from './lib/initial-files.ts';
 import { realEstate } from '../examples/real-estate/index.ts';
 import { siteConfig } from '../examples/real-estate/site.config.ts';
-import { withBuilder } from '../modules/builder/src/index.ts';
-import { createCmsModule } from '../modules/cms/src/index.ts';
-import { adminViteConfig } from '../packages/admin/src/build/config.ts';
-import type { ModuleDefinition } from '../packages/module-kit/src/index.ts';
+import { withBuilder } from '@zveno/builder';
+import { createCmsModule } from '@zveno/cms';
+import { adminViteConfig } from '@zveno/admin/build';
+import type { ModuleDefinition } from '@zveno/module-kit';
 
 async function measure(modules: readonly ModuleDefinition[]) {
   const config = adminViteConfig({ modules, outDir: 'dist/measure-admin' });

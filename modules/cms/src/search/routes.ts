@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import type { PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
-import type { TemplateProps } from '../../../../packages/theme-kit/src/index.ts';
+import type { PublicModuleContext } from '@zveno/module-kit';
+import type { TemplateProps } from '@zveno/theme-kit';
 import type { ResolveSite } from '../site/service.ts';
 import { registerLocalizedPublicRoute } from '../public/routes.ts';
 import { renderCms, sendCmsHtml } from '../public/render.ts';

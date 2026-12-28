@@ -1,6 +1,6 @@
-import { createDb, createUser, setUserPassword, setUserRole } from '../packages/db/src/index.ts';
-import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
-import { hashPassword } from '../packages/kernel/src/auth/passwords.ts';
+import { createDb, createUser, setUserPassword, setUserRole } from '@zveno/db';
+import { readRuntimeEnv } from '@zveno/kernel/env';
+import { hashPassword } from '@zveno/kernel/auth/passwords';
 import { readPassword } from './lib/read-password.ts';
 import { parseUserCommand } from './lib/user-command.ts';
 

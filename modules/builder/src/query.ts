@@ -1,5 +1,5 @@
-import type { BuilderBlock } from '../../../packages/module-kit/src/index.ts';
-import type { BuilderNode } from '../../../packages/block-kit/src/document.ts';
+import type { BuilderBlock } from '@zveno/module-kit';
+import type { BuilderNode } from '@zveno/block-kit/document';
 
 type Source = { block: BuilderNode; definition: BuilderBlock };
 

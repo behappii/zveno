@@ -1,9 +1,9 @@
 import { lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
-import { extractThemeArchive } from '../packages/kernel/src/themes/archive.ts';
-import { themeManifestSchema } from '../packages/theme-kit/src/manifest.ts';
+import { loadTheme } from '@zveno/kernel/theme-loader';
+import { extractThemeArchive } from '@zveno/kernel/themes/archive';
+import { themeManifestSchema } from '@zveno/theme-kit/manifest';
 
 const checks = {
   default: {

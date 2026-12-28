@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import { collectBlocks } from '../../../packages/block-kit/src/catalog.ts';
-import type { Database } from '../../../packages/db/src/index.ts';
-import { defineModule, type ModuleContext, type ModuleDefinition } from '../../../packages/module-kit/src/index.ts';
+import { collectBlocks } from '@zveno/block-kit/catalog';
+import type { Database } from '@zveno/db';
+import { defineModule, type ModuleContext, type ModuleDefinition } from '@zveno/module-kit';
 import { registerBuilderApi } from './api.ts';
 import { builderAdmin } from './admin.ts';
 import { builderBlocks, builderComponents } from './blocks.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TemplateProps } from '../../../packages/theme-kit/src/index';
+  import type { TemplateProps } from '@zveno/theme-kit';
   export let props: TemplateProps;
 </script>
 

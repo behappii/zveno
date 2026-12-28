@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Field } from '../../../packages/admin/src/kit/index';
+  import { Field } from '@zveno/admin';
   import type { EntryDetails, EntrySeoContext } from './lib/types';
 
   let { title, excerpt, path, seo = $bindable(), errors, disabled, extra }: {

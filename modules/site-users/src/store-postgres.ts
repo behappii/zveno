@@ -1,5 +1,5 @@
 import { eq, inArray, lte } from 'drizzle-orm';
-import type { Database } from '../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { siteUsers, siteUserSessions } from './schema.ts';
 import type { NewSession, NewSiteUser, SiteUsersStore } from './store.ts';
 

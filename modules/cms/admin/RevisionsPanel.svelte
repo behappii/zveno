@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { ApiFailure, api } from '../../../packages/admin/src/kit/index';
+  import { ApiFailure, api } from '@zveno/admin';
   import type { RevisionRecord } from '../src/revisions/types';
 
   type Summary = Omit<RevisionRecord, 'snapshot' | 'createdAt'> & { createdAt: string };

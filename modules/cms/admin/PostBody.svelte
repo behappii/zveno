@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Editor, type NodeViewRenderer } from '@tiptap/core';
   import { mount, onMount, unmount } from 'svelte';
-  import { api } from '../../../packages/admin/src/kit/index.ts';
+  import { api } from '@zveno/admin';
   import type { StoredBlock } from './lib/blocks.ts';
   import { isSafeRichTextHref } from './rich-text/editor.ts';
   import { postContent, postExtensions, readPost } from './post/document.ts';

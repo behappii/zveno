@@ -1,7 +1,7 @@
 import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { ApiError } from '../../../module-kit/src/index.ts';
-import { requestLogFields } from '../../../module-kit/src/logging.ts';
+import { ApiError } from '@zveno/module-kit';
+import { requestLogFields } from '@zveno/module-kit/logging';
 import { MAX_MESSAGE_BYTES, type RealtimeSubscriptions } from './subscriptions.ts';
 
 const PATH = '/_site/realtime';

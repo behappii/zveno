@@ -2,9 +2,9 @@
   import BlockFields from '../block-fields/BlockFields.svelte';
   import DropdownMenu from '../primitives/DropdownMenu.svelte';
   import type { MenuAction } from '../primitives/menu-action.ts';
-  import type { CatalogItem } from '../../../../block-kit/src/catalog.ts';
-  import type { BuilderNode } from '../../../../block-kit/src/document.ts';
-  import type { BuilderStyle } from '../../../../block-kit/src/layout.ts';
+  import type { CatalogItem } from '@zveno/block-kit/catalog';
+  import type { BuilderNode } from '@zveno/block-kit/document';
+  import type { BuilderStyle } from '@zveno/block-kit/layout';
 
   let {
     node, block, locale, flat, disabled, visible, errors, actions, canChangeSubtree, columnsLimited, onfield, onstyle, onblur,

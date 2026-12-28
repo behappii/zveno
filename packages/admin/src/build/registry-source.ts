@@ -1,5 +1,5 @@
 import { isAbsolute } from 'node:path';
-import type { ModuleDefinition } from '../../../module-kit/src/index.ts';
+import type { ModuleDefinition } from '@zveno/module-kit';
 
 export type AdminBuildModule = Pick<ModuleDefinition, 'name' | 'admin'>;
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { ApiFailure, EmptyState, Toolbar, api, can, link, navigate, session } from '../../../packages/admin/src/kit/index';
+  import { ApiFailure, EmptyState, Toolbar, api, can, link, navigate, session } from '@zveno/admin';
   import type { DocumentRecord, DocumentSummary, NewDocument } from '../src/store.ts';
   import { catalogPath, documentsPath, pagesPath, publicationLabel, publicPath, type CatalogResponse } from './pages.ts';
   import { templateChoices } from './templates.ts';

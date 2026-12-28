@@ -1,4 +1,4 @@
-import type { ContactCopy } from '../../../packages/theme-kit/src/index.ts';
+import type { ContactCopy } from '@zveno/theme-kit';
 
 export function contactCopy(locale: string): ContactCopy {
   if (locale === 'ru') {

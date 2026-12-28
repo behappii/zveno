@@ -1,13 +1,15 @@
-import { sourceNotice } from '../../../theme-kit/src/source-notice.ts';
+import { sourceNotice } from '@zveno/theme-kit/source-notice';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { InlineConfig, Plugin } from 'vite';
-import { svelte } from '@sveltejs/vite-plugin-svelte';
+import { svelte, vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { stripRemoteFonts } from './fonts.ts';
 import { buildAdminRegistrySource, type AdminBuildModule } from './registry-source.ts';
 
+export type { AdminBuildModule } from './registry-source.ts';
+
 const adminRoot = resolve(import.meta.dirname, '../..');
-const repoRoot = resolve(adminRoot, '../..');
 const virtualModuleId = 'virtual:zveno-admin';
 const resolvedVirtualModuleId = `\0${virtualModuleId}`;
 
@@ -23,19 +25,27 @@ function registryPlugin(modules: readonly AdminBuildModule[]): Plugin {
   };
 }
 
-function localFontsPlugin(): Plugin {
+function localAssetsPlugin(projectRoot: string): Plugin {
   return {
-    name: 'zveno-admin-local-fonts',
+    name: 'zveno-admin-local-assets',
     enforce: 'pre',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        // Vite resolves HTML asset URLs relative to index.html, unlike JS imports.
+        const icon = fileURLToPath(import.meta.resolve('@zveno/design/zveno-mark.svg'));
+        return html.replace('@zveno/design/zveno-mark.svg', relative(adminRoot, icon).replaceAll('\\', '/'));
+      },
+    },
     async buildStart() {
       for (const [name, source] of [
         ['LICENSE.txt', 'LICENSE'],
         ['TRADEMARKS.txt', 'TRADEMARKS.md'],
         ['TRADEMARKS.ru.txt', 'TRADEMARKS.ru.md'],
         ['THIRD_PARTY_NOTICES.txt', 'THIRD_PARTY_NOTICES'],
-        ['OFL.txt', 'design/fonts/OFL.txt'],
+        ['OFL.txt', fileURLToPath(import.meta.resolve('@zveno/design/fonts/OFL.txt'))],
       ] as const) {
-        const path = resolve(repoRoot, source);
+        const path = resolve(projectRoot, source);
         this.addWatchFile(path);
         this.emitFile({ type: 'asset', fileName: `assets/${name}`, source: await readFile(path) });
       }
@@ -47,17 +57,17 @@ function localFontsPlugin(): Plugin {
   };
 }
 
-type Options = { modules: readonly AdminBuildModule[]; outDir: string };
+type Options = { modules: readonly AdminBuildModule[]; outDir: string; projectRoot?: string };
 
-export function adminViteConfig({ modules, outDir }: Options): InlineConfig {
+export function adminViteConfig({ modules, outDir, projectRoot = process.cwd() }: Options): InlineConfig {
   return {
     configFile: false,
     root: adminRoot,
     base: '/admin/',
     plugins: [
       registryPlugin(modules),
-      localFontsPlugin(),
-      svelte({ configFile: resolve(repoRoot, 'svelte.config.js') }),
+      localAssetsPlugin(projectRoot),
+      svelte({ configFile: false, preprocess: vitePreprocess() }),
     ],
     esbuild: { legalComments: 'inline' },
     build: {

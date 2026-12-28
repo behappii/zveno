@@ -1,7 +1,7 @@
 import type { FastifyRequest } from 'fastify';
 import type { WebSocket } from '@fastify/websocket';
-import type { ModuleDefinition, RealtimeChannel, RealtimeServices } from '../../../module-kit/src/index.ts';
-import { requestLogFields } from '../../../module-kit/src/logging.ts';
+import type { ModuleDefinition, RealtimeChannel, RealtimeServices } from '@zveno/module-kit';
+import { requestLogFields } from '@zveno/module-kit/logging';
 import { z } from 'zod';
 
 export const MAX_MESSAGE_BYTES = 4 * 1024;

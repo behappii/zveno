@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { sql } from 'drizzle-orm';
-import type { Database } from '../../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { entries, revisions, entrySearch } from '../schema.ts';
 import { extractSearchText } from './extract.ts';
 

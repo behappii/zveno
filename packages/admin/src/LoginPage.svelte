@@ -1,5 +1,5 @@
 <script lang="ts">
-  import markUrl from '../../../design/zveno-mark.svg';
+  import markUrl from '@zveno/design/zveno-mark.svg';
   import { Field, api, session, type Session } from './kit/index';
   import { loginErrorMessage } from './lib/login-error';
 

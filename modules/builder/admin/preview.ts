@@ -1,1 +1,1 @@
-export * from '../../../packages/admin/src/kit/builder/preview.ts';
+export * from '@zveno/admin/builder/preview';

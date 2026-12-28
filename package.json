@@ -35,7 +35,8 @@
     "test": "bun test --isolate --timeout 30000 tests/*.test.ts",
     "check": "bun run typecheck && bun run lint && bun run svelte:check && bun run theme:check --build && bun run admin:build && bun run islands:build && bun run test",
     "lint": "bun scripts/lint.mjs",
-    "format:check": "bun scripts/lint.mjs"
+    "format:check": "bun scripts/lint.mjs",
+    "packages:check": "bun scripts/check-packages.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1151.0",
@@ -57,6 +58,15 @@
     "@tiptap/extensions": "^3.32.0",
     "@tiptap/pm": "^3.32.0",
     "@xmldom/xmldom": "^0.9",
+    "@zveno/block-kit": "workspace:*",
+    "@zveno/builder": "workspace:*",
+    "@zveno/cms": "workspace:*",
+    "@zveno/db": "workspace:*",
+    "@zveno/design": "workspace:*",
+    "@zveno/kernel": "workspace:*",
+    "@zveno/module-kit": "workspace:*",
+    "@zveno/site-users": "workspace:*",
+    "@zveno/theme-kit": "workspace:*",
     "argon2": "^0.45.1",
     "drizzle-orm": "^0.44.5",
     "fastify": "^5.6.1",
@@ -72,6 +82,8 @@
     "@types/node": "^24.7.0",
     "@types/ws": "8.18.2",
     "@types/yauzl": "^3.4.0",
+    "@zveno/admin": "workspace:*",
+    "@zveno/theme-default": "workspace:*",
     "bits-ui": "2.24.3",
     "drizzle-kit": "^0.31.4",
     "playwright": "^1.63.0",
@@ -82,6 +94,7 @@
   },
   "workspaces": [
     "packages/*",
-    "modules/*"
+    "modules/*",
+    "design"
   ]
 }

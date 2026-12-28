@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import type { Catalog } from '../../../packages/block-kit/src/catalog.ts';
-import type { BuilderTarget, ModuleDefinition } from '../../../packages/module-kit/src/index.ts';
+import type { Catalog } from '@zveno/block-kit/catalog';
+import type { BuilderTarget, ModuleDefinition } from '@zveno/module-kit';
 import type { DocumentSummary } from './store.ts';
 
 export type Targets = ReadonlyMap<string, BuilderTarget>;

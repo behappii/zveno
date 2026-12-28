@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { parse, type DefaultTreeAdapterTypes } from 'parse5';
-import { escapeHtml, safeUrl, type RenderResult } from '../../../../packages/theme-kit/src/index.ts';
+import { escapeHtml, safeUrl, type RenderResult } from '@zveno/theme-kit';
 import type { ContactConsent, FormErrors, FormValues } from './types.ts';
 export function renderContactForm(input: {
   locale: string; defaultLocale: string; token: string; values: FormValues; errors: FormErrors;

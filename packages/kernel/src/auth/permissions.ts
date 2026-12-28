@@ -4,7 +4,7 @@ import {
   type ModuleDefinition,
   type PermissionDefinition,
   type Role,
-} from '../../../module-kit/src/index.ts';
+} from '@zveno/module-kit';
 
 export const kernelPermissions: readonly PermissionDefinition[] = [
   { name: 'themes.manage', minRole: 'admin' },

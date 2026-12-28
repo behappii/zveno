@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
-import type { Database } from '../../../packages/db/src/index.ts';
-import type { AdminDefinition, ModuleAuth, PermissionDefinition, PublicModuleContext, PublicServices } from '../../../packages/module-kit/src/index.ts';
-import type { RenderResult, TemplateProps } from '../../../packages/theme-kit/src/index.ts';
+import type { Database } from '@zveno/db';
+import type { AdminDefinition, ModuleAuth, PermissionDefinition, PublicModuleContext, PublicServices } from '@zveno/module-kit';
+import type { RenderResult, TemplateProps } from '@zveno/theme-kit';
 import type { EntryCommands, EntryService } from './entries/service.ts';
 import type { CmsPublicStore } from './public/store-postgres.ts';
 import type { TaxonomyDefinition } from './taxonomies/types.ts';

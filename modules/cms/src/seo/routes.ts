@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { requestLogFields } from '../../../../packages/module-kit/src/logging.ts';
+import { requestLogFields } from '@zveno/module-kit/logging';
 import type { createSeoFeeds } from './feeds.ts';
 
 export function registerSeoRoutes(

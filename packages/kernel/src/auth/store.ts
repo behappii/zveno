@@ -1,4 +1,4 @@
-import type { Role } from '../../../module-kit/src/index.ts';
+import type { Role } from '@zveno/module-kit';
 import { SESSION_ABSOLUTE_TTL_MS } from './sessions.ts';
 
 export type StoredUser = {

@@ -1,8 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { ModuleContext, PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
-import { requestLogFields } from '../../../../packages/module-kit/src/logging.ts';
-import { escapeHtml, type TemplateProps } from '../../../../packages/theme-kit/src/index.ts';
+import type { ModuleContext, PublicModuleContext } from '@zveno/module-kit';
+import { requestLogFields } from '@zveno/module-kit/logging';
+import { escapeHtml, type TemplateProps } from '@zveno/theme-kit';
 import { baseContactPolicy, contactContentSecurityPolicy } from './render.ts';
 import { renderCms, sendCmsHtml } from '../public/render.ts';
 import { createFormService } from './service.ts';

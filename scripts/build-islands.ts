@@ -1,18 +1,18 @@
-import { sourceNotice } from '../packages/theme-kit/src/source-notice.ts';
+import { sourceNotice } from '@zveno/theme-kit/source-notice';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { build, normalizePath, type Plugin, type Rollup } from 'vite';
 import type {} from 'vite/types/metadata.d.ts';
-import type { ModuleDefinition } from '../packages/module-kit/src/index.ts';
-import { moduleIslandDeclarations } from '../packages/module-kit/src/islands.ts';
-import { ModuleRegistry } from '../packages/module-kit/src/registry.ts';
-import { islandsAssetBase, type IslandAssets, type IslandsManifest } from '../packages/theme-kit/src/islands.ts';
+import type { ModuleDefinition } from '@zveno/module-kit';
+import { moduleIslandDeclarations } from '@zveno/module-kit/islands';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
+import { islandsAssetBase, type IslandAssets, type IslandsManifest } from '@zveno/theme-kit/islands';
 
 const virtualPrefix = 'virtual:zveno-island:';
 const resolvedPrefix = '\0' + virtualPrefix;
-const hydrateSource = normalizePath(fileURLToPath(new URL('../packages/theme-kit/src/hydrate-island.ts', import.meta.url)));
+const hydrateSource = normalizePath(fileURLToPath(import.meta.resolve('@zveno/theme-kit/hydrate-island')));
 
 type ChunkDependencies = {
   imports: string[];

@@ -1,7 +1,7 @@
 import { and, asc, eq, like } from 'drizzle-orm';
-import { themes, settings, type Database } from '../../../db/src/index.ts';
-import { themeManifestSchema } from '../../../theme-kit/src/manifest.ts';
-import { ApiError } from '../../../module-kit/src/index.ts';
+import { themes, settings, type Database } from '@zveno/db';
+import { themeManifestSchema } from '@zveno/theme-kit/manifest';
+import { ApiError } from '@zveno/module-kit';
 import { PostgresMediaStore } from '../media/store-postgres.ts';
 import { themeSettingsPrefix, type ThemeRecord, type ThemeStore } from './store.ts';
 

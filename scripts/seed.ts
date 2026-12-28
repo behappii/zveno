@@ -1,6 +1,6 @@
-import { createDb, findUserByEmail, users } from '../packages/db/src/index.ts';
-import { MIN_PASSWORD_LENGTH } from '../packages/kernel/src/auth/passwords.ts';
-import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
+import { createDb, findUserByEmail, users } from '@zveno/db';
+import { MIN_PASSWORD_LENGTH } from '@zveno/kernel/auth/passwords';
+import { readRuntimeEnv } from '@zveno/kernel/env';
 import { prepareModuleSeed } from './lib/maintenance.ts';
 import { seedSettings } from './lib/seed-settings.ts';
 import { defaultSeedUsers, seedUsers } from './lib/seed-users.ts';

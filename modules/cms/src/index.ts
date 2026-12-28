@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { describeCatalog } from '../../../packages/block-kit/src/catalog.ts';
+import { describeCatalog } from '@zveno/block-kit/catalog';
 import { createFormService } from './forms/service.ts';
 import { PostgresFormSubmissionStore } from './forms/store-postgres.ts';
 import { registerContactRoutes, validateContactConfig } from './forms/routes.ts';
@@ -12,8 +12,8 @@ import { createCmsMaintenance } from './maintenance.ts';
 import { PostgresSiteEntryReader } from './site/store-postgres.ts';
 import { adminEntryPath, isReservedPageSlug } from './paths.ts';
 import { fileURLToPath } from 'node:url';
-import type { Database } from '../../../packages/db/src/index.ts';
-import { defineModule, requestLogFields, type ModuleContext, type SiteContext } from '../../../packages/module-kit/src/index.ts';
+import type { Database } from '@zveno/db';
+import { defineModule, requestLogFields, type ModuleContext, type SiteContext } from '@zveno/module-kit';
 import { registerCmsApi } from './api.ts';
 import type { CmsContentProfile, CmsEntryExtension } from './entry-extension.ts';
 import { editorial } from './editorial.ts';

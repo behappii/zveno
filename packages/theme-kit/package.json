@@ -1,10 +1,49 @@
 {
   "name": "@zveno/theme-kit",
+  "version": "0.1.0",
   "license": "MPL-2.0",
   "private": true,
   "type": "module",
+  "files": [
+    "src"
+  ],
+  "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./Picture.svelte": "./src/Picture.svelte"
+    "./Blocks.svelte": "./src/Blocks.svelte",
+    "./BuilderTree.svelte": "./src/BuilderTree.svelte",
+    "./Picture.svelte": "./src/Picture.svelte",
+    "./RichText.svelte": "./src/RichText.svelte",
+    "./build": "./src/build.ts",
+    "./hydrate-island": "./src/hydrate-island.ts",
+    "./islands": "./src/islands.ts",
+    "./manifest": "./src/manifest.ts",
+    "./source-notice": "./src/source-notice.ts"
+  },
+  "dependencies": {
+    "@zveno/block-kit": "workspace:*",
+    "parse5": "8.1.0",
+    "zod": "^4.1.5"
+  },
+  "peerDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.1",
+    "svelte": "^5.39.5",
+    "vite": "^7.1.7"
+  },
+  "peerDependenciesMeta": {
+    "@sveltejs/vite-plugin-svelte": {
+      "optional": true
+    },
+    "svelte": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.1",
+    "svelte": "^5.39.5",
+    "vite": "^7.1.7"
   }
 }

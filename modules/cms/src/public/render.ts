@@ -1,7 +1,7 @@
 import type { FastifyReply } from 'fastify';
-import { escapeHtml, composeHead } from '../../../../packages/theme-kit/src/index.ts';
-import type { PublicServices } from '../../../../packages/module-kit/src/index.ts';
-import type { RenderResult, TemplateProps } from '../../../../packages/theme-kit/src/index.ts';
+import { escapeHtml, composeHead } from '@zveno/theme-kit';
+import type { PublicServices } from '@zveno/module-kit';
+import type { RenderResult, TemplateProps } from '@zveno/theme-kit';
 import { renderFallback } from './fallback.ts';
 
 const required = new Set(['cms/page', 'cms/post', 'cms/archive', 'cms/404']);

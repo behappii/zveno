@@ -1,4 +1,4 @@
-import type { RateLimitInput, RateLimitResult } from '../../../module-kit/src/index.ts';
+import type { RateLimitInput, RateLimitResult } from '@zveno/module-kit';
 export type { RateLimitInput, RateLimitResult };
 export interface RequestRateLimitStore {
   consume(input: RateLimitInput & { now: Date }): Promise<RateLimitResult>;

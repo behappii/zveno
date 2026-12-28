@@ -2,11 +2,11 @@ import { isDeepStrictEqual } from 'node:util';
 import { dirname, join } from 'node:path';
 import { asc, eq, and, like, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { media, settings, type Database } from '../../../packages/db/src/index.ts';
-import { assertStorageKey, type Storage } from '../../../packages/kernel/src/storage/storage.ts';
-import { svgBelongs } from '../../../packages/kernel/src/themes/settings.ts';
-import { PostgresThemeStore } from '../../../packages/kernel/src/themes/store-postgres.ts';
-import { themeNameSchema, themeVersionSchema } from '../../../packages/theme-kit/src/manifest.ts';
+import { media, settings, type Database } from '@zveno/db';
+import { assertStorageKey, type Storage } from '@zveno/kernel/storage/storage';
+import { svgBelongs } from '@zveno/kernel/themes/settings';
+import { PostgresThemeStore } from '@zveno/kernel/themes/store-postgres';
+import { themeNameSchema, themeVersionSchema } from '@zveno/theme-kit/manifest';
 import { checkDirectory, inspectPath, MAX_FILES, openReadStream, walkFiles } from './files.ts';
 import { contentTypeSchema, readThemeManifest, type BundleFiles } from './manifest.ts';
 

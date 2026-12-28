@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Popover as BitsPopover } from 'bits-ui';
   import type { Snippet } from 'svelte';
-  import down from '../../../../../design/icons/chevron-down.svg';
+  import down from '@zveno/design/icons/chevron-down.svg';
 
   let { label, open = $bindable(false), children, onopen }: {
     label: string;

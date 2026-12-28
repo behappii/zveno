@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { PostgresPublicContentStore } from '../modules/cms/src/public/store-postgres.ts';
-import { createSeoFeeds } from '../modules/cms/src/seo/feeds.ts';
+import { createSeoFeeds, PostgresPublicContentStore } from '@zveno/cms/benchmark';
 import { checkDatabase } from './lib/benchmark-load.mjs';
 import { baselineTarget } from './lib/benchmark-usage.ts';
 

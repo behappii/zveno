@@ -1,5 +1,5 @@
 import { isMediaId, storedMediaIds } from './blocks/images.ts';
-import { ApiError } from '../../../packages/module-kit/src/index.ts';
+import { ApiError } from '@zveno/module-kit';
 import { upgradeBlocks } from './blocks/registry.ts';
 import type { EntryViewReader } from './entries/store.ts';
 import { assertEditToken } from './entries/mutations.ts';

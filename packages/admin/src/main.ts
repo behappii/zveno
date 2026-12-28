@@ -1,6 +1,6 @@
-import '../../../design/system/tokens.css';
-import '../../../design/fonts.css';
-import '../../../design/system/zveno.css';
+import '@zveno/design/system/tokens.css';
+import '@zveno/design/fonts.css';
+import '@zveno/design/system/zveno.css';
 import './admin.css';
 import { mount } from 'svelte';
 import App from './App.svelte';

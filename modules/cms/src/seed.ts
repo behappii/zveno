@@ -1,4 +1,4 @@
-import type { Database } from '../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { createEntrySeedSchema } from './config.ts';
 import type { CmsContentProfile } from './entry-extension.ts';
 import { publicFixtures } from './public-fixtures.ts';

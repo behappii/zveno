@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BuilderNavigation } from '../../../packages/theme-kit/src/index.ts';
+  import type { BuilderNavigation } from '@zveno/theme-kit';
 
   let { navigation, data, locale }: {
     navigation: BuilderNavigation;

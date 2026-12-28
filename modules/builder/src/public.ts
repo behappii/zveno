@@ -1,10 +1,10 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import type { Catalog } from '../../../packages/block-kit/src/catalog.ts';
-import { MAX_BUILDER_DOCUMENT_BYTES } from '../../../packages/block-kit/src/document.ts';
-import { ApiError, MAX_DB_INTEGER, type PublicModuleContext } from '../../../packages/module-kit/src/index.ts';
-import { escapeHtml } from '../../../packages/theme-kit/src/index.ts';
+import type { Catalog } from '@zveno/block-kit/catalog';
+import { MAX_BUILDER_DOCUMENT_BYTES } from '@zveno/block-kit/document';
+import { ApiError, MAX_DB_INTEGER, type PublicModuleContext } from '@zveno/module-kit';
+import { escapeHtml } from '@zveno/theme-kit';
 import { builderTitle, requireValidBuilderDocument } from './api.ts';
 import { renderDocument, type RenderInput } from './render.ts';
 import { missingDocument, type BuilderStore } from './store.ts';

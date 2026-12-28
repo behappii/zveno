@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ApiFailure, EmptyState, Field, Toolbar, api, can, link, location, navigate, relativeDate, session } from '../../../packages/admin/src/kit/index';
+  import { ApiFailure, EmptyState, Field, Toolbar, api, can, link, location, navigate, relativeDate, session } from '@zveno/admin';
   import { formLabel, listSubmissions, statusLabel, submissionsPath } from './lib/submissions';
   import type { SubmissionList } from '../src/forms/types';
 

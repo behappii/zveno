@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_DB_INTEGER } from '../../../packages/module-kit/src/index.ts';
+import { MAX_DB_INTEGER } from '@zveno/module-kit';
 import { slugPattern } from './paths.ts';
 import type { TaxonomyDefinition } from './taxonomies/types.ts';
 import {

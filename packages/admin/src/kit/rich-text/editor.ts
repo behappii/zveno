@@ -3,7 +3,7 @@ import { Plugin } from '@tiptap/pm/state';
 import { Node as PMNode } from '@tiptap/pm/model';
 import { fromEditorDoc, toEditorDoc } from './convert.ts';
 import { richTextExtensions } from './extensions.ts';
-import { validateRichText } from '../../../../block-kit/src/rich-text-tree.ts';
+import { validateRichText } from '@zveno/block-kit/rich-text-tree';
 
 // Схема строится один раз на модуль.
 let cachedSchema: ReturnType<typeof getSchema> | undefined;
@@ -59,7 +59,7 @@ export function createRichTextEditor(element: HTMLElement, options: {
 }
 
 // Проверки лежат здесь, чтобы zod и схема сервера попадали только в динамический фрагмент.
-export { isSafeRichTextHref } from '../../../../block-kit/src/rich-text-tree.ts';
+export { isSafeRichTextHref } from '@zveno/block-kit/rich-text-tree';
 
 // Редактор может загрузить только дерево, которое принимает и сервер, и схема ProseMirror.
 export function canEditRichText(value: unknown): boolean {

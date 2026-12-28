@@ -1,4 +1,4 @@
-import type { HtmlCache, HtmlCacheKey } from '../../module-kit/src/index.ts';
+import type { HtmlCache, HtmlCacheKey } from '@zveno/module-kit';
 
 type Options = {
   now?: () => number;

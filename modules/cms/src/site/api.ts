@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { ModuleAuth } from '../../../../packages/module-kit/src/index.ts';
+import type { ModuleAuth } from '@zveno/module-kit';
 import type { createSiteService } from './service.ts';
 export function registerSiteApi(app: FastifyInstance, auth: ModuleAuth, service: ReturnType<typeof createSiteService>) {
   const opts = { onRequest: auth.requirePermission('site.manage') };

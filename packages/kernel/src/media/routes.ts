@@ -2,8 +2,8 @@ import multipart from '@fastify/multipart';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ApiError, MAX_DB_INTEGER, type ModuleAuth } from '../../../module-kit/src/index.ts';
-import { requestLogFields } from '../../../module-kit/src/logging.ts';
+import { ApiError, MAX_DB_INTEGER, type ModuleAuth } from '@zveno/module-kit';
+import { requestLogFields } from '@zveno/module-kit/logging';
 import { UnsupportedImage } from './process.ts';
 import { cleanFileName, type MediaService } from './service.ts';
 

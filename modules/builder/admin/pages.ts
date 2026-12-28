@@ -1,4 +1,4 @@
-import type { CatalogItem } from '../../../packages/block-kit/src/catalog.ts';
+import type { CatalogItem } from '@zveno/block-kit/catalog';
 import type { DocumentSummary } from '../src/store.ts';
 
 export type CatalogResponse = {
@@ -34,4 +34,4 @@ export function publicationLabel({ revision, publishedRevision }: Pick<DocumentS
   return publishedRevision === revision ? 'Опубликовано' : 'Есть изменения';
 }
 
-export { editableField } from '../../../packages/admin/src/kit/block-fields/fields.ts';
+export { editableField } from '@zveno/admin/block-fields/fields';

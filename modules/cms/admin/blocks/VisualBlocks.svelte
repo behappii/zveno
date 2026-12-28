@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount, type Snippet } from 'svelte';
-  import { api, ApiFailure } from '../../../../packages/admin/src/kit/index.ts';
-  import Workspace from '../../../../packages/admin/src/kit/builder/Workspace.svelte';
-  import ViewControls from '../../../../packages/admin/src/kit/builder/ViewControls.svelte';
-  import { createView } from '../../../../packages/admin/src/kit/builder/view.ts';
-  import type { CatalogItem } from '../../../../packages/block-kit/src/catalog.ts';
+  import { api, ApiFailure } from '@zveno/admin';
+  import Workspace from '@zveno/admin/builder/Workspace.svelte';
+  import ViewControls from '@zveno/admin/builder/ViewControls.svelte';
+  import { createView } from '@zveno/admin/builder/view';
+  import type { CatalogItem } from '@zveno/block-kit/catalog';
   import type { StoredBlock } from '../lib/blocks.ts';
   import { createCanvasSession } from '../lib/canvas.ts';
   import type { EntryDetails } from '../lib/types.ts';

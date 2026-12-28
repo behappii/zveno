@@ -51,7 +51,7 @@ test('Zveno package manifests declare MPL-2.0', () => {
   const packages = [
     'packages/admin', 'packages/db', 'packages/kernel', 'packages/module-kit',
     'packages/theme-default', 'packages/theme-kit', 'packages/theme-plain',
-    'packages/block-kit', 'modules/builder', 'modules/cms', 'modules/site-users',
+    'packages/block-kit', 'modules/builder', 'modules/cms', 'modules/site-users', 'design',
   ];
   for (const dir of packages) {
     const path = dir + '/package.json';

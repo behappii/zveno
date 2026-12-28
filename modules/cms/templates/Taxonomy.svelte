@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatDate, safeUrl, type TemplateProps } from '../../../packages/theme-kit/src/index';
+  import { formatDate, safeUrl, type TemplateProps } from '@zveno/theme-kit';
   export let props: TemplateProps;
   $: ru = props.locale === 'ru';
 </script>

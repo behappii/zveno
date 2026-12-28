@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, MediaPicker, thumbnailUrl, type MediaItem } from '../../../packages/admin/src/kit/index';
+  import { api, MediaPicker, thumbnailUrl, type MediaItem } from '@zveno/admin';
 
   let { value, disabled, error, onchange }: {
     value: string | boolean;

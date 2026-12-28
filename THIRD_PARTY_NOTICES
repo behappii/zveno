@@ -215,8 +215,8 @@ Package index — name@version | declared license | install profile
 @tiptap/pm@3.32.0 | MIT | production
 @types/estree@1.0.9 | MIT | full-only
 @types/node@24.19.1 | MIT | production
-@types/ws@8.18.2 | MIT | full-only
-@types/yauzl@3.4.0 | MIT | full-only
+@types/ws@8.18.2 | MIT | production
+@types/yauzl@3.4.0 | MIT | production
 @xmldom/xmldom@0.9.12 | MIT | production
 abstract-logging@2.0.1 | MIT | production
 acorn@8.19.0 | MIT | full-only

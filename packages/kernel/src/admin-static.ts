@@ -1,7 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
-import { requestLogFields } from '../../module-kit/src/logging.ts';
+import { requestLogFields } from '@zveno/module-kit/logging';
 import { mimeTypes, resolveInside } from './static.ts';
 
 const assetsPrefix = 'assets/';

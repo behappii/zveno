@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { SecurityServices } from '../../../module-kit/src/index.ts';
+import type { SecurityServices } from '@zveno/module-kit';
 
 // A shared explicit key is required on every instance. Rotation invalidates tokens
 // and changes client buckets; there is intentionally no implicit key generation.

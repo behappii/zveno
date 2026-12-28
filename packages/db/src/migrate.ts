@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { DrizzleQueryError, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import type { Migration } from '../../module-kit/src/index.ts';
+import type { Migration } from '@zveno/module-kit';
 import type { Database } from './index.ts';
 import { schema } from './schema.ts';
 

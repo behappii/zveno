@@ -1,4 +1,4 @@
-import type { ThemeManifest } from '../../../theme-kit/src/index.ts';
+import type { ThemeManifest } from '@zveno/theme-kit';
 
 export type ThemeRecord = { name: string; version: string; manifest: ThemeManifest; installedAt: Date };
 export const themeSettingsPrefix = 'theme.settings.';

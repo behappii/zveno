@@ -1,6 +1,6 @@
 import { canonicalJson } from './canonical-json.ts';
 import { z } from 'zod';
-import { logFields } from '../../module-kit/src/logging.ts';
+import { logFields } from '@zveno/module-kit/logging';
 import type { BlockDefinition } from './define.ts';
 import { normalizeProps, propsSchema } from './fields.ts';
 import type { BlockField } from './fields.ts';

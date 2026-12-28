@@ -6,7 +6,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import defaultTheme from '../packages/theme-default/theme.json' with { type: 'json' };
+import defaultTheme from '@zveno/theme-default/theme.json' with { type: 'json' };
 import { baselineTarget } from './lib/benchmark-usage.ts';
 
 const [cli, server, flag] = process.argv.slice(2);

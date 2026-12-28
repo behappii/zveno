@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { link } from '../../../packages/admin/src/kit/index.ts';
+  import { link } from '@zveno/admin';
   import { pagesPath } from './pages.ts';
 
   let { params }: { params: { id: string } } = $props();

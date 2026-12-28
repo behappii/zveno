@@ -1,7 +1,7 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
-import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
-import type { Database } from '../../../packages/db/src/index.ts';
-import { ApiError, MAX_DB_INTEGER, type MediaServices, type MediaUsageScope } from '../../../packages/module-kit/src/index.ts';
+import type { BuilderDocument } from '@zveno/block-kit/document';
+import type { Database } from '@zveno/db';
+import { ApiError, MAX_DB_INTEGER, type MediaServices, type MediaUsageScope } from '@zveno/module-kit';
 import { builderDocuments as docs, builderRevisions as revisions } from './schema.ts';
 import {
   type BuilderStore, type DocumentKind, type NewDocument, duplicateDocument, missingDocument, staleDocument,

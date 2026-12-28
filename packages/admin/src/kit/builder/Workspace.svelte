@@ -6,9 +6,9 @@
   import { blockActions, columnLimits } from './block-actions.ts';
   import type { EditorView } from './view.ts';
   import type { EditorCommands, History } from './commands.ts';
-  import type { BuilderNode } from '../../../../block-kit/src/document.ts';
-  import { allowsChildType, type BuilderStyle } from '../../../../block-kit/src/layout.ts';
-  import type { CatalogItem } from '../../../../block-kit/src/catalog.ts';
+  import type { BuilderNode } from '@zveno/block-kit/document';
+  import { allowsChildType, type BuilderStyle } from '@zveno/block-kit/layout';
+  import type { CatalogItem } from '@zveno/block-kit/catalog';
   import Canvas, { type InlineText } from './Canvas.svelte';
   import Inspector from './Inspector.svelte';
   import Layers from './Layers.svelte';

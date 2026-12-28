@@ -1,9 +1,9 @@
 import { resolve } from 'node:path';
-import { createDb } from '../../packages/db/src/index.ts';
-import { runMigrations } from '../../packages/db/src/migrate.ts';
-import { readRuntimeEnv } from '../../packages/kernel/src/env.ts';
-import { createApp } from '../../packages/kernel/src/index.ts';
-import { ModuleRegistry } from '../../packages/module-kit/src/registry.ts';
+import { createDb } from '@zveno/db';
+import { runMigrations } from '@zveno/db/migrate';
+import { readRuntimeEnv } from '@zveno/kernel/env';
+import { createApp } from '@zveno/kernel';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
 
 const databaseUrl = process.env.BUILDER_DATABASE_URL;
 if (!databaseUrl) throw new Error('Для примера задайте отдельную БД в BUILDER_DATABASE_URL.');

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import markUrl from '../../../design/zveno-mark-dark.svg';
+  import markUrl from '@zveno/design/zveno-mark-dark.svg';
   import { api, canLeave, link, navigateUnguarded, session } from './kit/index';
   import { isSignOutConfirmed } from './lib/signout';
 

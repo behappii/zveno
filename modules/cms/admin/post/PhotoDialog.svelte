@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Editor } from '@tiptap/core';
-  import { defaultAlt, MediaPicker, thumbnailUrl, type MediaItem } from '../../../../packages/admin/src/kit/index.ts';
+  import { defaultAlt, MediaPicker, thumbnailUrl, type MediaItem } from '@zveno/admin';
   import type { StoredBlock } from '../lib/blocks.ts';
   import { insertPhoto } from './document.ts';
   import type { PhotoPreview } from './photo-loader.ts';

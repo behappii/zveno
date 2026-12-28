@@ -1,7 +1,7 @@
-import type { BuilderDocument, BuilderNode } from '../../../../block-kit/src/document.ts';
+import type { BuilderDocument, BuilderNode } from '@zveno/block-kit/document';
 import {
   allowsChildType, isBuilderStyle, isLayoutBlock, layoutChildCountIssue, MAX_DEPTH, MAX_NODES,
-} from '../../../../block-kit/src/layout.ts';
+} from '@zveno/block-kit/layout';
 
 export type Destination = { parentId?: string; beforeId?: string };
 export type LayoutCatalog = ReadonlyMap<string, { version: number; container?: boolean }>;

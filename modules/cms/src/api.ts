@@ -2,7 +2,7 @@ import { basicSeoWriteSchema, seoSchema } from './seo/types.ts';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ApiError, MAX_DB_INTEGER } from '../../../packages/module-kit/src/index.ts';
+import { ApiError, MAX_DB_INTEGER } from '@zveno/module-kit';
 import type { BlockRegistry } from './blocks/registry.ts';
 import type { CmsEntryExtension, EntryRouteContext } from './entry-extension.ts';
 import { validEditToken } from './entries/mutations.ts';

@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import ViewControls from '../../../packages/admin/src/kit/builder/ViewControls.svelte';
-  import type { EditorView } from '../../../packages/admin/src/kit/builder/view.ts';
+  import ViewControls from '@zveno/admin/builder/ViewControls.svelte';
+  import type { EditorView } from '@zveno/admin/builder/view';
   import { publicationLabel } from './pages.ts';
 
   let { backButton, title, titleError, url, locale, state, dirty, revision, publishedRevision, publishing, disabled,

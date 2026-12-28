@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { ApiFailure, Field, MediaPicker, api, thumbnailUrl, type MediaItem } from '../../../packages/admin/src/kit/index';
+  import { ApiFailure, Field, MediaPicker, api, thumbnailUrl, type MediaItem } from '@zveno/admin';
   import type { EntrySeoContext } from './lib/types';
 
   let { seo, errors, disabled, setSeo }: EntrySeoContext = $props();

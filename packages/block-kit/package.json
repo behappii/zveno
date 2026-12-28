@@ -1,9 +1,31 @@
 {
   "name": "@zveno/block-kit",
+  "version": "0.1.0",
   "license": "MPL-2.0",
   "private": true,
   "type": "module",
+  "files": [
+    "src"
+  ],
+  "types": "./src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./canonical-json": "./src/canonical-json.ts",
+    "./canvas.css": "./src/canvas.css",
+    "./catalog": "./src/catalog.ts",
+    "./define": "./src/define.ts",
+    "./document": "./src/document.ts",
+    "./fields": "./src/fields.ts",
+    "./images": "./src/images.ts",
+    "./layout": "./src/layout.ts",
+    "./registry": "./src/registry.ts",
+    "./rich-text": "./src/rich-text.ts",
+    "./rich-text-tree": "./src/rich-text-tree.ts",
+    "./safe-url": "./src/safe-url.ts",
+    "./types": "./src/types.ts"
+  },
+  "dependencies": {
+    "@zveno/module-kit": "workspace:*",
+    "zod": "^4.1.5"
   }
 }

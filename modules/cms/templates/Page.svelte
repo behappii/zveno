@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Blocks from '../../../packages/theme-kit/src/Blocks.svelte';
+  import Blocks from '@zveno/theme-kit/Blocks.svelte';
   import { blockComponents } from 'virtual:zveno-registry';
-  import type { TemplateProps } from '../../../packages/theme-kit/src/index';
+  import type { TemplateProps } from '@zveno/theme-kit';
   export let props: TemplateProps;
 </script>
 

@@ -1,8 +1,8 @@
-import { createCatalogRegistry, type BuilderBlock, type Catalog } from '../../../packages/block-kit/src/catalog.ts';
-import { prepareDocument, type BuilderDocument, type BuilderNode } from '../../../packages/block-kit/src/document.ts';
-import { collectMediaIds, resolveImages } from '../../../packages/block-kit/src/images.ts';
-import type { MediaServices, Props, PublicRenderResult, PublicServices } from '../../../packages/module-kit/src/index.ts';
-import type { BuilderRenderNode, TemplateProps } from '../../../packages/theme-kit/src/index.ts';
+import { createCatalogRegistry, type BuilderBlock, type Catalog } from '@zveno/block-kit/catalog';
+import { prepareDocument, type BuilderDocument, type BuilderNode } from '@zveno/block-kit/document';
+import { collectMediaIds, resolveImages } from '@zveno/block-kit/images';
+import type { MediaServices, Props, PublicRenderResult, PublicServices } from '@zveno/module-kit';
+import type { BuilderRenderNode, TemplateProps } from '@zveno/theme-kit';
 import { documentCatalog } from './targets.ts';
 import { pageQuery } from './query.ts';
 

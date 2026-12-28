@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import type { Database } from '../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { defineModule, type ModuleContext } from '@zveno/module-kit';
 import { registerSiteUsersPublic, type SiteUsersPublicOptions } from './public.ts';
 import { registerSiteUsersRoutes } from './routes.ts';

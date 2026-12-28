@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { Database } from '../../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { entries, revisions } from '../schema.ts';
 export class PostgresSiteEntryReader {
   constructor(private readonly db: Database, private readonly types?: readonly string[]) {}

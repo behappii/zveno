@@ -1,11 +1,26 @@
 {
   "name": "@zveno/db",
+  "version": "0.1.0",
   "license": "MPL-2.0",
   "private": true,
   "type": "module",
+  "files": [
+    "src",
+    "migrations"
+  ],
+  "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema.ts",
-    "./migrate": "./src/migrate.ts"
+    "./core-migrations": "./src/core-migrations.ts",
+    "./migrate": "./src/migrate.ts",
+    "./schema": "./src/schema.ts"
+  },
+  "dependencies": {
+    "@zveno/module-kit": "workspace:*",
+    "drizzle-orm": "^0.44.5",
+    "postgres": "^3.4.7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.4"
   }
 }

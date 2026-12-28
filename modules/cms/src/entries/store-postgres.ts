@@ -2,8 +2,8 @@ import { lockCmsWrites } from '../locks.ts';
 import { syncSearchEntry } from '../search/indexing.ts';
 import type { NewRevision } from '../revisions/types.ts';
 import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
-import type { Database } from '../../../../packages/db/src/index.ts';
-import { ApiError, type MediaUsageScope } from '../../../../packages/module-kit/src/index.ts';
+import type { Database } from '@zveno/db';
+import { ApiError, type MediaUsageScope } from '@zveno/module-kit';
 import { entries, entryTerms, revisions, terms, redirects } from '../schema.ts';
 import {
   slugConflict,

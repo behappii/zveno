@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { textValue } from '../../../packages/theme-kit/src/index';
+  import { textValue } from '@zveno/theme-kit';
   import CardIcon from './CardIcon.svelte';
   export let props: Record<string, unknown>;
   export let locale: string;

@@ -1,7 +1,7 @@
 import { lockCmsWrites } from '../locks.ts';
 import { sql } from 'drizzle-orm';
-import { settings } from '../../../../packages/db/src/index.ts';
-import type { MigrationQueries } from '../../../../packages/db/src/migrate.ts';
+import { settings } from '@zveno/db';
+import type { MigrationQueries } from '@zveno/db/migrate';
 import { scalar } from './types.ts';
 
 export async function backfillLocalizedSettings(tx: MigrationQueries, locales: readonly string[]) {

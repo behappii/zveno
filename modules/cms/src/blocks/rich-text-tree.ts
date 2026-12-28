@@ -1,1 +1,1 @@
-export * from '../../../../packages/block-kit/src/rich-text-tree.ts';
+export * from '@zveno/block-kit/rich-text-tree';

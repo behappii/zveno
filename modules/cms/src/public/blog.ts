@@ -1,5 +1,5 @@
-import type { PublicServices } from '../../../../packages/module-kit/src/index.ts';
-import type { ContentEntry, TemplateProps } from '../../../../packages/theme-kit/src/index.ts';
+import type { PublicServices } from '@zveno/module-kit';
+import type { ContentEntry, TemplateProps } from '@zveno/theme-kit';
 import type { ArchiveRequest } from '../entry-extension.ts';
 import { publicPath } from '../paths.ts';
 import { renderCms } from './render.ts';

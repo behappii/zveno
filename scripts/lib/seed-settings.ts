@@ -1,4 +1,4 @@
-import { settings, type Database } from '../../packages/db/src/index.ts';
+import { settings, type Database } from '@zveno/db';
 export async function seedSettings(db: Database, locales: readonly string[], name: string) {
   const taglines: Record<string, string> = { ru: 'Модульный конструктор сайтов', en: 'Modular site builder' };
   for (const locale of locales) {

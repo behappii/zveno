@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { ComponentProps } from 'svelte';
-  import BlockFields from '../../../../packages/admin/src/kit/block-fields/BlockFields.svelte';
+  import BlockFields from '@zveno/admin/block-fields/BlockFields.svelte';
 
   let props: ComponentProps<typeof BlockFields> = $props();
 </script>

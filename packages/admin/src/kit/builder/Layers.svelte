@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { BuilderNode } from '../../../../block-kit/src/document.ts';
+  import type { BuilderNode } from '@zveno/block-kit/document';
   import type { Destination } from './commands.ts';
   import { acceptsDrag, droppedBlock, dropPlacement, startDrag, type DraggedBlock, type DropPlacement } from './drag.ts';
 

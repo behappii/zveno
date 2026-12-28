@@ -3,7 +3,7 @@
   import {
     ApiFailure, EmptyState, Segmented, Tabs, Toolbar,
     api, can, link, location, navigate, plural, relativeDate, session,
-  } from '../../../packages/admin/src/kit/index';
+  } from '@zveno/admin';
   import { contentSection } from './lib/sections';
   import { statusLabel, statusTone } from './lib/labels';
   import type { EntryList, TypesResponse } from './lib/types';

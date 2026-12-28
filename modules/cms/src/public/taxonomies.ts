@@ -1,7 +1,7 @@
 import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
-import type { Database } from '../../../../packages/db/src/index.ts';
-import type { PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
+import type { Database } from '@zveno/db';
+import type { PublicModuleContext } from '@zveno/module-kit';
 import { taxonomies } from '../config.ts';
 import { maxTermSlugLength, publicPath, slugPattern, taxonomyPath } from '../paths.ts';
 import { entries, revisions, terms } from '../schema.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CatalogItem } from '../../../../block-kit/src/catalog.ts';
+  import type { CatalogItem } from '@zveno/block-kit/catalog';
   import { startDrag } from './drag.ts';
   import { editableField } from '../block-fields/fields.ts';
 

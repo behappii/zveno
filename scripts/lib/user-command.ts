@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { isRole, roles, type Role } from '../../packages/module-kit/src/index.ts';
+import { isRole, roles, type Role } from '@zveno/module-kit';
 
 export type UserCommand =
   | { action: 'create'; email: string; role: Role }

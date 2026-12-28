@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { BuilderBlockProps } from '../../../packages/theme-kit/src/index.ts';
+  import type { BuilderBlockProps } from '@zveno/theme-kit';
 
   export let props: BuilderBlockProps['props'];
   export let locale: string;

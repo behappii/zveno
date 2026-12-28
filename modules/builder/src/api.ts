@@ -1,11 +1,11 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { describeCatalog, type Catalog } from '../../../packages/block-kit/src/catalog.ts';
+import { describeCatalog, type Catalog } from '@zveno/block-kit/catalog';
 import {
   BuilderDocumentError, MAX_BUILDER_DOCUMENT_BYTES, prepareDocumentForWrite, type BuilderDocument,
-} from '../../../packages/block-kit/src/document.ts';
-import { ApiError, MAX_DB_INTEGER, type ModuleContext } from '../../../packages/module-kit/src/index.ts';
+} from '@zveno/block-kit/document';
+import { ApiError, MAX_DB_INTEGER, type ModuleContext } from '@zveno/module-kit';
 import { missingDocument, staleDocument, type BuilderStore, type DocumentSummary } from './store.ts';
 import { documentCatalog, sampleSlug, type Targets } from './targets.ts';
 

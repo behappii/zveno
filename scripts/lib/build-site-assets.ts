@@ -1,11 +1,10 @@
 import { cp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
 import { build } from 'vite';
-import { adminViteConfig } from '../../packages/admin/src/build/config.ts';
-import type { AdminBuildModule } from '../../packages/admin/src/build/registry-source.ts';
-import { moduleTemplates, themeViteConfig, type BuildModule } from '../../packages/theme-kit/src/build.ts';
-import { themeManifestSchema } from '../../packages/theme-kit/src/manifest.ts';
-import { sourceNotice } from '../../packages/theme-kit/src/source-notice.ts';
+import { adminViteConfig, type AdminBuildModule } from '@zveno/admin/build';
+import { moduleTemplates, themeViteConfig, type BuildModule } from '@zveno/theme-kit/build';
+import { themeManifestSchema } from '@zveno/theme-kit/manifest';
+import { sourceNotice } from '@zveno/theme-kit/source-notice';
 import { zip } from './zip.ts';
 
 type ThemeBuildOptions = {
@@ -39,7 +38,8 @@ export async function buildSiteTheme({ directory, modules, outDir, installRoot }
     Object.assign(assetSources, zveno?.templateAssets?.[template]);
   }
   for (const [name, source] of Object.entries(assetSources)) {
-    await cp(resolve(source), join(assets, name), { recursive: true });
+    const location = source.startsWith('@zveno/') ? new URL(import.meta.resolve(source)) : resolve(source);
+    await cp(location, join(assets, name), { recursive: true });
   }
   await writeFile(join(output, 'theme.json'), JSON.stringify(manifest, null, 2) + '\n');
   const files: Array<{ name: string; data: Buffer }> = [];

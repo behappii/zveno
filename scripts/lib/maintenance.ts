@@ -1,6 +1,6 @@
-import { createDb } from '../../packages/db/src/index.ts';
-import type { SiteConfig, SiteContext } from '../../packages/module-kit/src/index.ts';
-import { ModuleRegistry } from '../../packages/module-kit/src/registry.ts';
+import { createDb } from '@zveno/db';
+import type { SiteConfig, SiteContext } from '@zveno/module-kit';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
 
 function siteContext({ name, locales, defaultLocale }: SiteConfig): SiteContext {
   return { name, locales, defaultLocale };

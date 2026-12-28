@@ -1,7 +1,8 @@
+import { onestFonts } from '@zveno/design';
 import { readFile } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ApiError, requestLogFields, type PublicModuleContext } from '@zveno/module-kit';
-import { escapeHtml, type RenderResult } from '../../../packages/theme-kit/src/index.ts';
+import { escapeHtml, type RenderResult } from '@zveno/theme-kit';
 import { EMAIL_MAX_LENGTH, SITE_AUTH_TEMPLATE } from './auth-contract.ts';
 import { SITE_AUTH_BODY_LIMIT, loginBody, registerBody, siteCookieOptions } from './http.ts';
 import {
@@ -17,14 +18,13 @@ import { SITE_SESSION_COOKIE, SITE_SESSION_MAX_AGE, SiteUsersRateLimitError, ass
 
 const formContentType = 'application/x-www-form-urlencoded';
 const assets = new Map([
-  ['tokens.css', new URL('../../../design/system/tokens.css', import.meta.url)],
-  ['zveno.css', new URL('../../../design/system/zveno.css', import.meta.url)],
-  ['fonts.css', new URL('../../../design/fonts.css', import.meta.url)],
+  ['tokens.css', new URL(import.meta.resolve('@zveno/design/system/tokens.css'))],
+  ['zveno.css', new URL(import.meta.resolve('@zveno/design/system/zveno.css'))],
+  ['fonts.css', new URL(import.meta.resolve('@zveno/design/fonts.css'))],
   ['auth.css', new URL('../templates/auth.css', import.meta.url)],
 ]);
-for (const name of ['latin', 'latin-ext', 'cyrillic', 'cyrillic-ext', 'math', 'vietnamese', 'symbols']) {
-  const file = `fonts/onest-${name}.woff2`;
-  assets.set(file, new URL(`../../../design/${file}`, import.meta.url));
+for (const { file, url } of onestFonts) {
+  assets.set(file, url);
 }
 
 type AccountFormBody = Partial<Record<'email' | 'password' | 'csrfToken', string>>;

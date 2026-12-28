@@ -1,7 +1,7 @@
-import type { BlockFieldInfo } from '../../../../packages/admin/src/kit/block-fields/fields.ts';
+import type { BlockFieldInfo } from '@zveno/admin/block-fields/fields';
 export {
   errorForField, errorsFor, moveItem, reconcileKeys, removeItem, richTextSummary, type BlockFieldInfo,
-} from '../../../../packages/admin/src/kit/block-fields/fields.ts';
+} from '@zveno/admin/block-fields/fields';
 
 export type BlockInfo = { name: string; label: string; version: number; fields: BlockFieldInfo[] };
 export type StoredBlock = { type: string; version: number; props: Record<string, unknown> };

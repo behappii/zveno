@@ -1,5 +1,5 @@
-import type { BuilderNode } from '../../../../block-kit/src/document.ts';
-import { layoutChildCountIssue } from '../../../../block-kit/src/layout.ts';
+import type { BuilderNode } from '@zveno/block-kit/document';
+import { layoutChildCountIssue } from '@zveno/block-kit/layout';
 import type { MenuAction } from '../primitives/menu-action.ts';
 import { locate, subtreeIds, type Command, type EditorCommands, type History } from './commands.ts';
 

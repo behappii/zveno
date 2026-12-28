@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { textValue } from '../../../packages/theme-kit/src/index';
+  import { textValue } from '@zveno/theme-kit';
   export let props: Record<string, unknown>;
   export let locale: string;
 </script>

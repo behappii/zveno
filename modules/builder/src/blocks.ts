@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { defineBlock } from '../../../packages/block-kit/src/define.ts';
-import type { BuilderBlock } from '../../../packages/module-kit/src/index.ts';
+import { defineBlock } from '@zveno/block-kit/define';
+import type { BuilderBlock } from '@zveno/module-kit';
 
 export const builderBlocks = [
   defineBlock<BuilderBlock>({

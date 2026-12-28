@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ApiError, MAX_DB_INTEGER } from '../../../../packages/module-kit/src/index.ts';
+import { ApiError, MAX_DB_INTEGER } from '@zveno/module-kit';
 import type { SubmissionAdminStore, SubmissionDetail, SubmissionList, SubmissionListItem } from './types.ts';
 
 const perPage = 20;

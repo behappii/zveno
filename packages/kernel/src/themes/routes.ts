@@ -4,9 +4,9 @@ import { sanitizeSvg } from './svg.ts';
 import type { Storage } from '../storage/storage.ts';
 import multipart from '@fastify/multipart';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { ApiError, type ModuleAuth } from '../../../module-kit/src/index.ts';
-import { requestLogFields } from '../../../module-kit/src/logging.ts';
-import { themeNameSchema } from '../../../theme-kit/src/manifest.ts';
+import { ApiError, type ModuleAuth } from '@zveno/module-kit';
+import { requestLogFields } from '@zveno/module-kit/logging';
+import { themeNameSchema } from '@zveno/theme-kit/manifest';
 import { defaultArchiveLimits } from './archive.ts';
 import type { ThemeHost } from './host.ts';
 

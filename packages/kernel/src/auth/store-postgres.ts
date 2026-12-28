@@ -4,8 +4,8 @@ import {
   sessions,
   users,
   type Database,
-} from '../../../db/src/index.ts';
-import { isRole } from '../../../module-kit/src/index.ts';
+} from '@zveno/db';
+import { isRole } from '@zveno/module-kit';
 import { SESSION_ABSOLUTE_TTL_MS } from './sessions.ts';
 import {
   matchesVerifiedUser,

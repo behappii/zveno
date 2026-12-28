@@ -1,4 +1,4 @@
-import { api } from '../../../../packages/admin/src/kit/index.ts';
+import { api } from '@zveno/admin';
 import type { SubmissionDetail, SubmissionList, SubmissionStatus } from '../../src/forms/types.ts';
 
 export const submissionsPath = '/admin/cms/submissions';

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Blocks from '../../../packages/theme-kit/src/Blocks.svelte';
+  import Blocks from '@zveno/theme-kit/Blocks.svelte';
   import { blockComponents } from 'virtual:zveno-registry';
-  import { formatDate, isImageData, textValue, type TemplateProps } from '../../../packages/theme-kit/src/index';
-  import Picture from '../../../packages/theme-kit/src/Picture.svelte';
+  import { formatDate, isImageData, textValue, type TemplateProps } from '@zveno/theme-kit';
+  import Picture from '@zveno/theme-kit/Picture.svelte';
   export let props: TemplateProps;
   $: prefix = props.locale === props.site.defaultLocale ? '' : `/${props.locale}`;
   $: alternate = props.translations?.find((item) => item.locale !== props.locale);

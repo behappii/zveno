@@ -2,9 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { z } from 'zod';
-import type { IslandServices, ModuleDefinition } from '../../module-kit/src/index.ts';
-import { moduleIslandDeclarations } from '../../module-kit/src/islands.ts';
-import { islandsAssetBase, renderIsland, type IslandAssets } from '../../theme-kit/src/islands.ts';
+import type { IslandServices, ModuleDefinition } from '@zveno/module-kit';
+import { moduleIslandDeclarations } from '@zveno/module-kit/islands';
+import { islandsAssetBase, renderIsland, type IslandAssets } from '@zveno/theme-kit/islands';
 import { mimeTypes } from './static.ts';
 
 const manifestName = 'manifest.json';

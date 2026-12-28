@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ApiError } from '../../../../packages/module-kit/src/index.ts';
+import { ApiError } from '@zveno/module-kit';
 import { taxonomies } from '../config.ts';
 import type { TermStore, TermTransaction } from './store.ts';
 import type { TermFields, TermScope } from './types.ts';

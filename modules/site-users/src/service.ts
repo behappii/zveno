@@ -1,5 +1,5 @@
 import type { FastifyRequest } from 'fastify';
-import { normalizeEmail } from '../../../packages/db/src/users.ts';
+import { normalizeEmail } from '@zveno/db';
 import { ApiError, type ModuleContext } from '@zveno/module-kit';
 import type { SiteUser, SiteUsersStore } from './store.ts';
 

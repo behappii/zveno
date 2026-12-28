@@ -1,12 +1,12 @@
-import type { Database } from '../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import {
   createUser,
   findUserByEmail,
   setUserPassword,
   setUserRole,
-} from '../../packages/db/src/users.ts';
-import { hashPassword, verifyPassword } from '../../packages/kernel/src/auth/passwords.ts';
-import type { Role } from '../../packages/module-kit/src/index.ts';
+} from '@zveno/db';
+import { hashPassword, verifyPassword } from '@zveno/kernel/auth/passwords';
+import type { Role } from '@zveno/module-kit';
 
 export type SeedUser = { email: string; role: Role };
 

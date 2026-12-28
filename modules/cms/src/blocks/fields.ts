@@ -1,1 +1,1 @@
-export * from '../../../../packages/block-kit/src/fields.ts';
+export * from '@zveno/block-kit/fields';

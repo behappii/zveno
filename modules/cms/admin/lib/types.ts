@@ -1,6 +1,6 @@
 import type { StoredBlock } from './blocks.ts';
 import type { FieldInfo } from './fields.ts';
-import type { AuthUser } from '../../../../packages/module-kit/src/index.ts';
+import type { AuthUser } from '@zveno/module-kit';
 
 export type TypeInfo = { name: string; label: string; fields: FieldInfo[] };
 

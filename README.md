@@ -175,6 +175,12 @@ editors, see the [builder guide in Russian](docs/page-builder.ru.md).
 `bun run check` checks types and source files, builds both themes, the admin
 panel and client components, then runs the tests.
 
+After changing package exports or dependencies, run `bun run packages:check`.
+It installs ten Zveno packages from local tarballs in a temporary project
+outside the repository, checks types, builds the admin panel and tests server
+responses with CMS, Builder and Site Users enabled. Third-party dependencies
+may require npm access. The temporary project is removed after the check.
+
 For PostgreSQL integration tests, set `TEST_DATABASE_URL` to a separate test
 database with permission to create schemas. Each test migrates and removes its
 own schema. The tests never fall back to the site's `DATABASE_URL`.

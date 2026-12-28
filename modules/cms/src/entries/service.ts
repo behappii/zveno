@@ -7,8 +7,8 @@ import {
   ApiError,
   roleAtLeast,
   type AuthUser,
-} from '../../../../packages/module-kit/src/index.ts';
-import type { MediaServices } from '../../../../packages/module-kit/src/index.ts';
+} from '@zveno/module-kit';
+import type { MediaServices } from '@zveno/module-kit';
 import { collectImageRefs, isMediaId, storedMediaIds } from '../blocks/images.ts';
 import { canonicalJson, upgradeBlocks, type BlockRegistry } from '../blocks/registry.ts';
 import { schemaForType } from '../config.ts';

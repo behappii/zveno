@@ -1,5 +1,5 @@
 import { and, desc, eq, lt, sql } from 'drizzle-orm';
-import type { Database } from '../../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { formSubmissionNonces, formSubmissions } from '../schema.ts';
 import { contactTokenLifetimeMs, type FormSubmissionInput, type FormSubmissionStore, type SubmissionAdminStore, type SubmissionDetail, type SubmissionListItem, type SubmissionQuery, type SubmissionStatus } from './types.ts';
 import type { FormRetentionStore } from './retention.ts';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, can } from '../../../packages/admin/src/kit/index';
+  import { api, can } from '@zveno/admin';
   import EntryPage from './EntryPage.svelte';
   import type { EntryDetails, EntrySidebarContext } from './lib/types';
   import RevisionsPanel from './RevisionsPanel.svelte';

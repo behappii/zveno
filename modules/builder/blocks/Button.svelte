@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { safeUrl, type BuilderBlockProps } from '../../../packages/theme-kit/src/index.ts';
+  import { safeUrl, type BuilderBlockProps } from '@zveno/theme-kit';
 
   export let props: BuilderBlockProps['props'];
   export let locale: string;

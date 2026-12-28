@@ -1,5 +1,5 @@
 import { and, count, desc, eq, ilike, inArray, sql } from 'drizzle-orm';
-import { media, type Database } from '../../../db/src/index.ts';
+import { media, type Database } from '@zveno/db';
 import type { MediaListQuery, MediaRecord, MediaStore, MediaVariant, NewMedia } from './store.ts';
 
 type MediaRow = typeof media.$inferSelect;

@@ -3,12 +3,12 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
-import defaultTheme from '../../packages/theme-default/theme.json' with { type: 'json' };
+import defaultTheme from '@zveno/theme-default/theme.json' with { type: 'json' };
 import { siteConfig } from '../../site.config.ts';
-import { createDb } from '../../packages/db/src/index.ts';
-import { contentTypes, createEntrySeedSchema } from '../../modules/cms/src/config.ts';
-import { entries } from '../../modules/cms/src/schema.ts';
-import { seedEntries } from '../../modules/cms/src/seed-entries.ts';
+import { createDb } from '@zveno/db';
+import { contentTypes, createEntrySeedSchema } from '@zveno/cms/config';
+import { entries } from '@zveno/cms/schema';
+import { seedEntries } from '@zveno/cms/benchmark';
 import { seedSettings } from './seed-settings.ts';
 import { benchmarkPostIndices, parseUsage, sqlDelta, summarizeUsage } from './benchmark-usage.ts';
 

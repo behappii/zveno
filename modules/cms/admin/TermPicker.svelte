@@ -1,7 +1,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { api, can, session } from '../../../packages/admin/src/kit/index';
-  import Icon from '../../../packages/admin/src/kit/block-fields/Icon.svelte';
+  import { api, can, session } from '@zveno/admin';
+  import Icon from '@zveno/admin/block-fields/Icon.svelte';
   import { byParent, listTerms, taxonomyLabel, termError, termsApi } from './lib/terms';
   import { slugify } from './lib/translit';
   import type { EntryTermsContext, TermInfo } from './lib/types';

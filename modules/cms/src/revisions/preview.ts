@@ -1,9 +1,9 @@
-import { stripPublicSeoHead } from '../../../../packages/theme-kit/src/head.ts';
+import { stripPublicSeoHead } from '@zveno/theme-kit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ApiError, MAX_DB_INTEGER, roleAtLeast, type AuthUser, type PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
-import { escapeHtml, type ContentEntry } from '../../../../packages/theme-kit/src/index.ts';
+import { ApiError, MAX_DB_INTEGER, roleAtLeast, type AuthUser, type PublicModuleContext } from '@zveno/module-kit';
+import { escapeHtml, type ContentEntry } from '@zveno/theme-kit';
 import type { BlockRegistry } from '../blocks/registry.ts';
 import type { PublicStoreConfig } from '../public/store.ts';
 import type { EntryStore } from '../entries/store.ts';

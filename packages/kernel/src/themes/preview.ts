@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { AuthUser } from '../../../module-kit/src/index.ts';
+import type { AuthUser } from '@zveno/module-kit';
 import type { ThemeHost } from './host.ts';
 
 declare module 'fastify' { interface FastifyRequest { previewTheme: string | null } }

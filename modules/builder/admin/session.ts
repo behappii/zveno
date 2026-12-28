@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
-import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
-import { ApiFailure } from '../../../packages/admin/src/lib/api.ts';
+import type { BuilderDocument } from '@zveno/block-kit/document';
+import { ApiFailure } from '@zveno/admin/api';
 import type { DocumentRecord } from '../src/store.ts';
 import {
   createHistory, editorCommands, redo, rename, undo, type History, type LayoutCatalog,

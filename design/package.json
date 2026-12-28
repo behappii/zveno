@@ -1,0 +1,30 @@
+{
+  "name": "@zveno/design",
+  "version": "0.1.0",
+  "license": "MPL-2.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "fonts",
+    "fonts.css",
+    "fonts.ts",
+    "icons/chevron-down.svg",
+    "system/tokens.css",
+    "system/zveno.css",
+    "zveno-*.svg"
+  ],
+  "types": "./fonts.ts",
+  "exports": {
+    ".": "./fonts.ts",
+    "./fonts.css": "./fonts.css",
+    "./fonts/OFL.txt": "./fonts/OFL.txt",
+    "./icons/chevron-down.svg": "./icons/chevron-down.svg",
+    "./system/tokens.css": "./system/tokens.css",
+    "./system/zveno.css": "./system/zveno.css",
+    "./zveno-logo-dark.svg": "./zveno-logo-dark.svg",
+    "./zveno-logo.svg": "./zveno-logo.svg",
+    "./zveno-mark-dark.svg": "./zveno-mark-dark.svg",
+    "./zveno-mark-muted.svg": "./zveno-mark-muted.svg",
+    "./zveno-mark.svg": "./zveno-mark.svg"
+  }
+}

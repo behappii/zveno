@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { ApiError, type SettingsServices } from '../../../../packages/module-kit/src/index.ts';
-import { safeUrl } from '../../../../packages/theme-kit/src/index.ts';
+import { ApiError, type SettingsServices } from '@zveno/module-kit';
+import { safeUrl } from '@zveno/theme-kit';
 import { publicPath } from '../paths.ts';
 import { scalar, siteKeys, type MenuItem, type SiteMenus, type SiteValues, type SiteSettings } from './types.ts';
 const text = (max: number) => z.string().trim().max(max);

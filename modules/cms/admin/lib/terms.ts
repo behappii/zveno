@@ -1,4 +1,4 @@
-import { ApiFailure, api } from '../../../../packages/admin/src/kit/index.ts';
+import { ApiFailure, api } from '@zveno/admin';
 import type { TermInfo } from './types.ts';
 
 export const termsPath = '/admin/cms/terms';

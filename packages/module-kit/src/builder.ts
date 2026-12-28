@@ -1,6 +1,6 @@
 import type { ZodType } from 'zod';
 import type { ModuleDefinition } from './index.ts';
-import type { BlockDefinition } from '../../block-kit/src/types.ts';
+import type { BlockDefinition } from './blocks.ts';
 
 export type Props = Record<string, unknown>;
 

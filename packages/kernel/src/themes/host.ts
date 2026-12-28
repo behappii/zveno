@@ -1,14 +1,14 @@
 import { isDeepStrictEqual } from 'node:util';
 import { resolveThemeSettings, validateThemeSettings, svgBelongs, type StoredThemeSettings } from './settings.ts';
-import type { MediaServices, MediaUsage } from '../../../module-kit/src/index.ts';
+import type { MediaServices, MediaUsage } from '@zveno/module-kit';
 import type { Storage } from '../storage/storage.ts';
 import { previewBanner, previewStyles } from './preview.ts';
 import { randomUUID } from 'node:crypto';
 import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { ApiError, type PublicThemes, type PublicServices } from '../../../module-kit/src/index.ts';
-import { logFields } from '../../../module-kit/src/logging.ts';
-import type { ThemeSettingsValues, TemplateProps } from '../../../theme-kit/src/index.ts';
+import { ApiError, type PublicThemes, type PublicServices } from '@zveno/module-kit';
+import { logFields } from '@zveno/module-kit/logging';
+import type { ThemeSettingsValues, TemplateProps } from '@zveno/theme-kit';
 import { KeyLock } from '../auth/key-lock.ts';
 import { loadTheme, type LoadedTheme } from '../theme-loader.ts';
 import { extractThemeArchive } from './archive.ts';

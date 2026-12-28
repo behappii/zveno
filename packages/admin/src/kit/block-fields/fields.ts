@@ -1,4 +1,4 @@
-import type { BlockField } from '../../../../block-kit/src/types.ts';
+import type { BlockField } from '@zveno/block-kit/types';
 
 export type BlockFieldInfo = BlockField;
 

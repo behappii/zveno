@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from 'svelte';
-  import { api, can, session, Field, Toolbar, EmptyState, setNavigationGuard, canLeave, location } from '../../../packages/admin/src/kit/index';
+  import { api, can, session, Field, Toolbar, EmptyState, setNavigationGuard, canLeave, location } from '@zveno/admin';
   import type { SiteSettings, MenuItem } from '../src/site/types';
   import type { TypesResponse, EntryList } from './lib/types';
   let { mode }: { mode: 'site' | 'menus' } = $props();

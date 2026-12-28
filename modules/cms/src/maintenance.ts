@@ -1,6 +1,6 @@
-import type { Database } from '../../../packages/db/src/index.ts';
-import type { MigrationQueries } from '../../../packages/db/src/migrate.ts';
-import type { ModuleBackfill, ModuleMaintenance, SiteContext } from '../../../packages/module-kit/src/index.ts';
+import type { Database } from '@zveno/db';
+import type { MigrationQueries } from '@zveno/db/migrate';
+import type { ModuleBackfill, ModuleMaintenance, SiteContext } from '@zveno/module-kit';
 import type { CmsContentProfile } from './entry-extension.ts';
 
 const backfills: readonly ModuleBackfill[] = [

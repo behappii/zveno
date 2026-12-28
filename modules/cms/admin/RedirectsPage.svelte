@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ApiFailure, EmptyState, Field, Toolbar, api, can, session } from '../../../packages/admin/src/kit/index';
+  import { ApiFailure, EmptyState, Field, Toolbar, api, can, session } from '@zveno/admin';
 
   type Redirect = { fromPath: string; toPath: string };
   type RedirectPage = { items: Redirect[]; total: number; page: number; perPage: number };

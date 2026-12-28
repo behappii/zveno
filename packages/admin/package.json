@@ -1,6 +1,56 @@
 {
   "name": "@zveno/admin",
+  "version": "0.1.0",
   "license": "MPL-2.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "files": [
+    "src",
+    "index.html"
+  ],
+  "types": "./src/kit/index.ts",
+  "exports": {
+    ".": "./src/kit/index.ts",
+    "./api": "./src/lib/api.ts",
+    "./block-fields/BlockFields.svelte": "./src/kit/block-fields/BlockFields.svelte",
+    "./block-fields/Icon.svelte": "./src/kit/block-fields/Icon.svelte",
+    "./block-fields/ImageField.svelte": "./src/kit/block-fields/ImageField.svelte",
+    "./block-fields/RichTextField.svelte": "./src/kit/block-fields/RichTextField.svelte",
+    "./block-fields/RichTextPreview.svelte": "./src/kit/block-fields/RichTextPreview.svelte",
+    "./block-fields/fields": "./src/kit/block-fields/fields.ts",
+    "./block-fields/focus": "./src/kit/block-fields/focus.ts",
+    "./build": "./src/build/config.ts",
+    "./builder/ViewControls.svelte": "./src/kit/builder/ViewControls.svelte",
+    "./builder/Workspace.svelte": "./src/kit/builder/Workspace.svelte",
+    "./builder/commands": "./src/kit/builder/commands.ts",
+    "./builder/drag": "./src/kit/builder/drag.ts",
+    "./builder/preview": "./src/kit/builder/preview.ts",
+    "./builder/view": "./src/kit/builder/view.ts",
+    "./rich-text/convert": "./src/kit/rich-text/convert.ts",
+    "./rich-text/editor": "./src/kit/rich-text/editor.ts",
+    "./rich-text/extensions": "./src/kit/rich-text/extensions.ts"
+  },
+  "dependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.2.1",
+    "@tiptap/core": "^3.32.0",
+    "@tiptap/extension-blockquote": "^3.32.0",
+    "@tiptap/extension-bold": "^3.32.0",
+    "@tiptap/extension-document": "^3.32.0",
+    "@tiptap/extension-hard-break": "^3.32.0",
+    "@tiptap/extension-heading": "^3.32.0",
+    "@tiptap/extension-italic": "^3.32.0",
+    "@tiptap/extension-link": "^3.32.0",
+    "@tiptap/extension-list": "^3.32.0",
+    "@tiptap/extension-paragraph": "^3.32.0",
+    "@tiptap/extension-text": "^3.32.0",
+    "@tiptap/extensions": "^3.32.0",
+    "@tiptap/pm": "^3.32.0",
+    "@zveno/block-kit": "workspace:*",
+    "@zveno/design": "workspace:*",
+    "@zveno/module-kit": "workspace:*",
+    "@zveno/theme-kit": "workspace:*",
+    "bits-ui": "2.24.3",
+    "svelte": "^5.39.5",
+    "vite": "^7.1.7"
+  }
 }

@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
-import { defineModule, type BuilderBlock, type BuilderTarget } from '../../packages/module-kit/src/index.ts';
-import { defineBlock } from '../../packages/block-kit/src/define.ts';
+import { defineModule, type BuilderBlock, type BuilderTarget } from '@zveno/module-kit';
+import { defineBlock } from '@zveno/block-kit/define';
 import { properties, publicCards, selectedCity, type Property } from './data.ts';
 import { registerPropertyPhotos } from './photos.ts';
 

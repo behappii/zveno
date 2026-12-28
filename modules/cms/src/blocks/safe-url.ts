@@ -1,1 +1,1 @@
-export * from '../../../../packages/block-kit/src/safe-url.ts';
+export * from '@zveno/block-kit/safe-url';

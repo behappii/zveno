@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { ApiError, type ModuleAuth } from '../../../../packages/module-kit/src/index.ts';
-import { requestLogFields } from '../../../../packages/module-kit/src/logging.ts';
+import { ApiError, type ModuleAuth } from '@zveno/module-kit';
+import { requestLogFields } from '@zveno/module-kit/logging';
 import type { createSubmissionAdminService } from './admin-service.ts';
 
 export function registerSubmissionsApi(app: FastifyInstance, auth: ModuleAuth, service: ReturnType<typeof createSubmissionAdminService>) {

@@ -1,8 +1,8 @@
 import { mkdir, mkdtemp, rename, rm, rmdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
-import { createStorage } from '../packages/kernel/src/storage/factory.ts';
-import { S3Storage } from '../packages/kernel/src/storage/s3.ts';
+import { readRuntimeEnv } from '@zveno/kernel/env';
+import { createStorage } from '@zveno/kernel/storage/factory';
+import { S3Storage } from '@zveno/kernel/storage/s3';
 import {
   acquireImportLock, assertEmptyDatabase, assertPgTools, dumpDatabase, openTransferDatabase, readMigrations, restoreDatabase, verifyDump,
 } from './lib/site-transfer/database.ts';

@@ -1,8 +1,8 @@
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 import { z } from 'zod';
-import { ApiError } from '../../module-kit/src/index.ts';
-import { requestLogFields } from '../../module-kit/src/logging.ts';
+import { ApiError } from '@zveno/module-kit';
+import { requestLogFields } from '@zveno/module-kit/logging';
 
 // Сообщения проверки полей показываются человеку в форме.
 z.config(z.locales.ru());

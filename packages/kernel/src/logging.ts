@@ -1,5 +1,5 @@
 import { LogController, type FastifyBaseLogger, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
-import { isApprovedLogRecord, requestLogFields } from '../../module-kit/src/logging.ts';
+import { isApprovedLogRecord, requestLogFields } from '@zveno/module-kit/logging';
 
 // Pino serializes child bindings before calling logMethod. Only Fastify's
 // request factory may add a binding. Descendants inherit that same ID.

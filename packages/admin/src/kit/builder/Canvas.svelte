@@ -6,7 +6,7 @@
   import { onDestroy } from 'svelte';
   import { EmptyState, api } from '../index';
   import type { ContextTarget } from '../primitives/menu-action.ts';
-  import type { BuilderDocument } from '../../../../block-kit/src/document.ts';
+  import type { BuilderDocument } from '@zveno/block-kit/document';
   import { acceptsDrag, droppedBlock, dropPlacement, startDrag, type DraggedBlock, type DropPlacement } from './drag.ts';
   import { createPreviewRequester } from './preview.ts';
   import type { Width } from './commands.ts';

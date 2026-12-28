@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import type { Database } from '../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { assertRelativePath, checkDirectory, inspectPath, MAX_FILES, MAX_MANIFEST_BYTES } from './files.ts';
 import { readObjectInventory, themeFiles } from './inventory.ts';
 import { DUMP_FILE, type Manifest } from './manifest.ts';

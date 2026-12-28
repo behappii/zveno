@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { defaultAlt } from '../../../../packages/admin/src/kit/index.ts';
-  import { safeUrl } from '../../../../packages/theme-kit/src/index.ts';
+  import { defaultAlt } from '@zveno/admin';
+  import { safeUrl } from '@zveno/theme-kit';
   import type { StoredBlock } from '../lib/blocks.ts';
   import type { PhotoPreview } from './photo-loader.ts';
 

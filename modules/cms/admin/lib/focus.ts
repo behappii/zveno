@@ -1,1 +1,1 @@
-export * from '../../../../packages/admin/src/kit/block-fields/focus.ts';
+export * from '@zveno/admin/block-fields/focus';

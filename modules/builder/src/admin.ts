@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import type { AdminDefinition } from '../../../packages/module-kit/src/index.ts';
+import type { AdminDefinition } from '@zveno/module-kit';
 
 export const builderAdmin: AdminDefinition = {
   group: { label: 'Конструктор' },

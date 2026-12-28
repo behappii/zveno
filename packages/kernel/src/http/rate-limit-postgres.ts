@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '../../../db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { validateRateLimitInput, type RequestRateLimitStore, type RateLimitInput } from './rate-limit.ts';
 
 export class PostgresRequestRateLimitStore implements RequestRateLimitStore {

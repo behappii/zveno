@@ -3,8 +3,8 @@ import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import type { ModuleDefinition, SiteConfig } from '../../../packages/module-kit/src/index.ts';
-import { ModuleRegistry } from '../../../packages/module-kit/src/registry.ts';
+import type { ModuleDefinition, SiteConfig } from '@zveno/module-kit';
+import { ModuleRegistry } from '@zveno/module-kit/registry';
 import { measureFile, openReadStream } from './files.ts';
 import type { Manifest } from './manifest.ts';
 

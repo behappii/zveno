@@ -1,4 +1,4 @@
-import { logFields } from '../../../../packages/module-kit/src/logging.ts';
+import { logFields } from '@zveno/module-kit/logging';
 import { isReservedPageSlug, parsePublicPath, publicPath, slugPattern } from '../paths.ts';
 import type { RedirectRecord, ResolvedRedirect } from './store.ts';
 

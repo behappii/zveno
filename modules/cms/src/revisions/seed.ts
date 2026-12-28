@@ -1,6 +1,6 @@
 import { syncSearchEntry } from '../search/indexing.ts';
 import { eq } from 'drizzle-orm';
-import type { Database } from '../../../../packages/db/src/index.ts';
+import type { Database } from '@zveno/db';
 import { entries, revisions } from '../schema.ts';
 import { snapshotOf } from './types.ts';
 import type { EntryRecord } from '../entries/store.ts';
