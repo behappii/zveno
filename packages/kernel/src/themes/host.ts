@@ -243,7 +243,9 @@ export class ThemeHost {
         }
       }
       const old = await this.deps.store.getSetting(`theme.settings.${name}`);
-      await this.deps.store.setSetting(`theme.settings.${name}`, values);
+      const mediaIds = Object.values(values).flatMap(value =>
+        value && typeof value === 'object' && value.kind === 'media' ? [value.id] : []);
+      await this.deps.store.setSetting(`theme.settings.${name}`, values, mediaIds);
       this.settingsRevision++; this.settingsCache.delete(name);
       this.deps.invalidateHtmlCache?.();
       await this.cleanupLogos(old, values);
@@ -289,10 +291,12 @@ export class ThemeHost {
       catch (error) { this.deps.log.error({ error, key }, 'Не удалось удалить прежний SVG-логотип'); }
     }
   }
-  async mediaUsage(id: number): Promise<MediaUsage[]> {
+  async mediaUsage(id: number, transaction?: unknown): Promise<MediaUsage[]> {
+    const store = transaction && this.deps.store.forTransaction
+      ? this.deps.store.forTransaction(transaction) : this.deps.store;
     const used: MediaUsage[] = [];
-    for (const record of await this.records()) {
-      const raw = await this.deps.store.getSetting(`theme.settings.${record.name}`);
+    for (const record of this.fixedRecord ? [this.fixedRecord] : await store.list()) {
+      const raw = await store.getSetting(`theme.settings.${record.name}`);
       const current = raw && typeof raw === 'object' ? Object.fromEntries(Object.entries(raw).filter(([key]) => record.manifest.settings[key]?.type === 'logo')) : null;
       if (current && typeof current === 'object' && Object.values(current).some((value) => value && typeof value === 'object' && value.kind === 'media' && value.id === id)) {
         used.push({ label: `Логотип темы ${record.manifest.label}`, href: '/admin/themes' });

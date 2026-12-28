@@ -1,10 +1,10 @@
-import { count, desc, eq, ilike, inArray, sql } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, sql } from 'drizzle-orm';
 import { media, type Database } from '../../../db/src/index.ts';
 import type { MediaListQuery, MediaRecord, MediaStore, MediaVariant, NewMedia } from './store.ts';
 
 type MediaRow = typeof media.$inferSelect;
 
-function toRecord(row: MediaRow): MediaRecord {
+function toRecord({ deleting: _deleting, ...row }: MediaRow): MediaRecord {
   return {
     ...row,
     alt: row.alt as Record<string, string>,
@@ -18,11 +18,7 @@ function escapeLike(value: string): string {
 }
 
 export class PostgresMediaStore implements MediaStore {
-  private readonly db: Database;
-
-  constructor(db: Database) {
-    this.db = db;
-  }
+  constructor(readonly db: Database) {}
 
   async insert(input: NewMedia) {
     const [row] = await this.db.insert(media).values(input).returning();
@@ -36,16 +32,29 @@ export class PostgresMediaStore implements MediaStore {
 
   async findMany(ids: readonly number[]) {
     if (ids.length === 0) return [];
-    const rows = await this.db.select().from(media).where(inArray(media.id, [...ids]));
+    const rows = await this.db.select().from(media).where(and(eq(media.deleting, false), inArray(media.id, [...ids])));
     return rows.map(toRecord);
   }
 
   async existingIds(ids: readonly number[], transaction?: unknown) {
     if (!ids.length) return new Set<number>();
     const db = (transaction ?? this.db) as Database;
-    const query = db.select({ id: media.id }).from(media).where(inArray(media.id, [...ids])).orderBy(media.id);
+    const query = db.select({ id: media.id }).from(media)
+      .where(and(eq(media.deleting, false), inArray(media.id, [...ids]))).orderBy(media.id);
     const rows = await (transaction ? query.for('share') : query);
     return new Set(rows.map(({ id }) => id));
+  }
+
+  async reserveRemoval(id: number, check: (transaction: unknown) => Promise<void>) {
+    return this.db.transaction(async (tx) => {
+      // Writers hold FOR SHARE until commit. Under READ COMMITTED the next
+      // statement sees all their references, including those just committed.
+      const [row] = await tx.select().from(media).where(eq(media.id, id)).for('update');
+      if (!row) return null;
+      await check(tx);
+      if (!row.deleting) await tx.update(media).set({ deleting: true }).where(eq(media.id, id));
+      return toRecord(row);
+    }, { isolationLevel: 'read committed' });
   }
 
   async list(query: MediaListQuery) {
@@ -69,17 +78,19 @@ export class PostgresMediaStore implements MediaStore {
 
   async findByKeyPrefix(prefix: string) {
     const pattern = `${escapeLike(prefix)}%`;
-    const rows = await this.db.select().from(media).where(sql`
+    const rows = await this.db.select().from(media).where(and(eq(media.deleting, false), sql`(
       ${media.key} LIKE ${pattern}
       OR EXISTS (
         SELECT 1 FROM jsonb_array_elements(${media.variants}) AS variant
         WHERE variant->>'key' LIKE ${pattern}
       )
-    `).orderBy(media.id);
+    )`)).orderBy(media.id);
     return rows.map(toRecord);
   }
 
   async replaceKeys(id: number, key: string, variants: MediaVariant[]) {
-    await this.db.update(media).set({ key, variants }).where(eq(media.id, id));
+    const [updated] = await this.db.update(media).set({ key, variants })
+      .where(and(eq(media.id, id), eq(media.deleting, false))).returning({ id: media.id });
+    if (!updated) throw new Error('Media is missing or pending removal.');
   }
 }

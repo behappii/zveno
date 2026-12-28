@@ -194,6 +194,7 @@ export type AdminDefinition = {
 };
 
 export type MediaUsage = { label: string; href?: string };
+export type MediaUsageScope = { db: unknown; sourceDb?: unknown };
 
 export type ModuleDefinition = {
   name: string;
@@ -221,7 +222,9 @@ export type ModuleDefinition = {
   blocks?: Record<string, string>;
   builder?: BuilderDefinition;
   permissions?: readonly PermissionDefinition[];
-  mediaUsage?: (mediaId: number, context: ModuleContext, permissions?: readonly string[]) => Promise<MediaUsage[]>;
+  // При удалении db уже указывает на транзакцию. sourceDb позволяет
+  // привязать явно переданное хранилище только к транзакции его собственной БД.
+  mediaUsage?: (mediaId: number, context: ModuleContext & MediaUsageScope, permissions?: readonly string[]) => Promise<MediaUsage[]>;
 };
 
 export function defineModule<T extends ModuleDefinition>(definition: T): T {

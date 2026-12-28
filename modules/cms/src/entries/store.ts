@@ -1,7 +1,7 @@
 import type { RedirectStore, RedirectRecord } from '../redirects/store.ts';
 import type { Term } from '../taxonomies/store.ts';
 import type { NewRevision, RevisionRecord, SeoFields } from '../revisions/types.ts';
-import { ApiError } from '../../../../packages/module-kit/src/index.ts';
+import { ApiError, type MediaUsageScope } from '../../../../packages/module-kit/src/index.ts';
 
 import type { CmsMutationCommand, CmsMutationStore, CmsMutationTransaction } from './mutations.ts';
 
@@ -80,7 +80,7 @@ export interface EntryStore extends CmsMutationStore, RedirectStore {
   insert(entry: NewEntry): Promise<EntryRecord>;
   update(id: number, patch: EntryPatch, updatedAt: Date): Promise<EntryRecord>;
   remove(id: number): Promise<void>;
-  findByMediaId(mediaId: number): Promise<MediaUsageRow[]>;
+  findByMediaId(mediaId: number, scope?: MediaUsageScope): Promise<MediaUsageRow[]>;
 }
 
 // Как в Postgres: ключ mediaId с этим числом на любой глубине, любая версия блока.

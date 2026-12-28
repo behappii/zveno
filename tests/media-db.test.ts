@@ -11,7 +11,39 @@ import { PostgresMediaStore } from '../packages/kernel/src/media/store-postgres.
 import { rekeyMedia } from '../packages/kernel/src/media/rekey.ts';
 import type { NewMedia } from '../packages/kernel/src/media/store.ts';
 import { DiskStorage } from '../packages/kernel/src/storage/disk.ts';
-import { testDatabase } from './helpers/database.ts';
+import { coreMigrations } from '../packages/db/src/core-migrations.ts';
+import { runMigrations } from '../packages/db/src/migrate.ts';
+import { testDatabase, testSchema } from './helpers/database.ts';
+import { PostgresThemeStore } from '../packages/kernel/src/themes/store-postgres.ts';
+import { readObjectInventory } from '../scripts/lib/site-transfer/inventory.ts';
+
+test('a pending removal blocks new theme logos, rekey and export until retry', {
+  skip: process.env.TEST_MEDIA_DB !== '1',
+}, async (t) => {
+  const { url, client, connect } = await testSchema(t);
+  const upgrade = coreMigrations.findIndex(({ id }) => id === 'core-0005-media-deletion');
+  assert.ok(upgrade > 0);
+  await runMigrations(coreMigrations.slice(0, upgrade), url);
+  const [legacy] = await client`
+    INSERT INTO media (key, original_name, mime, size, width, height, variants)
+    VALUES ('logo.png', 'logo.png', 'image/png', 10, 4, 3,
+      '[{"key":"media/logo.webp","format":"webp","size":5,"width":4,"height":3}]')
+    RETURNING id`;
+  await runMigrations(coreMigrations, url);
+  const db = connect();
+  const store = new PostgresMediaStore(db);
+  const id = Number(legacy.id);
+  assert.equal((await store.findMany([id])).length, 1);
+  assert.equal((await store.findByKeyPrefix('media/')).length, 1);
+  const themes = new PostgresThemeStore(db);
+  const logo = { logo: { kind: 'media', id } };
+  await store.reserveRemoval(id, async () => {});
+  await assert.rejects(themes.setSetting('theme.settings.default', logo, [id]), { status: 400 });
+  assert.equal(await themes.getSetting('theme.settings.default'), null);
+  assert.deepEqual(await store.findByKeyPrefix('media/'), []);
+  assert.deepEqual(await store.findMany([id]), []);
+  await assert.rejects(readObjectInventory(db), /Retry removal/);
+});
 
 test('Postgres media store: CRUD, search, ON DELETE SET NULL', {
   skip: process.env.TEST_MEDIA_DB !== '1',

@@ -23,7 +23,7 @@ export function withBuilder(
     migrations: builderMigrations,
     admin: builderAdmin,
     async mediaUsage(mediaId, context, permissions) {
-      const entries = await storeFor(context).findByMediaId(mediaId);
+      const entries = await storeFor(context).findByMediaId(mediaId, context);
       return entries.map(({ id, title, locale, kind, key }) => permissions?.includes('builder.edit')
         && context.site.locales.includes(locale) && (kind === 'page' || targets.has(key))
         ? { label: `${title} (${locale.toUpperCase()})`, href: `/admin/builder/pages/${id}` }
@@ -37,6 +37,9 @@ export function withBuilder(
     blocks: builderComponents,
     builder: { blocks: builderBlocks },
     register(app, context) {
+      if (options.store instanceof PostgresBuilderStore && options.store.db !== context.db) {
+        throw new Error('PostgresBuilderStore must use the same database instance as the application.');
+      }
       assertTargetPathsAvailable(targets, siteModules, context.site.locales);
       registerBuilderApi(app, context, storeFor(context), catalog, targets);
     },
@@ -48,6 +51,6 @@ export function withBuilder(
   const catalog = collectBlocks(siteModules);
   const targets = collectTargets(siteModules);
   const storeFor = (context: ModuleContext): BuilderStore =>
-    options.store ?? new PostgresBuilderStore(context.db as Database);
+    options.store ?? new PostgresBuilderStore(context.db as Database, context.media);
   return siteModules;
 }

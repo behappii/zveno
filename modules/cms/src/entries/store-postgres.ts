@@ -3,7 +3,7 @@ import { syncSearchEntry } from '../search/indexing.ts';
 import type { NewRevision } from '../revisions/types.ts';
 import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import type { Database } from '../../../../packages/db/src/index.ts';
-import { ApiError } from '../../../../packages/module-kit/src/index.ts';
+import { ApiError, type MediaUsageScope } from '../../../../packages/module-kit/src/index.ts';
 import { entries, entryTerms, revisions, terms, redirects } from '../schema.ts';
 import {
   slugConflict,
@@ -196,8 +196,9 @@ export class PostgresEntryStore implements EntryStore {
     await syncSearchEntry(this.db, id);
     return toRecord(row);
   }
-  async findByMediaId(mediaId: number) {
-    return this.db.select({ id: entries.id, type: entries.type, title: entries.title, locale: entries.locale })
+  async findByMediaId(mediaId: number, scope?: MediaUsageScope) {
+    const db = scope?.sourceDb === this.db ? scope.db as Database : this.db;
+    return db.select({ id: entries.id, type: entries.type, title: entries.title, locale: entries.locale })
       .from(entries)
       .where(sql`jsonb_path_exists(jsonb_build_array(${entries.blocks}, ${entries.data}, ${entries.seo}), 'strict $.** ? (@.mediaId == $id || @.imageMediaId == $id)', jsonb_build_object('id', ${mediaId}::int)) OR EXISTS (SELECT 1 FROM revisions r WHERE r.entry_id = ${entries.id} AND jsonb_path_exists(r.snapshot, 'strict $.** ? (@.mediaId == $id || @.imageMediaId == $id)', jsonb_build_object('id', ${mediaId}::int)))`)
       .orderBy(entries.id);

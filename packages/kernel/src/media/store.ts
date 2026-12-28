@@ -29,6 +29,7 @@ export interface MediaStore {
   findById(id: number): Promise<MediaRecord | null>;
   findMany(ids: readonly number[]): Promise<MediaRecord[]>;
   existingIds?(ids: readonly number[], transaction?: unknown): Promise<Set<number>>;
+  reserveRemoval?(id: number, check: (transaction?: unknown) => Promise<void>): Promise<MediaRecord | null>;
   list(query: MediaListQuery): Promise<{ items: MediaRecord[]; total: number }>;
   updateAlt(id: number, alt: Record<string, string>): Promise<MediaRecord | null>;
   remove(id: number): Promise<void>;
@@ -39,6 +40,7 @@ export interface MediaStore {
 }
 
 export class MemoryMediaStore implements MediaStore {
+  private readonly deleting = new Set<number>();
   private rows: MediaRecord[] = [];
   private nextId = 1;
 
@@ -58,7 +60,15 @@ export class MemoryMediaStore implements MediaStore {
   }
 
   async findMany(ids: readonly number[]) {
-    return this.rows.filter((row) => ids.includes(row.id)).map((row) => structuredClone(row));
+    return this.rows.filter((row) => ids.includes(row.id) && !this.deleting.has(row.id)).map((row) => structuredClone(row));
+  }
+
+  async reserveRemoval(id: number, check: () => Promise<void>) {
+    const record = await this.findById(id);
+    if (!record) return null;
+    await check();
+    this.deleting.add(id);
+    return record;
   }
 
   async list(query: MediaListQuery) {
@@ -81,18 +91,20 @@ export class MemoryMediaStore implements MediaStore {
   }
 
   async remove(id: number) {
+    this.deleting.delete(id);
     this.rows = this.rows.filter((row) => row.id !== id);
   }
 
   async findByKeyPrefix(prefix: string) {
     return this.rows
-      .filter((row) => row.key.startsWith(prefix) || row.variants.some((variant) => variant.key.startsWith(prefix)))
+      .filter((row) => !this.deleting.has(row.id)
+        && (row.key.startsWith(prefix) || row.variants.some((variant) => variant.key.startsWith(prefix))))
       .map((row) => structuredClone(row));
   }
 
   async replaceKeys(id: number, key: string, variants: MediaVariant[]) {
     const row = this.rows.find((candidate) => candidate.id === id);
-    if (!row) return;
+    if (!row || this.deleting.has(id)) throw new Error('Media is missing or pending removal.');
     row.key = key;
     row.variants = structuredClone(variants);
   }

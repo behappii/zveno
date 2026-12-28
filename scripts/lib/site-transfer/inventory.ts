@@ -35,12 +35,13 @@ export async function readObjectInventory(db: Database) {
     if (objects.size >= MAX_FILES) throw new Error('Transfer contains too many files.');
   };
 
-  const records = await db.select({ key: media.key, mime: media.mime, size: media.size, variants: media.variants })
+  const records = await db.select({ id: media.id, deleting: media.deleting, key: media.key, mime: media.mime, size: media.size, variants: media.variants })
     .from(media).orderBy(asc(media.id)).limit(MAX_FILES).catch(() => {
       throw new Error('Could not read the source media catalog.');
     });
   if (records.length === MAX_FILES) throw new Error('Transfer contains too many files.');
   for (const row of records) {
+    if (row.deleting) throw new Error(`Retry removal of media #${row.id} before exporting the site.`);
     add({ key: row.key, contentType: row.mime, size: row.size });
     for (const variant of variantsSchema.parse(row.variants)) {
       add({ key: variant.key, contentType: `image/${variant.format}`, size: variant.size });

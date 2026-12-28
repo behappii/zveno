@@ -36,7 +36,7 @@ export function createMediaService(deps: {
   store: MediaStore;
   storage: Storage;
   locales: readonly string[];
-  usage: (mediaId: number, permissions?: readonly string[]) => Promise<MediaUsage[]>;
+  usage: (mediaId: number, permissions?: readonly string[], transaction?: unknown) => Promise<MediaUsage[]>;
   now?: () => Date;
   invalidateHtmlCache?: () => void;
 }) {
@@ -141,12 +141,8 @@ export function createMediaService(deps: {
     return view(updated);
   }
 
-  // Сначала удаляются файлы, потом строка: если удаление файлов прервётся, строка
-  // останется и повтор завершит работу (удаление отсутствующего файла не ошибка).
-  // Обратный порядок оставил бы файлы без записи, которые уже нельзя найти.
-  async function remove(id: number, actor?: Actor) {
-    const record = await load(id);
-    const usage = await deps.usage(id, actor?.permissions);
+  async function assertUnused(id: number, actor?: Actor, transaction?: unknown) {
+    const usage = await deps.usage(id, actor?.permissions, transaction);
     if (usage.length) {
       throw new ApiError(
         409,
@@ -156,9 +152,19 @@ export function createMediaService(deps: {
         { usage },
       );
     }
+  }
+
+  async function remove(id: number, actor?: Actor) {
+    const record = store.reserveRemoval
+      ? await store.reserveRemoval(id, (tx) => assertUnused(id, actor, tx))
+      : await load(id);
+    if (!record) throw notFound();
+    if (!store.reserveRemoval) await assertUnused(id, actor);
+    // Keep the reservation and keys after a partial failure. Deletes are
+    // idempotent and can be retried without holding a DB connection for I/O.
+    deps.invalidateHtmlCache?.();
     for (const key of allKeys(record)) await storage.delete(key);
     await store.remove(id);
-    deps.invalidateHtmlCache?.();
   }
 
   const services: MediaServices = {

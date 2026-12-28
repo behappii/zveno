@@ -18,4 +18,5 @@ export const coreMigrations = [
     path: fileURLToPath(new URL('../migrations/0003_themes.sql', import.meta.url)),
   },
   { id: 'core-0004-rate-limits', path: fileURLToPath(new URL('../migrations/0004_rate_limits.sql', import.meta.url)) },
+  { id: 'core-0005-media-deletion', path: fileURLToPath(new URL('../migrations/0005_media_deletion.sql', import.meta.url)) },
 ];

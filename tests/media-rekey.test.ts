@@ -32,6 +32,14 @@ async function seed(storage: Storage, record: NewMedia) {
 
 const exists = (path: string) => stat(path).then(() => true, () => false);
 
+test('pending removals cannot be selected or updated by rekey', async () => {
+  const store = new MemoryMediaStore();
+  const { id } = await store.insert(legacy('pending'));
+  await store.reserveRemoval(id, async () => {});
+  assert.deepEqual(await store.findByKeyPrefix('media/'), []);
+  await assert.rejects(store.replaceKeys(id, 'new.png', []), /pending removal/);
+});
+
 test('rekey moves legacy media/ keys, leaves new keys alone and is idempotent', async () => {
   const root = await mkdtemp(join(tmpdir(), 'zveno-rekey-'));
   try {

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigserial,
+  boolean,
   check,
   unique,
   index,
@@ -52,6 +53,7 @@ export const loginAttempts = pgTable('login_attempts', {
 
 export const media = pgTable('media', {
   id: serial('id').primaryKey(),
+  deleting: boolean('deleting').notNull().default(false),
   key: text('key').notNull().unique(),
   originalName: text('original_name').notNull(),
   mime: text('mime').notNull(),

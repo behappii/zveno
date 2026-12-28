@@ -7,7 +7,8 @@ export interface ThemeStore {
   upsert(record: ThemeRecord): Promise<void>;
   remove(name: string): Promise<void>;
   getSetting(key: string): Promise<unknown | null>;
-  setSetting(key: string, value: unknown): Promise<void>;
+  setSetting(key: string, value: unknown, mediaIds?: readonly number[]): Promise<void>;
+  forTransaction?(transaction: unknown): ThemeStore;
   deleteSetting(key: string): Promise<void>;
 }
 

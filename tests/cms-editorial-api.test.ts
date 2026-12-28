@@ -5,12 +5,46 @@ import { contentTypes } from '../modules/cms/src/config.ts';
 import { createEntryOperations } from '../modules/cms/src/entries/service.ts';
 import { MemoryEntryStore } from '../modules/cms/src/entries/store.ts';
 import { createEditorialCommands } from '../modules/cms/src/entry-commands.ts';
+import { snapshotOf } from '../modules/cms/src/revisions/types.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { createTestApp, origin } from './helpers/app.ts';
 import { png } from './helpers/images.ts';
 import { multipart } from './helpers/multipart.ts';
 
 type Version = { id: number; updatedAt: string };
+
+for (const scenario of ['imageMediaId', 'mediaId', 'duplicate', 'translation'] as const) {
+  test(`new references require available media in ${scenario}`, async () => {
+    let available = true;
+    const actor = { id: 1, role: 'editor' } as const;
+    const { service, commands } = createEntryOperations({
+      store: new MemoryEntryStore(), blocks: createBlockRegistry([]),
+      types: [...contentTypes, { name: 'product', label: 'Product', fields: [
+        { name: 'imageMediaId', type: 'number', label: 'Photo' },
+        { name: 'mediaId', type: 'number', label: 'File' },
+      ] }],
+      locales: ['ru', 'en'], defaultLocale: 'ru',
+      media: { async exists(ids) { return new Set(available ? ids : []); } },
+    });
+    const base = { type: 'product', locale: 'ru', slug: 'product', title: 'Product', data: {} };
+    const block = { type: 'future', version: 7, props: { nested: [{ mediaId: 7 }] } };
+    const entry = await service.create(actor, { ...base, blocks: [block] });
+    available = false;
+    const saved = await service.update(actor, entry.id, {
+      expectedUpdatedAt: entry.updatedAt.toISOString(), title: 'Changed', blocks: [block],
+    });
+    const expectedUpdatedAt = saved.updatedAt.toISOString();
+    if (scenario === 'translation') {
+      await assert.rejects(createEditorialCommands(commands).translate(actor, entry.id, {
+        locale: 'en', slug: 'copy',
+      }), { status: 400 });
+    } else if (scenario === 'duplicate') {
+      await assert.rejects(service.update(actor, entry.id, { expectedUpdatedAt, blocks: [block, block] }), { status: 400 });
+    } else {
+      await assert.rejects(service.update(actor, entry.id, { expectedUpdatedAt, data: { [scenario]: 8 } }), { status: 400 });
+    }
+  });
+}
 
 async function setup(t: test.TestContext, locales = ['ru', 'en']) {
   const cms = createCmsModule({ entryStore: new MemoryEntryStore() });
@@ -201,26 +235,40 @@ test('revision images remain in use and missing files prevent restoration', asyn
   assert.deepEqual((await call('GET', `/entries/${entry.id}`)).json(), cleared);
 });
 
-test('restore rejects invalid numeric media references in unknown blocks before querying storage', async () => {
+test('invalid media IDs in unknown blocks cannot be added or restored, but legacy blocks survive edits', async () => {
   const editor = { id: 2, role: 'editor' } as const;
   const verified: number[] = [];
+  const store = new MemoryEntryStore();
   const { service, commands } = createEntryOperations({
-    store: new MemoryEntryStore(), types: contentTypes, blocks: createBlockRegistry([]),
+    store, types: contentTypes, blocks: createBlockRegistry([]),
     locales: ['ru'], defaultLocale: 'ru',
-    media: { async exists(ids, options) {
-      if (options?.verifyFiles) verified.push(...ids);
+    media: { async exists(ids) {
+      verified.push(...ids);
       return new Set(ids);
     } },
   });
   const editorial = createEditorialCommands(commands);
   for (const [index, props] of [{ mediaId: 2147483648 }, { imageMediaId: 1.75 }, { mediaId: 0 }, { mediaId: -1 }].entries()) {
-    const entry = await service.create(editor, {
+    const input = {
       type: 'post', locale: 'ru', slug: `invalid-${index}`, title: 'Архив', data: {},
       blocks: [{ type: 'future', version: 7, props }],
+    };
+    await assert.rejects(service.create(editor, input), { status: 400 });
+    const now = new Date();
+    const entry = await store.insert({
+      ...input, translationGroup: crypto.randomUUID(), status: 'draft', authorId: editor.id,
+      publishedAt: null, createdAt: now, updatedAt: now,
     });
-    const { id } = (await editorial.revisionList(editor, entry.id)).items[0];
+    const { id } = await store.insertRevision({
+      entryId: entry.id, version: entry.version, snapshot: snapshotOf(entry),
+      authorId: editor.id, action: 'backfill', createdAt: now,
+    });
     await assert.rejects(() => editorial.restore(editor, entry.id, id, entry.updatedAt.toISOString()), { status: 422 });
     assert.equal((await editorial.revisionList(editor, entry.id)).total, 1);
+    const saved = await service.update(editor, entry.id, {
+      expectedUpdatedAt: entry.updatedAt.toISOString(), title: 'Новое название', blocks: input.blocks,
+    });
+    assert.deepEqual(saved.blocks, input.blocks);
   }
   assert.deepEqual(verified, []);
 });

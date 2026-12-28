@@ -1,5 +1,5 @@
 import type { BuilderDocument } from '../../../packages/block-kit/src/document.ts';
-import { ApiError } from '../../../packages/module-kit/src/index.ts';
+import { ApiError, type MediaUsageScope } from '../../../packages/module-kit/src/index.ts';
 
 export type DocumentKind = 'page' | 'template';
 export type NewDocument = { kind: DocumentKind; key: string; locale: string; title: string; document: BuilderDocument };
@@ -8,7 +8,7 @@ export type DocumentSummary = Omit<DocumentRecord, 'document'>;
 
 export interface BuilderStore {
   list(): Promise<DocumentSummary[]>;
-  findByMediaId(mediaId: number): Promise<Pick<DocumentSummary, 'id' | 'title' | 'locale' | 'kind' | 'key'>[]>;
+  findByMediaId(mediaId: number, scope?: MediaUsageScope): Promise<Pick<DocumentSummary, 'id' | 'title' | 'locale' | 'kind' | 'key'>[]>;
   get(id: number): Promise<DocumentRecord | null>;
   published(kind: DocumentKind, key: string, locale: string): Promise<DocumentRecord | null>;
   create(input: NewDocument, actorId: number): Promise<DocumentRecord>;

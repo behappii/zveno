@@ -5,13 +5,12 @@ import { snapshotOf, seoSchema, type RevisionAction, type SeoFields } from '../r
 import { randomUUID } from 'node:crypto';
 import {
   ApiError,
-  MAX_DB_INTEGER,
   roleAtLeast,
   type AuthUser,
 } from '../../../../packages/module-kit/src/index.ts';
 import type { MediaServices } from '../../../../packages/module-kit/src/index.ts';
-import { collectImageRefs } from '../blocks/images.ts';
-import { upgradeBlocks, type BlockRegistry } from '../blocks/registry.ts';
+import { collectImageRefs, isMediaId, storedMediaIds } from '../blocks/images.ts';
+import { canonicalJson, upgradeBlocks, type BlockRegistry } from '../blocks/registry.ts';
 import { schemaForType } from '../config.ts';
 import { isReservedPageSlug, publicPath, slugPattern } from '../paths.ts';
 import type { ContentTypeDefinition } from '../types.ts';
@@ -110,14 +109,22 @@ export function createEntryOperations(deps: EntryDependencies) {
     return data;
   }
 
-  async function checkCover(type: string, data: Record<string, unknown>, fields: Fields, transaction: unknown) {
-    const id = data.imageMediaId;
-    if (type !== 'post' || id === undefined || Object.keys(fields).length) return;
-    if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || id > MAX_DB_INTEGER) {
-      fields['data.imageMediaId'] = 'Недопустимый номер обложки.';
-      return;
+  async function checkDataMedia(type: string, data: Record<string, unknown>, fields: Fields, transaction: unknown, previous?: Record<string, unknown>) {
+    if (Object.keys(fields).length) return;
+    const refs = new Map<string, number>();
+    for (const key of ['imageMediaId', 'mediaId']) {
+      const id = data[key];
+      if (typeof id !== 'number') continue;
+      if (previous?.[key] === id && !(type === 'post' && key === 'imageMediaId')) continue;
+      if (!isMediaId(id)) fields[`data.${key}`] = 'Недопустимый номер файла.';
+      else refs.set(key, id);
     }
-    if (!(await deps.media.exists([id], { transaction })).has(id)) fields['data.imageMediaId'] = 'Обложка не найдена в медиатеке.';
+    if (!refs.size) return;
+    const found = await deps.media.exists([...refs.values()], { transaction });
+    for (const [key, id] of refs) {
+      if (!found.has(id)) fields[`data.${key}`] = type === 'post' && key === 'imageMediaId'
+        ? 'Обложка не найдена в медиатеке.' : 'Файл не найден в медиатеке.';
+    }
   }
 
   // existing — блоки записи до правки: их неизменённые копии принимаются как есть,
@@ -137,13 +144,39 @@ export function createEntryOperations(deps: EntryDependencies) {
     if (Object.keys(errors).length) return blocks;
     const refs = collectImageRefs(blocks, deps.blocks)
       .filter((ref) => !skipped.has(Number(ref.path.split('.')[1])));
-    if (refs.length) {
-      const existing = await deps.media.exists(refs.map((ref) => ref.mediaId), { transaction });
+    // Каждую исходную копию разрешаем сохранить один раз. Дубликат или
+    // результат миграции нужно проверить, даже если версия блока неизвестна.
+    const previous = new Map<string, number>();
+    for (const block of existing) {
+      const key = canonicalJson(block);
+      previous.set(key, (previous.get(key) ?? 0) + 1);
+    }
+    const ids = new Set(refs.map(ref => ref.mediaId));
+    for (const block of blocks) {
+      if (previous.size) {
+        const key = canonicalJson(block);
+        const count = previous.get(key) ?? 0;
+        if (count) {
+          previous.set(key, count - 1);
+          continue;
+        }
+      }
+      for (const id of storedMediaIds(block)) {
+        if (!isMediaId(id)) {
+          fields.blocks = 'Недопустимый номер файла в блоке.';
+          return blocks;
+        }
+        ids.add(id);
+      }
+    }
+    if (ids.size) {
+      const found = await deps.media.exists([...ids], { transaction });
       for (const ref of refs) {
-        if (!existing.has(ref.mediaId) && !(ref.path in fields)) {
+        if (!found.has(ref.mediaId) && !(ref.path in fields)) {
           fields[ref.path] = 'Файл не найден в медиатеке.';
         }
       }
+      if (!Object.keys(fields).length && [...ids].some(id => !found.has(id))) fields.blocks = 'Файл не найден в медиатеке.';
     }
     return blocks;
   }
@@ -259,7 +292,7 @@ export function createEntryOperations(deps: EntryDependencies) {
         const fields: Fields = {};
         if (!deps.locales.includes(input.locale)) fields.locale = 'Неизвестный язык.';
         const data = checkData(input.type, input.data, fields);
-        await checkCover(input.type, data, fields, store.db);
+        await checkDataMedia(input.type, data, fields, store.db);
         checkSlug(input.type, input.slug, fields);
         const blocks = input.blocks === undefined ? [] : await checkBlocks(input.blocks, fields, store.db);
         const seo = await checkSeo(input.seo, fields, store.db);
@@ -311,7 +344,7 @@ export function createEntryOperations(deps: EntryDependencies) {
         }
         if (input.data !== undefined) {
           patch.data = checkData(entry.type, input.data, fields);
-          await checkCover(entry.type, patch.data, fields, store.db);
+          await checkDataMedia(entry.type, patch.data, fields, store.db, entry.data);
         }
         if (input.blocks !== undefined) patch.blocks = await checkBlocks(input.blocks, fields, store.db, entry.blocks);
         if (Object.keys(fields).length) throw invalid(fields);
@@ -333,7 +366,7 @@ export function createEntryOperations(deps: EntryDependencies) {
         ensureUpgradable(entry);
         const fields: Fields = {};
         await checkSeo(entry.seo, fields, store.db);
-        await checkCover(entry.type, entry.data, fields, store.db);
+        await checkDataMedia(entry.type, entry.data, fields, store.db);
         if (Object.keys(fields).length) throw invalid(fields);
         const at = nextTimestamp(entry);
         return audit(store, await store.update(id, {

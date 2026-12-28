@@ -183,3 +183,30 @@ If an empty database encounters an existing themes directory, restore the
 matching database or use a new volume for a fresh installation. A single
 complete Default build can be left by an interrupted first installation.
 In this case the server registers the version from its manifest.
+
+## Media migration and deletion retries
+
+Stop earlier processes and run `bun run cms migrate` before starting a release
+with `core-0005-media-deletion`. Existing rows start with the deletion flag off.
+No disk or S3 key changes are required. Older writers do not check the flag
+and must not run alongside this release.
+
+An interrupted deletion leaves its record in the media library for retry.
+New content cannot reference it. Restore storage access and retry deletion
+of the same item. Export stops and reports the pending ID. Do not clear the
+flag manually because some variants may already be gone. Run media rekey
+with the application stopped.
+
+Modules that write media references check new IDs with
+`context.media.exists(ids, { transaction: tx })` in the transaction that
+commits the references. Read through the supplied `context.db` in
+`mediaUsage`. Verify physical files outside transactions. Pass
+`context.media` as the second argument when constructing
+`PostgresBuilderStore` directly. The standard `withBuilder` does this
+automatically. If you inject built-in PostgreSQL stores for CMS, builder,
+media or themes, construct them with the same `database.db` object passed
+to `createApp`. A second Drizzle wrapper counts as a separate instance.
+Startup fails on a mismatch. When overriding `findByMediaId`, forward its
+second argument to the base implementation.
+Custom media adapters should implement `existingIds` and
+`reserveRemoval` with the locking guarantees of PostgresMediaStore.

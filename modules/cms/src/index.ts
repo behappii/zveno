@@ -90,6 +90,9 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       { id: 'cms-0009-public-queries', path: fileURLToPath(new URL('../migrations/0009_public_queries.sql', import.meta.url)) },
     ],
     register: async (app, context) => {
+      if (entryStore instanceof PostgresEntryStore && entryStore.db !== context.db) {
+        throw new Error('PostgresEntryStore must use the same database instance as the application.');
+      }
       const profile = profileFor(context.site);
       if (options.contact?.enabled) {
         validateContactConfig({ ...context, site: { ...context.site, locales: profile.locales } }, options.contact.consent);
@@ -150,7 +153,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     },
     mediaUsage: async (mediaId, context) => {
       const { types, locales } = profileFor(context.site);
-      return (await storeFor(context).findByMediaId(mediaId)).map((row) =>
+      return (await storeFor(context).findByMediaId(mediaId, context)).map((row) =>
         locales.includes(row.locale) && types.some(({ name }) => name === row.type)
           ? { label: `${row.title} (${row.locale.toUpperCase()})`, href: adminEntryPath(row.type, row.id) }
           : { label: 'Используется в недоступном материале' });

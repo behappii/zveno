@@ -1,4 +1,5 @@
-import { ApiError, MAX_DB_INTEGER } from '../../../packages/module-kit/src/index.ts';
+import { isMediaId, storedMediaIds } from './blocks/images.ts';
+import { ApiError } from '../../../packages/module-kit/src/index.ts';
 import { upgradeBlocks } from './blocks/registry.ts';
 import type { EntryViewReader } from './entries/store.ts';
 import { assertEditToken } from './entries/mutations.ts';
@@ -10,21 +11,6 @@ async function loadRevision(tx: EntryViewReader, id: number, revisionId: number)
   const revision = await tx.getRevision(id, revisionId);
   if (!revision) throw new ApiError(404, 'not_found', 'Ревизия не найдена.');
   return revision;
-}
-
-// Ссылки могут оставаться и в неизвестных версиях блоков или измениться при миграции.
-function revisionMediaIds(snapshot: unknown, blocks: unknown) {
-  const ids = new Set<number>();
-  const pending: unknown[] = [snapshot, blocks];
-  while (pending.length) {
-    const value = pending.pop();
-    if (!value || typeof value !== 'object') continue;
-    for (const [key, inner] of Object.entries(value)) {
-      if ((key === 'mediaId' || key === 'imageMediaId') && typeof inner === 'number') ids.add(inner);
-      if (inner && typeof inner === 'object') pending.push(inner);
-    }
-  }
-  return [...ids];
 }
 
 export function createEditorialCommands(commands: EntryCommands) {
@@ -53,6 +39,12 @@ export function createEditorialCommands(commands: EntryCommands) {
           throw new ApiError(409, 'conflict', message, { locale: message });
         }
         await assertSlugFree(source.type, input.locale, input.slug, undefined, tx);
+        const ids = storedMediaIds(source.data, source.blocks, source.seo);
+        if (ids.length) {
+          if (!ids.every(isMediaId)) throw invalid({ media: 'Недопустимый номер файла.' });
+          const found = await media.exists(ids, { transaction: tx.db });
+          if (ids.some(id => !found.has(id))) throw invalid({ media: 'Файл не найден в медиатеке.' });
+        }
         const at = now();
         return audit(tx, await tx.insert({
           type: source.type,
@@ -100,8 +92,8 @@ export function createEditorialCommands(commands: EntryCommands) {
       });
       const fields: Fields = {};
       const blocks = upgradeBlocks(blockRegistry, snapshot.blocks, { entryId: id, log });
-      const ids = revisionMediaIds(snapshot, blocks);
-      if (ids.some((id) => !Number.isInteger(id) || id < 1 || id > MAX_DB_INTEGER)) {
+      const ids = storedMediaIds(snapshot, blocks);
+      if (!ids.every(isMediaId)) {
         throw new ApiError(422, 'validation_failed', 'Невозможно восстановить версию.', {
           media: 'Некорректный идентификатор файла в версии.',
         });
@@ -115,7 +107,8 @@ export function createEditorialCommands(commands: EntryCommands) {
         assertOwnDraft(actor, entry);
         assertEditToken(expectedUpdatedAt, entry.updatedAt);
         await loadRevision(tx, id, revisionId);
-        if (ids.some((id) => !existing.has(id))) {
+        const current = ids.length ? await media.exists(ids, { transaction: tx.db }) : existing;
+        if (ids.some((id) => !existing.has(id) || !current.has(id))) {
           throw new ApiError(422, 'validation_failed', 'Файл не найден в медиатеке.', {
             media: 'Невозможно восстановить отсутствующий файл.',
           });

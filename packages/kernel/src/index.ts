@@ -114,6 +114,13 @@ export async function createApp(
   site: SiteConfig,
   options: CreateAppOptions = {},
 ): Promise<ZvenoApp> {
+  // A transaction cannot protect references in another database or schema.
+  for (const store of [options.mediaStore, options.themes?.store]) {
+    if ((store instanceof PostgresMediaStore || store instanceof PostgresThemeStore)
+      && store.db !== options.database?.db) {
+      throw new Error('PostgreSQL media and theme stores must use the same database instance as the application.');
+    }
+  }
   const env = options.env ?? defaultEnv;
   const htmlCache = env.htmlCache === true ? createHtmlCache() : undefined;
   const invalidateHtmlCache = htmlCache?.invalidate;
@@ -164,10 +171,14 @@ export async function createApp(
     store: options.mediaStore ?? new PostgresMediaStore(database.db),
     storage,
     locales: site.locales,
-    usage: async (mediaId, permissions) => {
-      const places = themeHost ? await themeHost.mediaUsage(mediaId) : [];
+    usage: async (mediaId, permissions, transaction) => {
+      const places = themeHost ? await themeHost.mediaUsage(mediaId, transaction) : [];
       for (const module of registry.modules) {
-        if (module.mediaUsage) places.push(...await module.mediaUsage(mediaId, contextFor(module.name), permissions));
+        if (module.mediaUsage) {
+          const context = contextFor(module.name);
+          const scope = transaction ? { ...context, sourceDb: context.db, db: transaction } : context;
+          places.push(...await module.mediaUsage(mediaId, scope, permissions));
+        }
       }
       return places;
     },

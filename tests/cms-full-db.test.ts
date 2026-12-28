@@ -6,13 +6,20 @@ import { join } from 'node:path';
 import test from 'node:test';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { createUser, schema as tables } from '../packages/db/src/index.ts';
+import { sql } from 'drizzle-orm';
+import { createUser, schema as tables, type Database } from '../packages/db/src/index.ts';
+import { PostgresMediaStore } from '../packages/kernel/src/media/store-postgres.ts';
 import { runMigrations } from '../packages/db/src/migrate.ts';
-import { createApp } from '../packages/kernel/src/index.ts';
+import { createApp, type CreateAppOptions } from '../packages/kernel/src/index.ts';
+import { PostgresThemeStore } from '../packages/kernel/src/themes/store-postgres.ts';
+import { DiskStorage } from '../packages/kernel/src/storage/disk.ts';
 import { hashPassword } from '../packages/kernel/src/auth/passwords.ts';
 import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
-import type { Role } from '../packages/module-kit/src/index.ts';
+import type { Role, SiteConfig } from '../packages/module-kit/src/index.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
+import { PostgresEntryStore } from '../modules/cms/src/entries/store-postgres.ts';
+import { withBuilder } from '../modules/builder/src/index.ts';
+import { PostgresBuilderStore } from '../modules/builder/src/store-postgres.ts';
 import type { RevisionSnapshot, RevisionAction } from '../modules/cms/src/revisions/types.ts';
 import { siteConfig } from '../site.config.ts';
 import { testSchema } from './helpers/database.ts';
@@ -34,13 +41,32 @@ type Term = { id: number; translationGroup: string };
 type Revision = { id: number; action: RevisionAction };
 type RevisionDetail = Revision & { snapshot: RevisionSnapshot };
 
-async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule() } = {}) {
+async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule(), injectStores = false } = {}) {
   const { url, client } = await testSchema(t);
   const pool = postgres(url, {
     max: poolSize,
     connection: { lock_timeout: 2000, idle_in_transaction_session_timeout: 4000 },
   });
   const db = drizzle(pool, { schema: tables });
+  const mediaStore = new PostgresMediaStore(db);
+  const usageLookups: string[] = [];
+  class CustomEntries extends PostgresEntryStore {
+    override async findByMediaId(...args: Parameters<PostgresEntryStore['findByMediaId']>) {
+      usageLookups.push('cms');
+      return super.findByMediaId(...args);
+    }
+  }
+  class CustomBuilder extends PostgresBuilderStore {
+    override async findByMediaId(...args: Parameters<PostgresBuilderStore['findByMediaId']>) {
+      usageLookups.push('builder');
+      return super.findByMediaId(...args);
+    }
+  }
+  const modules = injectStores
+    ? withBuilder([createCmsModule({ entryStore: new CustomEntries(db) })], {
+        store: new CustomBuilder(db, { exists: (ids, options) => mediaStore.existingIds(ids, options?.transaction) }),
+      })
+    : [cms];
   let closeApp: (() => Promise<void>) | undefined;
   let uploadsDir: string | undefined;
   t.after(async () => {
@@ -55,7 +81,7 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
     }
   });
 
-  const migrations = [...siteConfig.coreMigrations, ...(cms.migrations ?? [])];
+  const migrations = [...siteConfig.coreMigrations, ...modules.flatMap(module => module.migrations ?? [])];
   let legacyId: number | undefined;
   if (legacy) {
     await runMigrations(migrations.filter(({ id }) => !id.startsWith('cms-') || id === 'cms-0000-content'), url);
@@ -76,12 +102,14 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
   }
 
   uploadsDir = await mkdtemp(join(tmpdir(), 'zveno-cms-db-'));
+  const storage = new DiskStorage(uploadsDir);
   const renders: { template: string; props: TemplateProps }[] = [];
-  const { app } = await createApp({ ...siteConfig, modules: [cms] }, {
+  const { app } = await createApp({ ...siteConfig, modules }, {
     database: { db, close: () => pool.end({ timeout: 1 }) },
     adminDir: null,
     logger: false,
-    storageEnv: { kind: 'disk', uploadsDir },
+    storage,
+    mediaStore,
     env: { publicOrigin: origin, production: false, trustProxy: false, htmlCache: true },
     public: {
       assetBase: '/fixture-assets',
@@ -132,8 +160,108 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
     assert.ok(image);
     return image;
   }
-  return { app, call, client, legacyId, login, post, publish, render, uploadImage, write, editor };
+  const removeImage = (id: number) => app.inject({ method: 'DELETE', url: `/api/media/${id}`, headers: editor });
+  return { app, call, client, legacyId, login, post, publish, render, uploadImage, write, editor, storage, removeImage, mediaStore, usageLookups };
 }
+
+test('explicit PostgreSQL stores share the removal transaction with a single connection', postgresOnly, async (t) => {
+  const f = await setup(t, { poolSize: 1, injectStores: true });
+  const { id } = await f.uploadImage();
+  const response = await f.removeImage(id);
+  assert.equal(response.statusCode, 204, response.body);
+  assert.deepEqual(f.usageLookups.sort(), ['builder', 'cms']);
+});
+
+test('a PostgreSQL adapter from another application cannot participate in media transactions', postgresOnly, async (t) => {
+  const first = await testSchema(t);
+  const other = await testSchema(t);
+  const db = first.connect();
+  const foreign = other.connect();
+  for (const fixture of [first, other]) {
+    await runMigrations(siteConfig.coreMigrations, fixture.url);
+    await fixture.client`INSERT INTO media (id, key, original_name, mime, size, width, height)
+      VALUES (1, ${fixture.schema}, 'same.png', 'image/png', 1, 1, 1)`;
+  }
+  const root = await mkdtemp(join(tmpdir(), 'zveno-other-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const start = async (modules: SiteConfig['modules'], extra: CreateAppOptions = {}) => {
+    const { app } = await createApp({ ...siteConfig, modules }, {
+      database: { db, close: async () => {} }, logger: false, adminDir: null, ...extra,
+    });
+    await app.close();
+  };
+  const mismatch = /same database instance/;
+  await assert.rejects(start([], { mediaStore: new PostgresMediaStore(foreign) }), mismatch);
+  await assert.rejects(start([], { themes: { root, store: new PostgresThemeStore(foreign) } }), mismatch);
+  await assert.rejects(start([createCmsModule({ entryStore: new PostgresEntryStore(foreign) })]), mismatch);
+  const store = new PostgresBuilderStore(foreign, { exists: async () => new Set() });
+  await assert.rejects(start(withBuilder([], { store })), mismatch);
+  for (const fixture of [first, other]) {
+    const [row] = await fixture.client`SELECT key, deleting FROM media WHERE id = 1`;
+    assert.equal(row.key, fixture.schema);
+    assert.equal(row.deleting, false);
+  }
+});
+
+test('removal waits for an in-flight save and then sees its new reference', postgresOnly, async (t) => {
+  const f = await setup(t);
+  const { id } = await f.uploadImage();
+  const existing = f.mediaStore.existingIds.bind(f.mediaStore);
+  let deletion: Promise<number> | undefined;
+  f.mediaStore.existingIds = async (ids, transaction) => {
+    const result = await existing(ids, transaction);
+    const [writer] = await (transaction as Database).execute(sql`SELECT pg_backend_pid() AS pid`);
+    deletion = Promise.resolve(f.removeImage(id)).then(response => response.statusCode);
+    const end = Date.now() + 1500;
+    do {
+      const [row] = await f.client`SELECT EXISTS (
+        SELECT FROM pg_stat_activity WHERE ${Number(writer.pid)}::int = ANY(pg_blocking_pids(pid))
+      ) AS waiting`;
+      if (row.waiting) return result;
+      await new Promise(resolve => setTimeout(resolve, 10));
+    } while (Date.now() < end);
+    throw new Error('removal did not wait for the saving transaction');
+  };
+  await f.post({ slug: 'concurrent', title: 'Concurrent', data: { imageMediaId: id } });
+  assert.equal(await deletion, 409);
+  assert.ok(await f.mediaStore.findById(id));
+});
+
+test('media removal prevents new references during storage I/O and survives a partial failure', postgresOnly, async (t) => {
+  const f = await setup(t, { poolSize: 1 });
+  const { id } = await f.uploadImage();
+  const attempt = (slug: string) => f.call('POST', '/entries', {
+    type: 'post', locale: 'ru', slug, title: 'Race', data: { imageMediaId: id },
+  });
+  const remove = f.storage.delete.bind(f.storage);
+  let whileDeleting: number | undefined;
+  f.storage.delete = async (key) => {
+    if (whileDeleting !== undefined) throw new Error('test interruption between variants');
+    whileDeleting = (await attempt('during')).statusCode;
+    await remove(key);
+  };
+  assert.equal((await f.removeImage(id)).statusCode, 500);
+  assert.equal(whileDeleting, 400);
+  assert.equal((await attempt('after')).statusCode, 400);
+  const future = await f.call('POST', '/entries', {
+    type: 'page', locale: 'ru', slug: 'future', title: 'Future',
+    blocks: [{ type: 'unknown', version: 42, props: { nested: [{ mediaId: id }] } }],
+  });
+  assert.equal(future.statusCode, 400);
+  f.storage.delete = remove;
+  assert.equal((await f.removeImage(id)).statusCode, 204);
+  assert.equal((await f.removeImage(id)).statusCode, 404);
+});
+
+test('saved references including previous revisions prevent media removal with one connection', postgresOnly, async (t) => {
+  const f = await setup(t, { poolSize: 1 });
+  const { id } = await f.uploadImage();
+  const entry = await f.post({ slug: 'used', title: 'Used', data: { imageMediaId: id } });
+  assert.equal((await f.removeImage(id)).statusCode, 409);
+  const current = await f.write<Entry>('PATCH', `/entries/${entry.id}`, { data: {}, expectedUpdatedAt: entry.updatedAt });
+  assert.equal((await f.removeImage(id)).statusCode, 409);
+  await f.publish(current);
+});
 
 test('one CMS definition can serve separate application databases', postgresOnly, async (t) => {
   const cms = createCmsModule();
