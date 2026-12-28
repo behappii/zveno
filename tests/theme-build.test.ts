@@ -1,14 +1,93 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import test from 'node:test';
+import { join, resolve } from 'node:path';
+import test, { type TestContext } from 'node:test';
 import { extractThemeArchive } from '../packages/kernel/src/themes/archive.ts';
+import { createSite } from '../scripts/create-site.ts';
 
-test('default builds into themes and dist with the same files', async () => {
+async function checkWorkspace(t: TestContext, themesDir = 'themes') {
+  const root = await mkdtemp(join(tmpdir(), 'zveno-check-themes-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const site = join(root, 'site');
+  await createSite(site);
+  await symlink(resolve('node_modules'), join(site, 'node_modules'));
+
+  // Run the real check chain while isolating its theme steps from unrelated checks.
+  const packagePath = join(site, 'package.json');
+  const pkg = JSON.parse(await readFile(packagePath, 'utf8'));
+  for (const script of ['typecheck', 'lint', 'svelte:check', 'admin:build', 'islands:build', 'test']) {
+    pkg.scripts[script] = 'bun -e "void 0"';
+  }
+  await writeFile(packagePath, JSON.stringify(pkg));
+  const installed = join(site, themesDir, 'default/1.0.0');
+  await mkdir(installed, { recursive: true });
+  await writeFile(join(installed, 'installed.txt'), 'custom installed theme');
+  return { site, installed };
+}
+
+function runCheck(site: string, themesDir = '') {
+  const result = spawnSync(process.execPath, ['--no-env-file', 'run', 'check'], {
+    cwd: site, env: { ...process.env, THEMES_DIR: themesDir }, encoding: 'utf8', timeout: 20_000,
+  });
+  if (result.error) throw result.error;
+  return { status: result.status, output: result.stdout + result.stderr };
+}
+
+async function assertThemesUntouched(site: string, installed: string) {
+  assert.deepEqual((await readdir(join(site, 'themes'))).sort(), ['.gitkeep', 'default']);
+  assert.deepEqual(await readdir(installed), ['installed.txt']);
+  assert.equal(await readFile(join(installed, 'installed.txt'), 'utf8'), 'custom installed theme');
+}
+
+test('check builds and verifies both themes without touching installed themes', async (t) => {
+  const { site, installed } = await checkWorkspace(t);
+  const result = runCheck(site);
+  assert.equal(result.status, 0, result.output);
+  await assertThemesUntouched(site, installed);
+  assert.match(result.output, /Theme check passed for default@1\.0\.0\./);
+  assert.match(result.output, /Theme check passed for plain@0\.1\.0\./);
+  for (const theme of ['default-1.0.0', 'plain-0.1.0']) {
+    await access(join(site, 'dist', `${theme}.zip`));
+  }
+});
+
+test('check leaves installed themes untouched when the second build fails', async (t) => {
+  const { site, installed } = await checkWorkspace(t);
+  await rm(join(site, 'packages/theme-plain/src/server.ts'));
+  const result = runCheck(site);
+  assert.equal(result.status, 1, result.output);
+  assert.match(result.output, /theme-plain\/src\/server\.ts/);
+  await access(join(site, 'dist/default-1.0.0.zip'));
+  await assertThemesUntouched(site, installed);
+});
+
+test('check refuses to build when THEMES_DIR points to the distribution themes', async (t) => {
+  const { site, installed } = await checkWorkspace(t, 'dist/themes');
+  const result = runCheck(site, 'dist/themes');
+  assert.deepEqual(await readdir(installed), ['installed.txt']);
+  assert.equal(await readFile(join(installed, 'installed.txt'), 'utf8'), 'custom installed theme');
+  assert.notEqual(result.status, 0, result.output);
+  assert.match(result.output, /overlaps installed themes/);
+  await assert.rejects(access(join(site, 'dist/default-1.0.0.zip')), { code: 'ENOENT' });
+});
+
+test('check refuses to build when a theme server output is symlinked into installed themes', async (t) => {
+  const { site, installed } = await checkWorkspace(t);
+  const plain = join(site, 'dist/themes/plain/0.1.0');
+  await mkdir(plain, { recursive: true });
+  await symlink(installed, join(plain, 'server'));
+  const result = runCheck(site);
+  await assertThemesUntouched(site, installed);
+  assert.notEqual(result.status, 0, result.output);
+  assert.match(result.output, /overlaps installed themes/);
+  await assert.rejects(access(join(site, 'dist/default-1.0.0.zip')), { code: 'ENOENT' });
+});
+
+test('default build in dist retains the source manifest and packages the renderer', async () => {
   const source = await readFile('packages/theme-default/theme.json', 'utf8');
   assert.deepEqual(JSON.parse(await readFile('dist/themes/default/1.0.0/theme.json', 'utf8')), JSON.parse(source));
-  assert.deepEqual(JSON.parse(await readFile('themes/default/1.0.0/theme.json', 'utf8')), JSON.parse(source));
   const root = await mkdtemp(join(tmpdir(), 'zveno-build-'));
   try {
     const manifest = await extractThemeArchive(await readFile('dist/default-1.0.0.zip'), join(root, 'unpacked'));

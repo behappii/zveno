@@ -147,7 +147,7 @@ test('theme SVG logo API writes sanitized public SVG to S3 and deletes a replace
   let app: Awaited<ReturnType<typeof createTestApp>>['app'] | undefined;
   let key: string | undefined;
   try {
-    await cp('themes/default/1.0.0', join(root, 'default/1.0.0'), { recursive: true });
+    await cp('dist/themes/default/1.0.0', join(root, 'default/1.0.0'), { recursive: true });
     const ctx = await createTestApp({ modules: [], themesRoot: root, wrapStorage: () => new S3Storage(settings) });
     app = ctx.app;
     const { headers } = await ctx.login('admin@zveno.local');

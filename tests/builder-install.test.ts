@@ -10,6 +10,7 @@ import { siteConfig } from '../examples/real-estate/site.config.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import { initialFiles } from '../scripts/lib/initial-files.ts';
 import { buildSiteTheme } from '../scripts/lib/build-site-assets.ts';
+import { checkTheme } from '../scripts/check-theme.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { adminViteConfig } from '../packages/admin/src/build/config.ts';
 import { buildAdminRegistrySource } from '../packages/admin/src/build/registry-source.ts';
@@ -99,13 +100,12 @@ test('builder activation can augment a module without changing its standalone in
   assert.equal(module.admin, undefined);
 });
 
-test('theme:check verifies an installed builder theme without CMS', async (t) => {
+test('theme check verifies a built builder theme without CMS', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'zveno-builder-check-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  await buildSiteTheme({
+  const { manifest } = await buildSiteTheme({
     directory: resolve('packages/theme-default'), modules: siteConfig.modules,
-    outDir: join(root, 'dist'), installRoot: join(root, 'themes'),
+    outDir: root,
   });
-  const result = spawnSync(process.execPath, [resolve('scripts/check-theme.ts')], { cwd: root, encoding: 'utf8' });
-  assert.equal(result.status, 0, result.stderr);
+  await checkTheme('default', manifest.version, root);
 });

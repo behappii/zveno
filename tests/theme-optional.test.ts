@@ -61,7 +61,7 @@ test('legacy ZIP installs activates and restarts without new optional templates'
 });
 
 test('direct loaded theme exposes capabilities from its manifest', async () => {
-  const theme = await loadTheme();
+  const theme = await loadTheme('default', '1.0.0', 'dist/themes');
   assert.equal(theme.supports?.('cms/page'), true);
   assert.equal(theme.supports?.('cms/search'), true);
   assert.equal(theme.supports?.('cms/made-up'), false);

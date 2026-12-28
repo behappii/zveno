@@ -33,7 +33,7 @@
     "svelte:check": "bun run --bun svelte-check --tsconfig ./tsconfig.svelte.json",
     "typecheck": "bun run --bun tsc --noEmit",
     "test": "bun test --isolate --timeout 30000 tests/*.test.ts",
-    "check": "bun run typecheck && bun run lint && bun run svelte:check && bun run theme:build && bun run theme:build packages/theme-plain && bun run theme:check && bun run admin:build && bun run islands:build && bun run test",
+    "check": "bun run typecheck && bun run lint && bun run svelte:check && bun run theme:check --build && bun run admin:build && bun run islands:build && bun run test",
     "lint": "bun scripts/lint.mjs",
     "format:check": "bun scripts/lint.mjs"
   },
