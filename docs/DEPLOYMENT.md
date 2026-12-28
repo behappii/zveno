@@ -85,6 +85,12 @@ The app receives only its own database password via `PGPASSWORD`. Restrict
 access to Docker and the environment file. Use `config --quiet` to validate
 settings because the full configuration contains secrets.
 
+`bootstrap` passes passwords in SQL. It disables built-in
+[PostgreSQL statement logging](https://www.postgresql.org/docs/17/runtime-config-logging.html)
+for those commands in its own connection. Before running it, verify that
+external audit tools, activity monitors and proxies do not capture those
+commands. Restrict access to the administrative connection and logs.
+
 On the dedicated Compose cluster, `bootstrap` transfers tables and sequences
 owned by `zveno` in `public` to the new owner. If role names are already
 in use outside this deployment, stop and investigate ownership. Use a

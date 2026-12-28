@@ -70,7 +70,14 @@ for (const legacy of [false, true]) {
     env.ZVENO_APP_PASSWORD = env.POSTGRES_PASSWORD;
     assert.notEqual(run(bootstrap).status, 0);
     env.ZVENO_APP_PASSWORD = appPassword;
-    compose(bootstrap);
+    // Older volumes can log fast statements independently of log_statement.
+    const tracing = 'PGOPTIONS=-c log_min_duration_statement=0 -c log_min_duration_sample=0 -c log_transaction_sample_rate=1';
+    compose(['run', '--rm', '-T', '-e', tracing, 'bootstrap']);
+    const diagnostics = compose(['logs', '--no-log-prefix', 'postgres']);
+    assert.ok(diagnostics.includes('duration:'), 'Expected statement timing to be enabled');
+    for (const password of [env.POSTGRES_PASSWORD, env.ZVENO_OWNER_PASSWORD, env.ZVENO_APP_PASSWORD]) {
+      assert.equal(diagnostics.includes(password), false, 'A bootstrap password reached the database log');
+    }
     compose(bootstrap);
     if (!legacy) assert.equal(query('zveno_owner', 'SELECT count(*) FROM pg_default_acl'), '0');
     compose(migrate);

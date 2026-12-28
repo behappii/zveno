@@ -1,9 +1,16 @@
 -- Only for the dedicated cluster in compose.deploy.yml. Keep the original
 -- bootstrap role for existing volumes, but never give it to the application.
+-- Transaction sampling is decided at BEGIN. This psql session is dedicated to bootstrap.
+SET log_transaction_sample_rate = 0;
 BEGIN;
 SET LOCAL search_path = pg_catalog;
 SET LOCAL password_encryption = 'scram-sha-256';
 SET LOCAL log_statement = 'none';
+SET LOCAL log_min_duration_statement = -1;
+SET LOCAL log_min_duration_sample = -1;
+SET LOCAL debug_print_parse = off;
+SET LOCAL debug_print_rewritten = off;
+SET LOCAL debug_print_plan = off;
 SET LOCAL log_min_error_statement = 'panic';
 SELECT pg_advisory_xact_lock(hashtextextended('zveno:deploy-roles', 0));
 
