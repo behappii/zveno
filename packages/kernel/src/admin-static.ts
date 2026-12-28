@@ -42,6 +42,12 @@ export function registerAdmin(
 
   app.get('/admin/*', async (request, reply) => {
     const requested = (request.params as { '*': string })['*'];
+    // Закладки прежней панели работают и после отключения модуля.
+    if (requested === 'cms/site' || requested === 'cms/site/') {
+      const { locale } = request.query as { locale?: unknown };
+      const query = typeof locale === 'string' ? '?' + new URLSearchParams({ locale }) : '';
+      return secure(reply, imageSources).header('Cache-Control', 'no-store').redirect('/admin/settings' + query);
+    }
     if (!requested.startsWith(assetsPrefix)) return shell(reply);
 
     const path = resolveInside(assetsDir, requested.slice(assetsPrefix.length));

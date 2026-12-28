@@ -1,11 +1,32 @@
 /* Собственные стили админки. Только токены дизайн-системы, без теней и градиентов. */
 .adm-loading { margin: 0; padding: var(--space-24); color: var(--ink-3); }
 
-/* Каркас: сайдбар на всю высоту окна. */
-/* Строки не растягиваются: при переносе сайдбар занимает высоту содержимого,
-   а полную высоту окна задаёт основная область (в одну строку сайдбар тянется за ней). */
+/* На узком экране навигация идёт перед страницей. */
 .adm-shell { align-content: flex-start; }
 .adm-shell > .zv-main { min-height: 100vh; }
+.adm-shell > .zv-sidebar { max-height: 100vh; max-height: 100dvh; overflow-wrap: anywhere; }
+.adm-sidebar-sections {
+  display: flex; flex-direction: column; gap: inherit; min-height: 0; overflow-y: auto;
+  /* Оставляем место для кольца фокуса внутри прокрутки. */
+  padding: var(--space-8); margin: calc(-1 * var(--space-8)); scroll-padding: var(--space-8);
+}
+.adm-sidebar-sections > .zv-sidebar__group { flex-shrink: 0; }
+.adm-shell .zv-sidebar__foot, .adm-shell .zv-sidebar__brand { flex-shrink: 0; }
+
+/* Ширина сайдбара и базовая ширина рабочей области в дизайн-системе (248 + 560). */
+@media (min-width: 808px) {
+  .adm-shell { flex-wrap: nowrap; }
+  .adm-shell > .zv-sidebar {
+    position: sticky; top: 0; align-self: flex-start; flex: 0 0 var(--sidebar-width);
+    height: 100vh; height: 100dvh;
+  }
+}
+@media (width < 808px) {
+  .adm-sidebar-sections > .zv-sidebar__group {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+  }
+  .adm-sidebar-sections .zv-sidebar__label { grid-column: 1 / -1; }
+}
 
 /* Вход: одна панель по центру на мягком фоне. */
 .adm-login { min-height: 100vh; box-sizing: border-box; padding: var(--space-24); background: var(--bg-soft);

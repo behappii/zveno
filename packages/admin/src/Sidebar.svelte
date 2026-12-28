@@ -47,27 +47,29 @@
   }
 </script>
 
-<nav class="zv-sidebar" aria-label="Разделы админки">
+<nav class="zv-sidebar zv-on-night" aria-label="Разделы админки">
   <a class="zv-sidebar__brand" href="/admin" use:link>
     <img src={markUrl} width="32" height="32" alt="" />
     <span class="zv-logo__word">Zveno</span>
   </a>
-  {#each groups as group (group.module)}
-    <div class="zv-sidebar__group">
-      <div class="zv-sidebar__label">
-        {group.label}{#if !group.builtin} <span class="zv-chip zv-chip--night">модуль</span>{/if}
+  <div class="adm-sidebar-sections">
+    {#each groups as group (group.module)}
+      <div class="zv-sidebar__group">
+        <div class="zv-sidebar__label">
+          {group.label}{#if !group.builtin} <span class="zv-chip zv-chip--night">модуль</span>{/if}
+        </div>
+        {#each group.items as item (item.href)}
+          <a
+            class="zv-sidebar__item"
+            href={item.href}
+            use:link
+            aria-current={isCurrent(item.href) ? 'page' : undefined}
+          >{item.label}</a>
+        {/each}
       </div>
-      {#each group.items as item (item.href)}
-        <a
-          class="zv-sidebar__item"
-          href={item.href}
-          use:link
-          aria-current={isCurrent(item.href) ? 'page' : undefined}
-        >{item.label}</a>
-      {/each}
-    </div>
-  {/each}
-  <div class="zv-sidebar__foot zv-on-night">
+    {/each}
+  </div>
+  <div class="zv-sidebar__foot">
     <span>{roleLabels[$session?.user.role ?? ''] ?? ''}</span>
     <a href="/admin/login" onclick={logout}>Выйти</a>
   </div>

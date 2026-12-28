@@ -4,6 +4,7 @@
   import LoginPage from './LoginPage.svelte';
   import ThemesPage from './ThemesPage.svelte';
   import MediaPage from './MediaPage.svelte';
+  import SiteSettingsPage from './SiteSettingsPage.svelte';
   import Sidebar from './Sidebar.svelte';
   import { EmptyState, bootSession, can, link, location, navigate, session } from './kit/index';
   import { adminPath, matchRoute, safeReturnPath } from './lib/router';
@@ -15,7 +16,11 @@
   });
 
   const path = $derived(adminPath($location.pathname));
-  const builtinPages = [{ pattern: '/media', component: MediaPage }, { pattern: '/themes', component: ThemesPage }];
+  const builtinPages = [
+    { pattern: '/media', component: MediaPage },
+    { pattern: '/themes', component: ThemesPage },
+    { pattern: '/settings', component: SiteSettingsPage },
+  ];
   // Встроенные страницы оболочки проверяются раньше страниц модулей.
   const match = $derived(matchRoute(builtinPages, path) ?? matchRoute(pages, path));
   const standalone = $derived(match && 'standalone' in match.route && match.route.standalone);
@@ -26,6 +31,7 @@
     items: [
       { label: 'Медиа', href: '/admin/media', permission: undefined as string | undefined },
       ...(can($session?.user ?? null, 'themes.manage') ? [{ label: 'Темы', href: '/admin/themes', permission: 'themes.manage' }] : []),
+      ...(can($session?.user ?? null, 'site.manage') ? [{ label: 'Настройки сайта', href: '/admin/settings', permission: 'site.manage' }] : []),
     ],
   });
   const moduleGroups = $derived(menuGroups

@@ -133,3 +133,15 @@ test('saving writes nothing when any menu entry is unavailable in the requested 
   assert.deepEqual(queries[0].params.filter((param) => typeof param === 'number'), [3, 8]);
   assert.deepEqual(writes, []);
 });
+
+test('menu-only writes validate the locale, link targets and entry IDs before saving menu keys', async () => {
+  const { service, writes } = fixture({}, [[3, 'fr']]);
+  const menu = (item: MenuItem) => ({ menus: { header: [item], footer: [] } });
+  await assert.rejects(() => service.setMenus('de', menu(entryLink(3))), { status: 404 });
+  await assert.rejects(() => service.setMenus('fr', menu(urlLink('javascript:alert(1)'))), { status: 422 });
+  await assert.rejects(() => service.setMenus('fr', menu(entryLink(8))), { status: 422 });
+  await service.setMenus('fr', menu(entryLink(3)));
+  assert.deepEqual(writes, [{
+    values: { 'cms.menu.header': [entryLink(3)], 'cms.menu.footer': [] }, locale: 'fr',
+  }]);
+});

@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { z } from 'zod';
 import type { BuilderDefinition } from './builder.ts';
 import type { ModuleMaintenance } from './maintenance.ts';
 import type { TemplateSample } from './templates.ts';
@@ -11,6 +12,7 @@ export type {
   TemplateSampleProps, TranslationLink,
 } from './templates.ts';
 export { logFields, requestLogFields } from './logging.ts';
+export { readSiteValues, siteKeys, siteSettingText, siteValuesSchema, type SiteValues } from './site-settings.ts';
 
 export const roles = ['author', 'editor', 'admin'] as const;
 export type Role = (typeof roles)[number];
@@ -111,6 +113,17 @@ export type SettingsServices = {
   getMany(keys: readonly string[], locale: string): Promise<Record<string, unknown>>;
   setMany(values: Record<string, unknown>, locale: string): Promise<void>;
 };
+
+export function requireSiteLocale(locale: string, locales: readonly string[]) {
+  if (!locales.includes(locale)) throw new ApiError(404, 'not_found', 'Язык не найден');
+}
+
+export function parseSiteSettings<T>(schema: z.ZodType<T>, input: unknown): T {
+  const parsed = schema.safeParse(input);
+  if (parsed.success) return parsed.data;
+  const fields = Object.fromEntries(parsed.error.issues.map(issue => [issue.path.join('.'), issue.message]));
+  throw new ApiError(422, 'validation_failed', 'Проверьте настройки', fields);
+}
 
 export type RateLimitInput = { scope: string; key: string; limit: number; windowMs: number };
 export type RateLimitResult = { allowed: boolean; retryAfterSeconds: number };

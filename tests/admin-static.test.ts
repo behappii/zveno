@@ -63,6 +63,26 @@ test('serves the shell for every admin address and assets with a long cache', as
   }
 });
 
+test('old site settings bookmarks redirect without CMS and carry only the locale', async () => {
+  const { app, cleanup } = await setup();
+  try {
+    for (const [url, location] of [
+      ['/admin/cms/site', '/admin/settings'],
+      ['/admin/cms/site/?locale=en&next=other', '/admin/settings?locale=en'],
+      ['/admin/cms/site?locale=en%26extra%3D1', '/admin/settings?locale=en%26extra%3D1'],
+    ]) {
+      const response = await app.inject(url);
+      assert.equal(response.statusCode, 302);
+      assert.equal(response.headers.location, location);
+      assert.equal(response.headers['cache-control'], 'no-store');
+    }
+    assert.equal((await app.inject('/admin/cms/site-details')).statusCode, 200);
+  } finally {
+    await app.close();
+    await cleanup();
+  }
+});
+
 test('never leaves the build directory and never crashes on a broken path', async () => {
   const { app, cleanup } = await setup();
   try {

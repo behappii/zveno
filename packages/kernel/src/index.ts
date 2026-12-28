@@ -1,6 +1,7 @@
 import { createSignedTokenService } from './http/signed-token.ts';
 import { createRequestRateLimiter, type RequestRateLimitStore } from './http/rate-limit.ts';
 import { PostgresRequestRateLimitStore } from './http/rate-limit-postgres.ts';
+import { registerSiteSettingsRoutes } from './settings/routes.ts';
 import { createSettingsService } from './settings/service.ts';
 import { PostgresSettingsStore } from './settings/store-postgres.ts';
 import type { SettingsStore } from './settings/store.ts';
@@ -232,6 +233,7 @@ export async function createApp(
     return { ...baseContext, islands: islandsFor(moduleName), realtime: realtime.forModule(moduleName) };
   }
 
+  registerSiteSettingsRoutes(app, baseContext);
   await registerMediaRoutes(app, {
     service: mediaService,
     auth,

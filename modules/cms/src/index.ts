@@ -232,7 +232,6 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     permissions: [
       { name: 'forms.read', minRole: 'admin' },
       { name: 'forms.manage', minRole: 'admin' },
-      { name: 'site.manage', minRole: 'admin' },
       { name: 'redirects.manage', minRole: 'admin' },
       ...extension.permissions,
       { name: 'entries.edit', minRole: 'author' },
@@ -242,19 +241,17 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     admin: {
       group: { label: 'CMS' },
       menu: [
-        { label: 'Настройки сайта', path: 'site', permission: 'site.manage' },
-        { label: 'Меню', path: 'menus', permission: 'site.manage' },
-        { label: 'Редиректы', path: 'redirects', permission: 'redirects.manage' },
         { label: 'Страницы', path: 'pages', permission: 'entries.edit' },
         ...extension.admin.menu,
         ...extraSections.filter(({ path }) => !extension.admin.menu.some(own => own.path === path))
           .map(section => ({ ...section, permission: 'entries.edit' })),
+        { label: 'Меню', path: 'menus', permission: 'site.manage' },
+        { label: 'Редиректы', path: 'redirects', permission: 'redirects.manage' },
         { label: 'Обращения', path: 'submissions', permission: 'forms.read' },
       ],
       pages: [
         { path: 'submissions', component: fileURLToPath(new URL('../admin/SubmissionsPage.svelte', import.meta.url)) },
         { path: 'submissions/:id', component: fileURLToPath(new URL('../admin/SubmissionPage.svelte', import.meta.url)) },
-        { path: 'site', component: fileURLToPath(new URL('../admin/SiteSettingsPage.svelte', import.meta.url)) },
         { path: 'menus', component: fileURLToPath(new URL('../admin/MenusPage.svelte', import.meta.url)) },
         { path: 'redirects', component: fileURLToPath(new URL('../admin/RedirectsPage.svelte', import.meta.url)) },
         { path: 'pages', component: lists },

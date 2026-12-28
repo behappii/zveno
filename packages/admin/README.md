@@ -11,6 +11,24 @@ The admin panel is a Svelte 5 and Vite application. The build writes to
   for inline scripts and styles, `data:` URLs and requests to Google Fonts.
 - `bun run admin:watch` rebuilds the panel when files change.
 
+## Site settings and navigation
+
+Administrators can open Site settings (`/admin/settings`) in the Site
+group, even without CMS. Each locale has its own site name, tagline,
+description and contact email. The old `/admin/cms/site?locale=en` link
+opens the English settings. Pages is the first CMS section by default.
+
+The kernel registers the `site.manage` permission. The panel reads settings
+from `GET /api/settings/site` for the default locale or
+`GET /api/settings/site/:locale` for a selected locale. A
+`PUT /api/settings/site/:locale` request saves only `{ values }`.
+The CMS Menus page saves header and footer links separately by sending
+`{ menus }` to `PUT /api/cms/menus/:locale`. The previous
+`/api/cms/site/:locale` endpoint still accepts both sets of data together.
+
+Upgrade the kernel and CMS together, rebuild the panel and restart the
+server. Existing values stay in the `settings` table without a migration.
+
 ## Module pages
 
 Modules enabled in `site.config.ts` provide menus and pages through

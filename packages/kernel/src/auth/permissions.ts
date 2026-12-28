@@ -7,6 +7,7 @@ import {
 } from '@zveno/module-kit';
 
 export const kernelPermissions: readonly PermissionDefinition[] = [
+  { name: 'site.manage', minRole: 'admin' },
   { name: 'themes.manage', minRole: 'admin' },
   { name: 'themes.install', minRole: 'admin' },
   { name: 'media.upload', minRole: 'author' },
