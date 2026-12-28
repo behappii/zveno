@@ -21,7 +21,7 @@ export class PermissionRegistry {
   constructor(
     modules: readonly ModuleDefinition[],
     extra: readonly PermissionDefinition[] = kernelPermissions,
-    private readonly policy: { themeInstallSince?: number } = {},
+    private readonly policy: { themesAvailable?: boolean; themeInstallSince?: number } = {},
   ) {
     for (const permission of extra) this.add(permission, 'kernel');
     for (const module of modules) {
@@ -47,6 +47,7 @@ export class PermissionRegistry {
   }
 
   allows(role: Role, name: string, createdAt?: Date): boolean {
+    if (this.policy.themesAvailable === false && (name === 'themes.manage' || name === 'themes.install')) return false;
     if (name === 'themes.install') {
       const since = this.policy.themeInstallSince;
       if (since === undefined || !createdAt || !(createdAt.getTime() >= since)) return false;

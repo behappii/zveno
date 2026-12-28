@@ -73,7 +73,8 @@ bun run start
 
 Enter the administrator password at the hidden prompt. Open the admin panel
 at `http://127.0.0.1:3000/admin` to create and publish content. Check
-`/api/health` for server readiness and the list of enabled modules.
+`/api/health` for HTTP availability and the list of enabled modules.
+Use `/api/ready` to check site readiness.
 
 Run `bun run cms theme build ./packages/theme-plain` to package the second
 theme as `dist/plain-0.2.1.zip`. Add `--install` to install it in `themes`

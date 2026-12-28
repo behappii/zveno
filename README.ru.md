@@ -106,8 +106,8 @@ bun run start
 
 Введите пароль администратора в скрытом приглашении. По умолчанию
 панель доступна на `http://127.0.0.1:3000/admin`. Создайте и опубликуйте
-материалы через CMS. Готовность сервера и подключённые модули можно
-проверить на `/api/health`.
+материалы через CMS. `/api/health` показывает, что HTTP-сервер отвечает,
+и перечисляет модули. Готовность сайта проверяйте на `/api/ready`.
 
 Для сборки ZIP второй темы используйте
 `bun run cms theme build ./packages/theme-plain`. Архив появится в
@@ -127,8 +127,21 @@ bun run start
 Экспорт и восстановление на чистой установке описаны в
 [инструкции по переносу сайта](docs/SITE_TRANSFER.ru.md).
 
-Чтобы создать отдельный сайт из этого шаблона, выполните
-`bun run cms create-site /путь/к/сайту`.
+Команда `bun run cms create-site /путь/к/сайту` создаёт отдельную копию
+этого шаблона с CMS. Для нового сайта без модулей и тем выберите Empty.
+
+```bash
+bun run cms create-site "../empty site" --profile empty
+cd "../empty site"
+bun install --frozen-lockfile
+bun run dev
+```
+
+В Empty доступны вход в панель, настройки сайта и
+медиатека. В `site.config.ts` список модулей пуст, поэтому запрос к `/`
+возвращает 404. При одновременном запуске нескольких сайтов задайте
+каждому свои `PORT`, `POSTGRES_PORT` и `COMPOSE_PROJECT_NAME` до первого
+запуска. Для существующего сайта сохраняйте имя проекта и том базы.
 
 Руководство по созданию темы — в [документации тем](docs/THEME_AUTHORING.ru.md).
 Поиск доступен по адресу `/search`.
@@ -255,9 +268,21 @@ const cms = createCmsModule({
 bun run test:auth-db
 bun run test:media-db
 bun run test:cms-db
+bun run test:empty-db
 TEST_BUILDER_DB=1 bun test --isolate tests/builder-db.test.ts
 TEST_RESET_DB=1 bun test --isolate --timeout 30000 tests/db-safety.test.ts
 ```
+
+Для `bun run test:site-users-db` дополнительно задайте `TEST_DATABASE_URL_SECOND`
+с адресом второй тестовой базы. Тесты проверяют вход посетителя и редактора,
+изоляцию двух сайтов, отзыв прав и закрытие WebSocket. Две схемы одной
+базы для этой проверки не подходят.
+
+Чтобы проверить образы, задайте `TEST_DEPLOY_IMAGE` для сборки с CMS
+и `TEST_DEPLOY_EMPTY_IMAGE` для сборки из каталога Empty. Выполните
+`bun test --isolate --timeout 150000 tests/deploy-roles.test.ts` из корня
+репозитория. Тест использует временные проекты Compose и перезапускает
+PostgreSQL в проекте Empty.
 
 Запускайте `bun run test:s3` только с отдельным тестовым бакетом. Тесты
 открывают публичный доступ на чтение его объектов.

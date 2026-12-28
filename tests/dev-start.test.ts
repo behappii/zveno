@@ -1,7 +1,7 @@
 import defaultManifest from '../packages/theme-default/theme.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, stat, symlink, unlink, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -176,6 +176,25 @@ test('dev still explains a port conflict if another process starts during the bu
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, new RegExp('port ' + f.port + '.*already in use', 'i'));
   assert.doesNotMatch(result.output, /Admin:|Demo login:/);
+});
+
+test('dev evaluates the site after validation with the same environment as the server', async t => {
+  const f = await fixture(t);
+  const script = join(f.cwd, 'scripts/dev.ts');
+  await unlink(script);
+  await copyFile(devPath, script);
+  for (const dir of ['node_modules', 'scripts/lib']) await symlink(resolve(dir), join(f.cwd, dir), 'dir');
+  await writeFile(join(f.cwd, 'site.config.ts'), `
+    if (process.env.NODE_ENV !== 'development' || process.env.DATABASE_URL !== process.env.DEV_DATABASE_URL) {
+      throw new Error('Unexpected config environment');
+    }
+    export const siteConfig = { modules: [{ public: {} }] };
+  `);
+  const rejected = f.run(['--external-db']);
+  assert.match(rejected.output, /DEV_DATABASE_URL must contain/);
+  const result = f.run(['--external-db'], { DEV_DATABASE_URL: 'postgres://localhost/test' });
+  assert.equal(result.status, 0, result.output);
+  assert.match(await f.calls(), /build-theme/);
 });
 
 test('dev builds a fresh checkout, creates private stable credentials, migrates, seeds and starts', async t => {

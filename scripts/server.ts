@@ -3,6 +3,7 @@ import { readRuntimeEnv } from '@zveno/kernel/env';
 import { startupThemes } from '@zveno/kernel/themes/bootstrap';
 import { logFields } from '@zveno/module-kit/logging';
 import { siteConfig } from '../site.config.ts';
+import { needsTheme } from '@zveno/module-kit';
 
 let failureEvent = 'server_configuration_failed';
 const devLauncher = process.env.NODE_ENV === 'development' && process.connected;
@@ -10,7 +11,9 @@ const devLauncher = process.env.NODE_ENV === 'development' && process.connected;
 async function start() {
   const runtimeEnv = readRuntimeEnv();
   failureEvent = 'server_theme_bootstrap_failed';
-  const themes = await startupThemes(runtimeEnv, process.env.NODE_ENV === 'development' && process.argv[2] === '--dev-default');
+  const themes = needsTheme(siteConfig)
+    ? await startupThemes(runtimeEnv, process.env.NODE_ENV === 'development' && process.argv[2] === '--dev-default')
+    : undefined;
   failureEvent = 'server_initialization_failed';
   const { app } = await createApp(siteConfig, {
     themes,

@@ -1,6 +1,7 @@
-import { lstat, mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
+import { assertBuildOutputs } from './lib/build-paths.ts';
 import { loadTheme } from '@zveno/kernel/theme-loader';
 import { extractThemeArchive } from '@zveno/kernel/themes/archive';
 import { probeTheme } from '@zveno/kernel/themes/probe';
@@ -23,34 +24,6 @@ const checks = {
     assets: ['plain-logo.png', 'tokens.css'],
   },
 };
-
-async function canonicalPath(path: string): Promise<string> {
-  try {
-    await lstat(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    return join(await canonicalPath(dirname(path)), basename(path));
-  }
-  return realpath(path);
-}
-
-function containsPath(directory: string, path: string) {
-  const fromDirectory = relative(directory, path);
-  return !isAbsolute(fromDirectory) && fromDirectory !== '..' && !fromDirectory.startsWith('..' + sep);
-}
-
-function overlaps(first: string, second: string) {
-  return containsPath(first, second) || containsPath(second, first);
-}
-
-export async function assertSeparateBuildPaths(outputs: string[], installedPaths: string[], label = 'installed themes') {
-  const installed = await Promise.all(installedPaths.map(async (path) => ({ path, canonical: await canonicalPath(path) })));
-  for (const output of outputs) {
-    const canonical = await canonicalPath(output);
-    const conflict = installed.find((place) => overlaps(output, place.path) || overlaps(canonical, place.canonical));
-    if (conflict) throw new Error(`Build output ${output} overlaps ${label} at ${conflict.path}.`);
-  }
-}
 
 export async function checkTheme(name: keyof typeof checks, version: string, outDir = 'dist', site?: SiteConfig) {
   const themes = resolve(outDir, 'themes');
@@ -128,7 +101,7 @@ if (import.meta.main) {
 
   if (process.argv.includes('--build')) {
     const installedRoots = new Set([resolve('themes'), resolve(process.env.THEMES_DIR || 'themes')]);
-    await assertSeparateBuildPaths([
+    await assertBuildOutputs([
       resolve(outDir, 'admin'),
       resolve(outDir, 'islands'),
       resolve(outDir, 'islands/manifest.json'),

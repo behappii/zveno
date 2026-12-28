@@ -5,11 +5,17 @@ import { createDb } from '../../packages/db/src/index.ts';
 import { coreMigrations } from '../../packages/db/src/core-migrations.ts';
 import { runMigrations } from '../../packages/db/src/migrate.ts';
 
-export async function testSchema(t: TestContext, prefix: 'zveno_test' | 'zveno_dev' = 'zveno_test') {
-  const raw = process.env.TEST_DATABASE_URL;
+export type TestDatabaseEnv = 'TEST_DATABASE_URL' | 'TEST_DATABASE_URL_SECOND';
+
+export async function testSchema(
+  t: TestContext,
+  prefix: 'zveno_test' | 'zveno_dev' = 'zveno_test',
+  database: TestDatabaseEnv = 'TEST_DATABASE_URL',
+) {
+  const raw = process.env[database];
   const target = raw && URL.canParse(raw) ? new URL(raw) : null;
   if (!target || !['postgres:', 'postgresql:'].includes(target.protocol) || !target.hostname || target.pathname.length < 2) {
-    throw new Error('Specify TEST_DATABASE_URL for a separate PostgreSQL database with permission to create schemas.');
+    throw new Error(`Specify ${database} for a separate PostgreSQL database with permission to create schemas.`);
   }
   const schema = `${prefix}_${randomUUID().replaceAll('-', '')}`;
   for (const key of [...target.searchParams.keys()]) {

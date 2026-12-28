@@ -289,6 +289,11 @@ export type SiteConfig = SiteContext & {
   coreMigrations: readonly Migration[];
 };
 
+// A missing file must never turn a public site into an empty one.
+export function needsTheme({ modules }: Pick<SiteConfig, 'modules'>): boolean {
+  return modules.some(module => module.public || Object.keys(module.templates ?? {}).length > 0);
+}
+
 export function defineSiteConfig<T extends SiteConfig>(config: T): T {
   if (!config.locales.includes(config.defaultLocale)) {
     throw new Error('The default locale must be present in locales');

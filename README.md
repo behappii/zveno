@@ -102,7 +102,8 @@ bun run start
 
 Enter the administrator password at the hidden prompt. Open the admin panel
 at `http://127.0.0.1:3000/admin` to create and publish content. Check
-`/api/health` for server readiness and the list of enabled modules.
+`/api/health` for HTTP availability and the list of enabled modules.
+Use `/api/ready` to check site readiness.
 
 Run `bun run cms theme build ./packages/theme-plain` to package the second
 theme as `dist/plain-0.2.1.zip`. Add `--install` to install it in `themes`
@@ -120,7 +121,22 @@ For Linux, Docker Compose, HTTPS and S3, see the [deployment guide](docs/DEPLOYM
 For exports and restores on a clean installation, see [site transfer](docs/SITE_TRANSFER.md).
 
 Run `bun run cms create-site /path/to/site` to create a separate site from
-this template. See the [theme guide](docs/THEME_AUTHORING.md) to build your
+this template with CMS. To start without any modules or themes, choose Empty.
+
+```bash
+bun run cms create-site "../empty site" --profile empty
+cd "../empty site"
+bun install --frozen-lockfile
+bun run dev
+```
+
+Empty includes admin sign-in, site settings and the media library.
+The module list in `site.config.ts` is empty, so `/` returns 404. To run
+multiple sites concurrently, give each site its own `PORT`, `POSTGRES_PORT`
+and `COMPOSE_PROJECT_NAME` before first launch. Keep the existing project
+name and database volume when restarting a site.
+
+See the [theme guide](docs/THEME_AUTHORING.md) to build your
 own theme. Site search is available at `/search`.
 
 ### Start local PostgreSQL manually with Compose
@@ -226,9 +242,21 @@ own schema. The tests never fall back to the site's `DATABASE_URL`.
 bun run test:auth-db
 bun run test:media-db
 bun run test:cms-db
+bun run test:empty-db
 TEST_BUILDER_DB=1 bun test --isolate tests/builder-db.test.ts
 TEST_RESET_DB=1 bun test --isolate --timeout 30000 tests/db-safety.test.ts
 ```
+
+For `bun run test:site-users-db`, set `TEST_DATABASE_URL_SECOND` to a second
+test database. The suite checks visitor and editor sessions, isolation between
+two sites, permission revocation and WebSocket shutdown. Two schemas in the
+same database will fail this check.
+
+To test the images, set `TEST_DEPLOY_IMAGE` to the CMS image and
+`TEST_DEPLOY_EMPTY_IMAGE` to the image built in the Empty directory.
+Run `bun test --isolate --timeout 150000 tests/deploy-roles.test.ts` from the
+repository root. The suite uses disposable Compose projects and restarts
+PostgreSQL in the Empty project.
 
 Run `bun run test:s3` only with a dedicated test bucket. The tests grant public
 read access to its objects.

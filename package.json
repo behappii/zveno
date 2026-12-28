@@ -28,6 +28,8 @@
     "forms:purge": "bun scripts/purge-submissions.ts",
     "test:media-db": "TEST_MEDIA_DB=1 bun test --isolate --timeout 30000 tests/media-db.test.ts",
     "test:auth-db": "TEST_AUTH_DB=1 bun test --isolate --timeout 30000 tests/auth-db.test.ts",
+    "test:empty-db": "TEST_EMPTY_DB=1 bun test --isolate --timeout 120000 tests/empty-site.test.ts",
+    "test:site-users-db": "TEST_SITE_USERS_DB=1 bun test --isolate --timeout 60000 tests/site-users-db.test.ts tests/realtime.test.ts",
     "test:cms-db": "TEST_CMS_DB=1 bun test --isolate --timeout 60000 tests/cms-full-db.test.ts tests/form-retention.test.ts tests/cms-archive-db.test.ts tests/cms-feeds-db.test.ts tests/cms-site-db.test.ts tests/migration-backfills.test.ts tests/maintenance-db.test.ts tests/transfer-estimate.test.ts",
     "test:s3": "TEST_S3=1 bun test --isolate --timeout 30000 tests/storage-s3.test.ts",
     "svelte:check": "bun run --bun svelte-check --tsconfig ./tsconfig.svelte.json",

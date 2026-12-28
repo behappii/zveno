@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { MIN_PASSWORD_LENGTH } from '@zveno/kernel/auth/passwords';
 import { readRuntimeEnv } from '@zveno/kernel/env';
-import defaultTheme from '@zveno/theme-default/theme.json' with { type: 'json' };
+import { needsTheme } from '@zveno/module-kit';
 import { assertComposeProject, assertNewComposeDatabase, composeArgs, localDockerEnv } from './lib/compose-project.ts';
-import { assertSeparateBuildPaths } from './check-theme.ts';
+import { assertBuildOutputs } from './lib/build-paths.ts';
 import { readDevConfig, saveDevEnv } from './lib/dev-env.ts';
 
 const composeFile = 'docker-compose.yml';
@@ -75,15 +76,20 @@ async function startDev() {
     throw new Error('DEV_SEED_PASSWORD must be at least ' + MIN_PASSWORD_LENGTH + ' characters.');
   }
 
-  const output = resolve('dist/themes', defaultTheme.name, defaultTheme.version);
-  const outputs = [
-    output, resolve(output, 'server'), resolve(output, 'theme.json'), resolve('dist', `default-${defaultTheme.version}.zip`),
-    resolve('dist/admin'), resolve('dist/islands'), resolve('dist/islands/manifest.json'),
-  ];
+  // Site configuration can choose modules based on the development environment.
+  Object.assign(process.env, env);
+  const { siteConfig } = await import('../site.config.ts');
+  const outputs = [resolve('dist/admin'), resolve('dist/islands'), resolve('dist/islands/manifest.json')];
   const themeRoots = [resolve('themes'), resolve(runtime.themesDir)];
-  await assertSeparateBuildPaths(outputs, themeRoots.flatMap(root => [root, resolve(root, defaultTheme.name, defaultTheme.version)]));
-  if (runtime.builtinThemeDir) await assertSeparateBuildPaths(outputs, [resolve(runtime.builtinThemeDir)], 'the configured built-in theme');
-  if (runtime.storage.kind === 'disk') await assertSeparateBuildPaths(outputs, [resolve(runtime.storage.uploadsDir)], 'media storage');
+  let output: string | undefined;
+  if (needsTheme(siteConfig)) {
+    const manifest = new URL(import.meta.resolve('@zveno/theme-default/theme.json'));
+    const { name, version } = JSON.parse(await readFile(manifest, 'utf8'));
+    output = resolve('dist/themes', name, version);
+    outputs.push(output, resolve(output, 'server'), resolve(output, 'theme.json'), resolve('dist', `${name}-${version}.zip`));
+    themeRoots.push(...themeRoots.map(root => resolve(root, name, version)));
+  }
+  await assertBuildOutputs(outputs, themeRoots);
   await checkDevPort(runtime.host, runtime.port);
 
   const composeEnv = postgres && localDockerEnv({
@@ -106,7 +112,7 @@ async function startDev() {
 
   const script = (name: string, ...args: string[]) =>
     run(process.execPath, ['--no-env-file', 'scripts/' + name + '.ts', ...args], env, name);
-  await script('build-theme', 'packages/theme-default');
+  if (output) await script('build-theme', 'packages/theme-default');
   await script('build-admin');
   await script('build-islands');
 
@@ -117,8 +123,8 @@ async function startDev() {
   await script('migrate');
   if (seed) await script('seed');
 
-  const useDevDefault = !env.BUILTIN_THEME_DIR;
-  env.BUILTIN_THEME_DIR ||= output;
+  const useDevDefault = output && !env.BUILTIN_THEME_DIR;
+  if (output) env.BUILTIN_THEME_DIR ||= output;
   const serverArgs = ['--no-env-file', 'scripts/server.ts'];
   if (useDevDefault) serverArgs.push('--dev-default');
   await run(process.execPath, serverArgs, env, 'server', message => {

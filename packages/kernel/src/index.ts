@@ -7,7 +7,8 @@ import { PostgresSettingsStore } from './settings/store-postgres.ts';
 import type { SettingsStore } from './settings/store.ts';
 import { registerThemePreview } from './themes/preview.ts';
 import { registerThemeRoutes } from './themes/routes.ts';
-import { ThemeHost } from './themes/host.ts';
+import { savedThemeMediaUsage, ThemeHost } from './themes/host.ts';
+import { createPublicReadiness } from './themes/readiness.ts';
 import { PostgresThemeStore } from './themes/store-postgres.ts';
 import type { ThemeStore } from './themes/store.ts';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
@@ -17,7 +18,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { createDb, type Database } from '@zveno/db';
 import { ModuleRegistry } from '@zveno/module-kit/registry';
-import type { ModuleContext, PublicServices, SiteConfig } from '@zveno/module-kit';
+import { needsTheme, type ModuleContext, type PublicServices, type SiteConfig } from '@zveno/module-kit';
 import type { RuntimeEnv } from './env.ts';
 import { registerAdmin } from './admin-static.ts';
 import { PermissionRegistry } from './auth/permissions.ts';
@@ -42,6 +43,7 @@ import type { Storage } from './storage/storage.ts';
 import { themeFilePath, type LoadedTheme } from './theme-loader.ts';
 import { registerRealtimeAdapter, registerRealtimeRoute } from './realtime/plugin.ts';
 import { RealtimeSubscriptions } from './realtime/subscriptions.ts';
+import { createReadinessCheck } from './readiness.ts';
 
 export type AppEnv = {
   requestTokenSecret?: string;
@@ -153,7 +155,16 @@ export async function createApp(
 
   const realtime = new RealtimeSubscriptions(registry.modules);
   await registerRealtimeAdapter(app, realtime);
+  // Session lookup and theme preview would otherwise reach the database outside
+  // the readiness deadline, even on the process-only health route.
+  app.addHook('onRequest', async request => {
+    const path = request.routeOptions.url;
+    if ((request.method === 'GET' || request.method === 'HEAD') && (path === '/api/health' || path === '/api/ready')) {
+      delete request.headers.cookie;
+    }
+  });
   const permissions = new PermissionRegistry(registry.modules, undefined, {
+    themesAvailable: !!options.themes,
     themeInstallSince: options.themes?.allowCodeInstall === true && !options.themes.fixed
       ? (options.now?.() ?? new Date()).getTime() : undefined,
   });
@@ -173,18 +184,24 @@ export async function createApp(
     service: 'zveno-kernel',
     modules: registry.modules.map((module) => `${module.name}@${module.version}`),
   }));
+  const themeRequired = needsTheme(site);
 
   const storageEnv = options.storageEnv ?? { kind: 'disk' as const, uploadsDir: 'uploads' };
   const storage: Storage = options.storage ?? createStorage(storageEnv);
   // /media читает тот каталог, в который пишет дисковое хранилище; у S3 файлы
   // раздаются по publicUrl.
   if (storage instanceof DiskStorage) registerDiskMedia(app, storage.root);
+  const mediaStore = options.mediaStore ?? new PostgresMediaStore(database.db);
+  // Disabling the last public module leaves saved logo references in PostgreSQL.
+  const savedThemes = !options.themes && mediaStore instanceof PostgresMediaStore
+    ? new PostgresThemeStore(mediaStore.db) : undefined;
   const mediaService = createMediaService({
-    store: options.mediaStore ?? new PostgresMediaStore(database.db),
+    store: mediaStore,
     storage,
     locales: site.locales,
     usage: async (mediaId, permissions, transaction) => {
-      const places = themeHost ? await themeHost.mediaUsage(mediaId, transaction) : [];
+      const places = themeHost ? await themeHost.mediaUsage(mediaId, transaction)
+        : savedThemes ? await savedThemeMediaUsage(savedThemes, mediaId, transaction) : [];
       for (const module of registry.modules) {
         if (module.mediaUsage) {
           const context = contextFor(module.name);
@@ -199,6 +216,7 @@ export async function createApp(
   });
   const themeHost = options.themes ? new ThemeHost({
     root: options.themes.root,
+    requireActive: themeRequired,
     fixed: options.themes.fixed,
     devDefault: env.production ? undefined : options.themes.devDefault,
     builtinDir: options.themes.builtinDir,
@@ -213,6 +231,14 @@ export async function createApp(
     await registerThemeRoutes(app, { host: themeHost, auth, maxBytes: options.themes?.maxBytes, storage });
   }
   const publicThemes = themeHost?.publicThemes() ?? (options.public ? { forRequest: async () => options.public! } : null);
+  const themeReady = themeHost
+    ? (deadline: number) => themeHost.ready(deadline)
+    : createPublicReadiness(options.public, registry.requiredTemplates, site);
+  const ready = createReadinessCheck(database.db, themeRequired ? themeReady : undefined);
+  app.get('/api/ready', async (_request, reply) => {
+    const ok = await ready();
+    return reply.header('Cache-Control', 'no-store').code(ok ? 200 : 503).send({ ok });
+  });
   const security = env.requestTokenSecret ? {
     ...createSignedTokenService({ secret: env.requestTokenSecret, now: options.now }),
     ...createRequestRateLimiter({ store: options.requestRateLimitStore ?? new PostgresRequestRateLimitStore(database.db), now: options.now }),

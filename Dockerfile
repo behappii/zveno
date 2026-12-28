@@ -1,23 +1,27 @@
+FROM oven/bun:1.5.0-debian AS sources
+WORKDIR /app
+# .dockerignore limits the context to source files. Keep the optional COPY
+# inputs available even when the site has no module or example directories.
+COPY . .
+RUN mkdir -p modules examples/real-estate
+
 FROM oven/bun:1.5.0-debian AS workspaces
 WORKDIR /app
 COPY package.json bun.lock bunfig.toml ./
 COPY design/package.json ./design/
 COPY packages/ ./packages/
-COPY modules/ ./modules/
+COPY --from=sources /app/modules/ ./modules/
 
 FROM workspaces AS build
 RUN bun install --frozen-lockfile
 COPY *.config.ts site.locales.ts svelte.config.js tsconfig.json tsconfig.svelte.json ./
 COPY LICENSE TRADEMARKS.md TRADEMARKS.ru.md THIRD_PARTY_NOTICES ./
 COPY design/ ./design/
-COPY examples/real-estate/ ./examples/real-estate/
+COPY --from=sources /app/examples/real-estate/ ./examples/real-estate/
 COPY scripts/ ./scripts/
-RUN bun run theme:build packages/theme-default \
+RUN bun scripts/build-builtin.ts \
     && bun run admin:build \
-    && bun run islands:build \
-    && mkdir -p /app/builtin \
-    && version="$(bun -p 'require("./packages/theme-default/theme.json").version')" \
-    && cp -R "dist/themes/default/$version" /app/builtin/default
+    && bun run islands:build
 
 FROM workspaces AS production-deps
 # The runtime serves the compiled admin. Its workspace pulls in the build toolchain.
@@ -41,7 +45,7 @@ COPY --from=production-deps /app/packages/kernel/ ./packages/kernel/
 COPY --from=production-deps /app/packages/module-kit/ ./packages/module-kit/
 COPY --from=production-deps /app/packages/theme-kit/ ./packages/theme-kit/
 COPY --from=production-deps /app/modules/ ./modules/
-COPY examples/real-estate/ ./examples/real-estate/
+COPY --from=sources /app/examples/real-estate/ ./examples/real-estate/
 COPY design/system/tokens.css design/system/zveno.css ./design/system/
 COPY design/package.json design/fonts.css ./design/
 COPY design/fonts.ts ./design/
@@ -53,7 +57,8 @@ COPY --from=build /app/dist/admin/ ./dist/admin/
 COPY --from=build /app/dist/islands/ ./dist/islands/
 COPY --from=build /app/builtin/ ./builtin/
 
-RUN mkdir -p /data/themes /data/uploads && chown bun:bun /data/themes /data/uploads
+RUN rmdir --ignore-fail-on-non-empty modules examples/real-estate examples \
+    && mkdir -p /data/themes /data/uploads && chown bun:bun /data/themes /data/uploads
 USER bun
 EXPOSE 3000
 ENTRYPOINT []

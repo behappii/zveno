@@ -64,8 +64,11 @@ zveno_compose up -d --wait app
 
 Enter the administrator password at the hidden prompt. With redirected input,
 the CLI reads the first line of stdin. On a fresh installation migrations
-create the schema and the server normally registers the Default theme on startup.
-Create and publish content at `/admin`.
+create the schema. The CMS profile registers the Default theme on startup.
+Create and publish content at `/admin`. Build the Empty image from a site
+directory created with `--profile empty`. A site with no public modules or
+required templates runs without a theme. Skip the theme and CMS sections
+of this guide for Empty.
 
 `bun run db:migrate` runs the same migration process. Concurrent runs on
 one PostgreSQL schema wait until the current run finishes, including CMS
@@ -317,14 +320,21 @@ initialization and listening on the port.
 ```bash
 zveno_compose ps
 curl -fsS http://127.0.0.1:3000/api/health
-curl -fsS https://zveno.example.com/api/health
-curl -fsS https://zveno.example.com/
+curl -fsS https://zveno.example.com/api/ready
 ```
 
-`/api/health` checks HTTP availability. Wait for PostgreSQL readiness,
-confirm that migrations succeeded and open a working route. Sign in at
-`/admin` and upload an image to the media library. Check that the browser
-loads it from `MEDIA_PUBLIC_URL`.
+`/api/health` checks HTTP availability even during a database outage.
+Compose uses `/api/ready` to check access to the PostgreSQL tables for users,
+sessions, settings and media. If the site requires a theme, it also checks
+the manifest, server entry and a sample render. Success returns HTTP 200.
+Failures and timeouts return 503. Asynchronous operations share a 1.5-second
+deadline. Synchronous code in a trusted theme can block the whole process.
+
+Separately, check a published URL and a media file from outside the container.
+For example, after publishing the home page run
+`curl -fsS https://zveno.example.com/`. Empty returns 404 at the root URL.
+Sign in at `/admin`, upload an image and check its public URL. For S3 that URL
+should start with `MEDIA_PUBLIC_URL`.
 
 ## Data, upgrades and recovery
 

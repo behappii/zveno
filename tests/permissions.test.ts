@@ -101,6 +101,14 @@ test('registers kernel media permissions and rejects duplicates of them', () => 
   assert.throws(() => new PermissionRegistry([clash]), /Duplicate permission: media\.upload/);
 });
 
+test('a site without a theme host keeps theme permissions reserved but out of the admin session', () => {
+  const permissions = new PermissionRegistry([], undefined, { themesAvailable: false, themeInstallSince: 0 });
+  assert.equal(permissions.has('themes.manage'), true);
+  const grants = permissions.forRole('admin', new Date());
+  assert.ok(grants.includes('site.manage') && grants.includes('media.upload'));
+  assert.ok(!grants.some(name => name.startsWith('themes.')));
+});
+
 test('theme code permission is reserved and requires both an explicit grant and admin role', () => {
   const permissions = new PermissionRegistry([]);
   assert.equal(permissions.has('themes.install'), true);

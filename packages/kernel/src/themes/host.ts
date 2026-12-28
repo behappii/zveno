@@ -12,6 +12,7 @@ import type { ThemeSettingsValues, TemplateProps } from '@zveno/theme-kit';
 import { KeyLock } from '../auth/key-lock.ts';
 import { loadTheme, type LoadedTheme } from '../theme-loader.ts';
 import { assertRequiredTemplates, probeTheme } from './probe.ts';
+import { createThemeReadiness } from './readiness.ts';
 import { extractThemeArchive } from './archive.ts';
 import { assertInstalledThemes, prepareDefaultTheme } from './bootstrap.ts';
 import type { ThemeRecord, ThemeStore } from './store.ts';
@@ -26,9 +27,34 @@ function pinFields(raw: unknown) {
     ? keys.filter(key => typeof key === 'string' && /^[a-z][a-zA-Z0-9]{0,31}$/.test(key)) : []);
 }
 
+export async function savedThemeMediaUsage(
+  source: ThemeStore, id: number, transaction?: unknown, host?: { fixedRecord?: ThemeRecord },
+): Promise<MediaUsage[]> {
+  const store = transaction && source.forTransaction
+    ? source.forTransaction(transaction) : source;
+  const used: MediaUsage[] = [];
+  // Pinned bundles need not be present in the registry. Read all saved settings
+  // through the deletion transaction, including inactive pins.
+  const records = new Map((await store.list()).map(record => [record.name, record]));
+  for (const [name, raw] of await store.listThemeSettings()) {
+    if (!raw || typeof raw !== 'object') continue;
+    const registered = records.get(name);
+    const visible = host?.fixedRecord ? (host.fixedRecord.name === name ? host.fixedRecord : null) : registered;
+    const pinned = pinFields(raw);
+    const keys = Object.entries(raw).filter(([, value]) => value?.kind === 'media' && value.id === id).map(([key]) => key);
+    const editable = !!host && keys.some(key => visible?.manifest.settings[key]?.type === 'logo');
+    if (editable || keys.some(key => !registered || registered.manifest.settings[key]?.type === 'logo' || pinned.has(key))) {
+      const label = `Логотип темы ${visible?.manifest.label ?? registered?.manifest.label ?? name}`;
+      used.push(editable ? { label, href: '/admin/themes' } : { label });
+    }
+  }
+  return used;
+}
+
 export type ThemeView = { name: string; version: string; label: string; description: string; accent: string | null; installedAt: string; active: boolean; error: string | null };
 type HostDeps = {
   root: string;
+  requireActive?: boolean;
   fixed?: LoadedTheme;
   devDefault?: LoadedTheme;
   builtinDir?: string;
@@ -47,6 +73,7 @@ export class ThemeHost {
   private readonly deps: HostDeps;
   private readonly lock = new KeyLock();
   private readonly renderers = new Map<string, LoadedTheme>();
+  private readonly readiness = new WeakMap<LoadedTheme, Awaited<ReturnType<typeof createThemeReadiness>>>();
   private readonly errors = new Map<string, string>();
   private settingsRevision = 0;
   private readonly settingsCache = new Map<string, ThemeSettingsValues>();
@@ -59,7 +86,7 @@ export class ThemeHost {
     await this.lock.run('themes', async () => {
       const fixed = this.deps.fixed;
       if (fixed) {
-        await this.probe(fixed);
+        await this.prepare(fixed);
         this.current = fixed;
         this.renderers.set(fixed.name, fixed);
         this.fixedRecord = { name: fixed.name, version: fixed.version, manifest: fixed.manifest, installedAt: this.now() };
@@ -76,11 +103,10 @@ export class ThemeHost {
     await rm(join(root, '.runtime'), { recursive: true, force: true });
     let records = await store.list();
     const chosen = await store.getSetting('theme.active') as { name?: string } | null;
-    if (builtinDir) {
-      await assertInstalledThemes(root, records);
-      if (chosen?.name && !records.some(({ name }) => name === chosen.name)) {
-        throw new Error(`Активная тема ${chosen.name} отсутствует в реестре. Восстановите базу и каталог тем из одной резервной копии.`);
-      }
+    const requireActive = builtinDir || this.deps.requireActive;
+    if (builtinDir) await assertInstalledThemes(root, records);
+    if (requireActive && chosen?.name && !records.some(({ name }) => name === chosen.name)) {
+      throw new Error(`Активная тема ${chosen.name} отсутствует в реестре. Восстановите базу и каталог тем из одной резервной копии.`);
     }
     if (!records.length) {
       const manifest = builtinDir
@@ -97,10 +123,10 @@ export class ThemeHost {
           && isDeepStrictEqual(record.manifest.settings, local.manifest.settings)
           ? local : await loadTheme(record.name, record.version, this.deps.root, randomUUID());
         if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
-        await this.probe(theme);
+        await this.prepare(theme);
         this.renderers.set(record.name, theme);
       } catch (error) {
-        if (builtinDir && chosen?.name === record.name) {
+        if (requireActive && chosen?.name === record.name) {
           throw new Error(`Не удалось загрузить активную тему ${record.name}@${record.version}`, { cause: error });
         }
         this.errors.set(record.name, 'Не удалось загрузить тему');
@@ -127,6 +153,16 @@ export class ThemeHost {
   private probe(theme: LoadedTheme) {
     const site = this.deps.site ?? { name: this.deps.siteName ?? 'Zveno', locales: ['und'], defaultLocale: 'und' };
     return probeTheme(theme, this.deps.requiredTemplates, site);
+  }
+  private async prepare(theme: LoadedTheme) {
+    await this.probe(theme);
+    this.readiness.set(theme, await createThemeReadiness(theme, () => this.probe(theme)));
+  }
+  async ready(deadline?: number) {
+    const theme = this.active();
+    const check = this.readiness.get(theme);
+    const ready = check?.ready;
+    return !!ready && await ready(deadline) && this.current === theme && check.ready === ready;
   }
 
   private view(record: ThemeRecord): ThemeView {
@@ -158,7 +194,7 @@ export class ThemeHost {
         const theme = await loadTheme(manifest.name, manifest.version, this.deps.root, randomUUID());
         candidate = theme;
         if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
-        await this.probe(theme);
+        await this.prepare(theme);
         const record = { name: manifest.name, version: manifest.version, manifest, installedAt: this.now() };
         await this.deps.store.upsert(record);
         committed = true;
@@ -190,9 +226,15 @@ export class ThemeHost {
     await this.lock.run('themes', async () => {
       const theme = this.loaded(name);
       if (!theme) throw new ApiError(404, 'not_found', 'Рабочая тема не найдена');
-      try { await this.probe(theme); }
-      catch { throw new ApiError(400, 'validation_failed', 'Тема не прошла проверку рендера'); }
+      const check = this.readiness.get(theme);
+      try {
+        await this.probe(theme);
+        if (!check || !await check.files()) throw new Error('Theme files changed');
+      } catch {
+        throw new ApiError(400, 'validation_failed', 'Тема не прошла проверку файлов или рендера');
+      }
       await this.deps.store.setSetting('theme.active', { name });
+      check.reset();
       this.settingsRevision++; this.settingsCache.delete(name);
       this.current = theme;
       this.deps.invalidateHtmlCache?.();
@@ -330,25 +372,7 @@ export class ThemeHost {
     }
   }
   async mediaUsage(id: number, transaction?: unknown): Promise<MediaUsage[]> {
-    const store = transaction && this.deps.store.forTransaction
-      ? this.deps.store.forTransaction(transaction) : this.deps.store;
-    const used: MediaUsage[] = [];
-    // Pinned bundles need not be present in the registry. Read all saved settings
-    // through the deletion transaction, including inactive pins.
-    const records = new Map((await store.list()).map(record => [record.name, record]));
-    for (const [name, raw] of await store.listThemeSettings()) {
-      if (!raw || typeof raw !== 'object') continue;
-      const registered = records.get(name);
-      const visible = this.fixedRecord ? (this.fixedRecord.name === name ? this.fixedRecord : null) : registered;
-      const pinned = pinFields(raw);
-      const keys = Object.entries(raw).filter(([, value]) => value?.kind === 'media' && value.id === id).map(([key]) => key);
-      const editable = keys.some(key => visible?.manifest.settings[key]?.type === 'logo');
-      if (editable || keys.some(key => !registered || registered.manifest.settings[key]?.type === 'logo' || pinned.has(key))) {
-        const label = `Логотип темы ${visible?.manifest.label ?? registered?.manifest.label ?? name}`;
-        used.push(editable ? { label, href: '/admin/themes' } : { label });
-      }
-    }
-    return used;
+    return savedThemeMediaUsage(this.deps.store, id, transaction, { fixedRecord: this.fixedRecord });
   }
   publicThemes(): PublicThemes {
     return { forRequest: async (request) => {

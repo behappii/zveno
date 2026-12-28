@@ -2,15 +2,17 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const available = spawnSync('docker', ['compose', 'version'], { stdio: 'ignore' }).status === 0;
 const secret = () => randomBytes(32).toString('hex');
 const image = process.env.TEST_DEPLOY_IMAGE;
+const emptyImage = process.env.TEST_DEPLOY_EMPTY_IMAGE;
 
-function fixture() {
+function fixture(appImage = image) {
   const project = 'zveno-roles-' + randomUUID();
   const env = {
-    HOME: process.env.HOME, PATH: process.env.PATH, ZVENO_IMAGE: image || 'zveno:base',
+    HOME: process.env.HOME, PATH: process.env.PATH, ZVENO_IMAGE: appImage || 'zveno:base',
     PUBLIC_ORIGIN: 'https://test.example', REQUEST_TOKEN_SECRET: secret(), STORAGE: 'disk',
     POSTGRES_PASSWORD: secret(), ZVENO_OWNER_PASSWORD: secret(), ZVENO_APP_PASSWORD: secret(),
     ZVENO_HTTP_PORT: '0',
@@ -32,6 +34,7 @@ test('deployment keeps database administration out of the web container', { skip
   const { env, compose, run } = fixture();
   const config = () => JSON.parse(compose(['--profile', 'ops', 'config', '--format', 'json'])).services;
   const { app, postgres, operator, bootstrap } = config();
+  assert.match(app.healthcheck.test.join(' '), /\/api\/ready/);
   assert.equal(app.environment.DATABASE_URL, 'postgres://zveno_app@postgres:5432/zveno');
   assert.equal(app.environment.PGPASSWORD, env.ZVENO_APP_PASSWORD);
   assert.equal(app.environment.THEME_CODE_INSTALL, '0');
@@ -58,6 +61,41 @@ test('deployment keeps database administration out of the web container', { skip
     assert.ok(invalid.stderr.includes(key));
     env[key] = previous;
   }
+});
+
+test('Empty runs without modules and regains readiness after a PostgreSQL restart', { skip: !emptyImage }, async t => {
+  const { compose } = fixture(emptyImage);
+  t.after(() => { compose(['--profile', 'ops', 'down', '-v']); });
+  compose(['up', '-d', '--wait', 'postgres']);
+  compose(['run', '--rm', '-T', 'bootstrap']);
+  compose(['run', '--rm', '-T', 'operator', 'bun', 'run', 'cms', 'migrate']);
+  compose(['up', '-d', '--wait', '--wait-timeout', '45', 'app']);
+  compose(['exec', '-T', 'app', 'sh', '-ec',
+    'test ! -e modules && test ! -e packages/theme-default && test ! -e builtin/default && test ! -e cms.config.ts']);
+  const origin = 'http://' + compose(['port', 'app', '3000']);
+  const started = () => compose(['exec', '-T', 'app', 'cut', '-d', ' ', '-f', '22', '/proc/1/stat']);
+  const startTime = started();
+  const get = (path: string) => fetch(origin + path, { signal: AbortSignal.timeout(3_000) });
+  const health = async () => {
+    const response = await get('/api/health');
+    assert.equal(response.status, 200);
+    assert.deepEqual((await response.json()).modules, []);
+  };
+  await health();
+  assert.equal((await get('/api/ready')).status, 200);
+  assert.equal((await get('/admin')).status, 200);
+  assert.equal((await get('/')).status, 404);
+  compose(['stop', 'postgres']);
+  assert.equal((await get('/api/ready')).status, 503);
+  await health();
+  compose(['up', '-d', '--wait', 'postgres']);
+  const deadline = Date.now() + 15_000;
+  while ((await get('/api/ready')).status !== 200) {
+    assert.ok(Date.now() < deadline, 'Empty did not recover after PostgreSQL restarted');
+    await delay(250);
+  }
+  assert.equal(started(), startTime, 'The app must recover without restarting');
+  await health();
 });
 
 for (const legacy of [false, true]) {

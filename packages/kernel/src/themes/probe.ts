@@ -1,4 +1,4 @@
-import type { RequiredTemplate, SiteContext, TemplateSampleProps } from '@zveno/module-kit';
+import type { PublicServices, RequiredTemplate, SiteContext, TemplateSampleProps } from '@zveno/module-kit';
 import type { TemplateProps, ThemeManifest, ThemeRenderer, ThemeSettingsValues } from '@zveno/theme-kit';
 
 type Requirement = string | RequiredTemplate;
@@ -40,8 +40,18 @@ function sampleList(name: string, value: TemplateSampleProps | readonly Template
 
 export async function probeTheme(theme: ProbeTarget, required: readonly Requirement[], site: SiteContext) {
   assertRequiredTemplates(theme.manifest, required);
+  await renderSamples(theme, required, site, () => defaults(theme), theme.manifest.archiveMode);
+}
+
+export async function probePublicServices(theme: PublicServices, required: readonly RequiredTemplate[], site: SiteContext) {
+  await renderSamples(theme, required, site, () => ({}), theme.archiveMode);
+}
+
+async function renderSamples(
+  theme: Pick<ProbeTarget, 'assetBase' | 'render'>, required: readonly Requirement[], site: SiteContext,
+  settings: () => ThemeSettingsValues, archiveMode: 'paged' | 'full' = 'full',
+) {
   const locale = site.defaultLocale;
-  const archiveMode = theme.manifest.archiveMode ?? 'full';
   for (const requirement of required) {
     const { name, sample } = typeof requirement === 'string' ? { name: requirement } : requirement;
     const value = sample ? sample({ locale, archiveMode }) : legacySample(name, locale, archiveMode);
@@ -55,7 +65,7 @@ export async function probeTheme(theme: ProbeTarget, required: readonly Requirem
       const props: TemplateProps = {
         settings: {}, translations: [], ...structuredClone(item),
         site: { name: site.name, locales: [...site.locales], defaultLocale: locale },
-        locale, assetBase: theme.assetBase, themeSettings: defaults(theme),
+        locale, assetBase: theme.assetBase, themeSettings: settings(),
       };
       const result = await theme.render(name, props);
       if (!result || typeof result.head !== 'string' || typeof result.body !== 'string') {

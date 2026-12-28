@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +18,34 @@ const templateDocs = ['DEPLOYMENT', 'DESIGN', 'SITE_TRANSFER', 'THEME_AUTHORING'
   .flatMap(name => [name + '.md', name + '.ru.md'])
   .concat('page-builder.ru.md', 'page-builder-acceptance.ru.md');
 const generatedDirectories = new Set(['coverage', 'dist', 'node_modules', 'playwright-report', 'test-results']);
+const corePackages = ['admin', 'block-kit', 'db', 'kernel', 'module-kit', 'theme-kit'];
+const emptyDirectories = ['design', 'scripts', 'types'];
+
+async function prepareEmptyWorkspace(staged: string) {
+  const file = join(staged, 'package.json');
+  const manifest = JSON.parse(await readFile(file, 'utf8'));
+  manifest.zveno = { profile: 'empty' };
+  manifest.workspaces = ['packages/*', 'design'];
+  const included = new Set([...corePackages, 'design'].map(name => '@zveno/' + name));
+  for (const section of ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies']) {
+    const dependencies = manifest[section] ?? {};
+    for (const name of Object.keys(dependencies)) {
+      if (dependencies[name].startsWith('workspace:') && !included.has(name)) delete dependencies[name];
+    }
+  }
+  delete manifest.devDependencies.playwright;
+  for (const name of Object.keys(manifest.scripts)) {
+    if (name.startsWith('test') || ['theme:check', 'packages:check', 'forms:purge'].includes(name)) delete manifest.scripts[name];
+  }
+  manifest.scripts.check = 'bun run typecheck && bun run lint && bun run svelte:check && bun run admin:build && bun run islands:build';
+  await writeFile(file, JSON.stringify(manifest, null, 2) + '\n');
+
+  // Let Bun prune the original lock, preserving pinned versions and integrity hashes.
+  const lock = spawnSync(process.execPath, ['--no-env-file', 'install', '--lockfile-only', '--offline', '--ignore-scripts'], {
+    cwd: staged, stdio: 'ignore', timeout: 15_000,
+  });
+  if (lock.status !== 0) throw new Error('Could not prepare bun.lock for the empty site.');
+}
 
 function containsPath(directory: string, path: string) {
   const fromDirectory = relative(directory, path);
@@ -85,7 +114,7 @@ async function copyTemplateDirectory(from: string, to: string, excluded: Readonl
   }
 }
 
-export async function createSite(path: string) {
+export async function createSite(path: string, profile?: 'empty') {
   const target = resolve(path);
   const exists = await lstat(target).catch((error) => {
     if (error.code !== 'ENOENT') throw error;
@@ -94,20 +123,57 @@ export async function createSite(path: string) {
   if (exists) throw new Error(`Destination already exists at ${target}.`);
 
   const excluded = await installationDirectories();
+  const packagePath = join(source, 'package.json');
+  if (!(await lstat(packagePath)).isFile()) throw new Error(`Expected a template file at ${packagePath}.`);
+  const manifest = JSON.parse(await readFile(packagePath, 'utf8'));
+  const empty = profile === 'empty' || manifest.zveno?.profile === 'empty';
+  if (empty) {
+    for (const file of ['check-packages.ts', 'measure-admin.ts', 'measure-bun.mjs', 'measure-feeds.mjs',
+      'lib/benchmark-load.mjs', 'lib/benchmark-usage.ts']) {
+      excluded.add(join(source, 'scripts', file));
+    }
+  }
   const staged = await mkdtemp(join(dirname(target), '.zveno-create-'));
   try {
-    for (const file of templateFiles) await copyTemplateFile(join(source, file), join(staged, file));
-    for (const dir of templateDirectories) await copyTemplateDirectory(join(source, dir), join(staged, dir), excluded);
+    for (const file of templateFiles) {
+      if (empty && file === 'cms.config.ts') continue;
+      if (profile === 'empty' && file === 'site.config.ts') continue;
+      await copyTemplateFile(join(source, file), join(staged, file));
+    }
+    for (const dir of empty ? emptyDirectories : templateDirectories) {
+      await copyTemplateDirectory(join(source, dir), join(staged, dir), excluded);
+    }
+    if (empty) {
+      if (profile === 'empty') {
+        await copyTemplateFile(join(staged, 'scripts/templates/empty-site.config.ts.txt'), join(staged, 'site.config.ts'));
+      }
+      if (!(await lstat(join(source, 'packages'))).isDirectory()) throw new Error('Expected a packages directory.');
+      await mkdir(join(staged, 'packages'));
+      for (const name of corePackages) {
+        await copyTemplateDirectory(join(source, 'packages', name), join(staged, 'packages', name), excluded);
+      }
+      await prepareEmptyWorkspace(staged);
+    }
     // Rebase template links from scripts/templates/ to the new site root.
     for (const suffix of ['.md', '.ru.md']) {
-      const template = await readFile(join(staged, 'scripts/templates/site-readme' + suffix), 'utf8');
-      const readme = template.replaceAll('](../../', '](').replaceAll('](site-readme.', '](README.');
+      const name = empty ? 'empty-readme' : 'site-readme';
+      const template = await readFile(join(staged, 'scripts/templates', name + suffix), 'utf8');
+      const readme = template.replaceAll('](../../', '](').replaceAll('](' + name + '.', '](README.');
       await writeFile(join(staged, 'README' + suffix), readme);
     }
     const docsSource = join(source, 'docs');
     if (!(await lstat(docsSource)).isDirectory()) throw new Error(`Expected a template directory at ${docsSource}.`);
     await mkdir(join(staged, 'docs'));
-    for (const file of templateDocs) await copyTemplateFile(join(docsSource, file), join(staged, 'docs', file));
+    for (const file of templateDocs) {
+      if (empty && !file.startsWith('DEPLOYMENT.') && !file.startsWith('SITE_TRANSFER.')) continue;
+      const destination = join(staged, 'docs', file);
+      await copyTemplateFile(join(docsSource, file), destination);
+      if (empty && file.startsWith('DEPLOYMENT.')) {
+        // The CMS README sections and the theme authoring guide belong to the full template.
+        const guide = await readFile(destination, 'utf8');
+        await writeFile(destination, guide.replace(/\[([^\]]+)\]\((?:THEME_AUTHORING|\.\.\/README)[^)]*\)/g, '$1'));
+      }
+    }
     for (const dir of ['themes', 'uploads']) {
       await mkdir(join(staged, dir));
       await writeFile(join(staged, dir, '.gitkeep'), '');

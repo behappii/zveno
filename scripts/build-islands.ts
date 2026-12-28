@@ -1,6 +1,7 @@
 import { sourceNotice } from '@zveno/theme-kit/source-notice';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { assertBuildOutputs } from './lib/build-paths.ts';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { build, normalizePath, type Plugin, type Rollup } from 'vite';
@@ -161,5 +162,7 @@ export async function buildIslands(
 
 if (import.meta.main) {
   const { siteConfig } = await import('../site.config.ts');
-  await buildIslands(siteConfig.modules, resolve('dist/islands'), siteConfig.locales);
+  const output = resolve('dist/islands');
+  await assertBuildOutputs([output, join(output, 'manifest.json')]);
+  await buildIslands(siteConfig.modules, output, siteConfig.locales);
 }
