@@ -1,27 +1,45 @@
 import { createApp } from '../packages/kernel/src/index.ts';
 import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
 import { resolve } from 'node:path';
+import { logFields } from '../packages/module-kit/src/logging.ts';
 import { siteConfig } from '../site.config.ts';
 
-const runtimeEnv = readRuntimeEnv();
-const { app } = await createApp(siteConfig, {
-  themes: {
+let failureEvent = 'server_configuration_failed';
+async function start() {
+  const runtimeEnv = readRuntimeEnv();
+  failureEvent = 'server_theme_bootstrap_failed';
+  const themes = {
     root: resolve(runtimeEnv.themesDir),
     builtinDir: runtimeEnv.builtinThemeDir ? resolve(runtimeEnv.builtinThemeDir) : undefined,
-  },
-  env: runtimeEnv,
-  storageEnv: runtimeEnv.storage,
-  mediaMaxBytes: runtimeEnv.mediaMaxBytes,
+  };
+  failureEvent = 'server_initialization_failed';
+  const { app } = await createApp(siteConfig, {
+    themes,
+    env: runtimeEnv,
+    storageEnv: runtimeEnv.storage,
+    mediaMaxBytes: runtimeEnv.mediaMaxBytes,
+  });
+
+  async function shutdown() {
+    app.log.info(logFields('server_stopping'));
+    try {
+      await app.close();
+    } catch {
+      app.log.error(logFields('server_shutdown_failed'));
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+
+  process.once('SIGINT', () => void shutdown());
+  process.once('SIGTERM', () => void shutdown());
+
+  failureEvent = 'server_listen_failed';
+  await app.listen({ host: runtimeEnv.host, port: runtimeEnv.port });
+  app.log.info(logFields('server_started'));
+}
+
+await start().catch(() => {
+  console.error(JSON.stringify(logFields(failureEvent)));
+  process.exit(1);
 });
-
-const shutdown = async (signal: string) => {
-  app.log.info({ signal }, 'Shutting down');
-  await app.close();
-  process.exit(0);
-};
-
-process.once('SIGINT', () => void shutdown('SIGINT'));
-process.once('SIGTERM', () => void shutdown('SIGTERM'));
-
-await app.listen({ host: runtimeEnv.host, port: runtimeEnv.port });
-app.log.info(`Admin: ${runtimeEnv.publicOrigin}/admin (open it at exactly this address)`);

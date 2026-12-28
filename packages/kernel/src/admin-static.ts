@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
+import { requestLogFields } from '../../module-kit/src/logging.ts';
 import { mimeTypes, resolveInside } from './static.ts';
 
 const assetsPrefix = 'assets/';
@@ -32,7 +33,7 @@ export function registerAdmin(
         .type(mimeTypes['.html'])
         .send(html);
     } catch {
-      app.log.warn({ adminDir }, 'Admin build not found. Run: bun run admin:build');
+      reply.log.warn(requestLogFields(reply.request, 'admin_build_missing', { status: 404 }));
       return notFound(reply);
     }
   }

@@ -1,5 +1,6 @@
 import { canonicalJson } from './canonical-json.ts';
 import { z } from 'zod';
+import { logFields } from '../../module-kit/src/logging.ts';
 import type { BlockDefinition } from './define.ts';
 import { normalizeProps, propsSchema } from './fields.ts';
 import type { BlockField } from './fields.ts';
@@ -21,16 +22,17 @@ export class BlockMigrationError extends Error {
 export function upgradeBlocks(
   registry: Pick<BlockRegistry, 'upgrade'>,
   blocks: readonly StoredBlock[],
-  context: { entryId?: number; log?: { error(obj: object, msg: string): void } } = {},
+  context: {
+    /** @deprecated Kept for existing callers. Record identifiers are excluded from logs. */
+    entryId?: number;
+    log?: { error(obj: object, msg: string): void };
+  } = {},
 ): StoredBlock[] {
   try {
     return blocks.map((block) => registry.upgrade(block).block);
   } catch (error) {
     if (error instanceof BlockMigrationError) {
-      context.log?.error(
-        { entryId: context.entryId, block: error.block, version: error.version, err: error },
-        error.message,
-      );
+      context.log?.error(logFields('block_migration_failed'), 'Block migration failed');
     }
     throw error;
   }

@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ModuleContext, PublicModuleContext } from '../../../../packages/module-kit/src/index.ts';
+import { requestLogFields } from '../../../../packages/module-kit/src/logging.ts';
 import { escapeHtml, type TemplateProps } from '../../../../packages/theme-kit/src/index.ts';
 import { baseContactPolicy, contactContentSecurityPolicy } from './render.ts';
 import { renderCms, sendCmsHtml } from '../public/render.ts';
@@ -61,7 +62,7 @@ export async function registerContactRoutes(app: FastifyInstance, context: Publi
       const status = error instanceof ContactHttpError ? error.status
         : code === 'FST_ERR_CTP_BODY_TOO_LARGE' ? 413
           : code === 'FST_ERR_CTP_INVALID_CONTENT_LENGTH' ? 400 : 503;
-      if (status === 503) request.log.error({ event: 'contact_request_failed', code: 'unavailable', requestId: request.id });
+      if (status === 503) request.log.error(requestLogFields(request, 'contact_request_failed', { status }));
       const locale = (request.routeOptions.config as { contactLocale?: string }).contactLocale ?? context.site.defaultLocale;
       return sendError(reply, status, locale);
     });

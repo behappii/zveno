@@ -10,7 +10,8 @@ export type Database = ReturnType<typeof createDb>['db'];
 export function createDb(
   url = process.env.DATABASE_URL ?? 'postgres://zveno@127.0.0.1:5432/zveno',
 ) {
-  const client = postgres(url);
+  // PostgreSQL notices can carry SQL values and bypass the application logger.
+  const client = postgres(url, { onnotice() {} });
   return {
     db: drizzle(client, { schema }),
     close: () => client.end(),

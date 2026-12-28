@@ -1,6 +1,7 @@
 import type { FastifyRequest } from 'fastify';
 import type { WebSocket } from '@fastify/websocket';
 import type { ModuleDefinition, RealtimeChannel, RealtimeServices } from '../../../module-kit/src/index.ts';
+import { requestLogFields } from '../../../module-kit/src/logging.ts';
 import { z } from 'zod';
 
 export const MAX_MESSAGE_BYTES = 4 * 1024;
@@ -114,7 +115,7 @@ class Peer {
       try {
         await job.work();
       } catch {
-        this.request.log.warn('realtime operation failed');
+        this.request.log.warn(requestLogFields(this.request, 'realtime_operation_failed'));
         this.detach();
         this.socket.terminate();
       } finally {
@@ -198,7 +199,7 @@ export class RealtimeSubscriptions {
     try {
       return await channel.authorize(peer.request, subject.key) === true;
     } catch {
-      peer.request.log.warn({ channel: subject.channel }, 'realtime authorization failed');
+      peer.request.log.warn(requestLogFields(peer.request, 'realtime_authorization_failed'));
       return false;
     }
   }

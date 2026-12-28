@@ -192,7 +192,7 @@ export function createEntryOperations(deps: EntryDependencies) {
   async function view(entry: EntryRecord, reader: EntryViewReader): Promise<EntryView> {
     const termIds = await reader.termIds(entry.id);
     const translations = await reader.translationsOf([entry.translationGroup]);
-    const blocks = upgradeBlocks(deps.blocks, entry.blocks, { entryId: entry.id, log: deps.log });
+    const blocks = upgradeBlocks(deps.blocks, entry.blocks, { log: deps.log });
     const published = entry.publishedRevisionId === null ? null : await reader.getRevision(entry.id, entry.publishedRevisionId);
     return {
       ...entry,
@@ -206,7 +206,7 @@ export function createEntryOperations(deps: EntryDependencies) {
 
   // Сломанная миграция должна остановить запрос до любой записи в базу.
   function ensureUpgradable(entry: EntryRecord) {
-    upgradeBlocks(deps.blocks, entry.blocks, { entryId: entry.id, log: deps.log });
+    upgradeBlocks(deps.blocks, entry.blocks, { log: deps.log });
   }
 
   function assertOwnDraft(actor: Actor, entry: EntryRecord) {

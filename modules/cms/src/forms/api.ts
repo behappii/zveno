@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { ApiError, type ModuleAuth } from '../../../../packages/module-kit/src/index.ts';
+import { requestLogFields } from '../../../../packages/module-kit/src/logging.ts';
 import type { createSubmissionAdminService } from './admin-service.ts';
 
 export function registerSubmissionsApi(app: FastifyInstance, auth: ModuleAuth, service: ReturnType<typeof createSubmissionAdminService>) {
@@ -17,7 +18,7 @@ export function registerSubmissionsApi(app: FastifyInstance, auth: ModuleAuth, s
         return reply.code(status).send({ error: { code: 'validation_failed', message: 'Запрос не может быть обработан.' } });
       }
       const code = 'unavailable';
-      request.log.error({ event: 'submission_request_failed', code, requestId: request.id });
+      request.log.error(requestLogFields(request, 'submission_request_failed', { status: 503 }));
       return reply.code(503).send({ error: { code, message: 'Не удалось обработать обращения. Повторите позже.' } });
     });
 

@@ -49,7 +49,7 @@ export class PostgresPublicContentStore implements PublicContentStore {
     return row?.snapshot.slug === route.slug ? publishedEntry(row) : null;
   }
 
-  async resolveRedirect(path: string) {
+  async resolveRedirect(path: string, log = this.log) {
     if (!isCanonicalContentPath(path, this.config)) return null;
     const destination = alias(redirects, 'redirect_destination');
     // A single statement observes the redirect, pointer and snapshot atomically.
@@ -63,7 +63,7 @@ export class PostgresPublicContentStore implements PublicContentStore {
     if (!row || (row.entry && !this.allowsType(row.entry.type))) return null;
     const target = row.entry && row.snapshot && typeof row.snapshot.slug === 'string'
       ? { ...row.entry, slug: row.snapshot.slug } : null;
-    return resolvePublishedRedirect(row.redirect, target, row.next !== null, this.config, this.log);
+    return resolvePublishedRedirect(row.redirect, target, row.next !== null, this.config, log);
   }
 
   private allowsType(type: string) {

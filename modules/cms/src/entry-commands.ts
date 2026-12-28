@@ -91,7 +91,7 @@ export function createEditorialCommands(commands: EntryCommands) {
         return loadRevision(tx, id, revisionId);
       });
       const fields: Fields = {};
-      const blocks = upgradeBlocks(blockRegistry, snapshot.blocks, { entryId: id, log });
+      const blocks = upgradeBlocks(blockRegistry, snapshot.blocks, { log });
       const ids = storedMediaIds(snapshot, blocks);
       if (!ids.every(isMediaId)) {
         throw new ApiError(422, 'validation_failed', 'Невозможно восстановить версию.', {

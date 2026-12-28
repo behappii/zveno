@@ -31,7 +31,7 @@ export async function registerPublicRoutes(
 ) {
   const { config, extension } = deps;
   const { locales, defaultLocale } = config;
-  const store = new PostgresPublicContentStore(db, config, deps.log ?? app.log);
+  const store = new PostgresPublicContentStore(db, config);
   await store.assertRoutesAvailable();
   registerSeoRoutes(app, createSeoFeeds({ store, settings: context.settings, origin: context.publicOrigin, ...config }),
     { ...config, rss: extension !== undefined });
@@ -95,7 +95,7 @@ export async function registerPublicRoutes(
 
     const entry = await store.find(pathname);
     if (!entry) {
-      const redirect = await store.resolveRedirect(pathname);
+      const redirect = await store.resolveRedirect(pathname, deps.log ?? request.log);
       if (redirect) return reply.redirect(redirect.location, redirect.code);
       const rendered = await renderCms('cms/404', {
         entry: null,
@@ -132,7 +132,7 @@ export async function registerPublicRoutes(
     const navigation = await extension?.navigation(entry, store, defaultLocale);
     const rendered = await renderCms(entry.type === 'post' ? 'cms/post' : 'cms/page', {
       seo,
-      entry: await prepareEntryForRender(entry, { ...deps, media: context.media, locale: route.locale }),
+      entry: await prepareEntryForRender(entry, { ...deps, log: deps.log ?? request.log, media: context.media, locale: route.locale }),
       site,
       settings: renderSettings,
       menus: siteData.menus,

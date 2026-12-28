@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { BuilderDefinition } from './builder.ts';
 
 export type { BuilderBlock, BuilderDefinition, BuilderTarget, Props } from './builder.ts';
+export { logFields, requestLogFields } from './logging.ts';
 
 export const roles = ['author', 'editor', 'admin'] as const;
 export type Role = (typeof roles)[number];

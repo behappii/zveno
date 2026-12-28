@@ -162,6 +162,8 @@ This example uses Nginx on the same host. Put `map` and `server` in the
 Upgrade forwarding for the private board. See [WebSocket proxying](https://nginx.org/en/docs/http/websocket.html).
 
 ```nginx
+log_format zveno_safe '$status $request_time';
+
 map $http_upgrade $zveno_connection {
     default upgrade;
     ''      close;
@@ -170,6 +172,7 @@ map $http_upgrade $zveno_connection {
 server {
     listen 443 ssl;
     server_name zveno.example.com;
+    access_log /var/log/nginx/zveno-access.log zveno_safe;
     ssl_certificate /etc/ssl/zveno/fullchain.pem;
     ssl_certificate_key /etc/ssl/zveno/privkey.pem;
 
@@ -190,6 +193,22 @@ server {
 
 The request body limit must accommodate files and multipart overhead.
 Check the proxy limit when increasing `MEDIA_MAX_BYTES`.
+
+### Logging
+
+Put `log_format` and `map` in the `http` context. This example logs only
+status and duration. Check inherited settings and individual `location`
+blocks. Proxy errors and CDN, database or S3 logs can include client
+addresses and URLs. Restrict access, retention and forwarding to third parties.
+
+The web server generates a `requestId` to correlate events. Completion
+records include the event, route template and status. Raw URLs, client
+addresses, headers and exception text are excluded. Arbitrary Fastify
+messages become `framework_log`. In extensions use `logFields` and
+`requestLogFields` with fixed event names and trusted metadata. Direct
+console output and separate loggers are outside this filter. Startup
+failure events distinguish configuration, theme bootstrap, application
+initialization and listening on the port.
 
 ### Verification
 
@@ -247,7 +266,7 @@ and run the matching image version.
 
 Reuse the existing volumes when recreating containers. **`docker compose down -v`
 deletes project volumes.** If the registry references a missing theme version,
-the server stops and logs its name and version. Restore themes and the database
+the server stops with `server_initialization_failed`. Restore themes and the database
 from the same backup, check file ownership in the themes volume and restart.
 If an empty database encounters an existing themes directory, restore the
 matching database or use a new volume for a fresh installation. A single

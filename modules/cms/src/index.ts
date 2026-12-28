@@ -12,13 +12,13 @@ import { PostgresSiteEntryReader } from './site/store-postgres.ts';
 import { adminEntryPath, isReservedPageSlug } from './paths.ts';
 import { fileURLToPath } from 'node:url';
 import type { Database } from '../../../packages/db/src/index.ts';
-import { defineModule, type ModuleContext, type SiteContext } from '../../../packages/module-kit/src/index.ts';
+import { defineModule, requestLogFields, type ModuleContext, type SiteContext } from '../../../packages/module-kit/src/index.ts';
 import { registerCmsApi } from './api.ts';
 import type { CmsContentProfile, CmsEntryExtension } from './entry-extension.ts';
 import { editorial } from './editorial.ts';
 import type { BlockDefinition } from './blocks/define.ts';
 import { cmsBlocks } from './blocks/definitions.ts';
-import { createBlockRegistry } from './blocks/registry.ts';
+import { BlockMigrationError, createBlockRegistry } from './blocks/registry.ts';
 import { richTextSchema } from './blocks/rich-text.ts';
 import { pageTypes } from './config.ts';
 import { createEntryOperations } from './entries/service.ts';
@@ -101,13 +101,18 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       const db = context.db as Database;
       registerRedirectsApi(app, context.auth, createRedirectAdminService(db, profile,
         (url) => app.hasRoute({ method: 'GET', url })), invalidateHtmlCache);
+      // Entry services are shared. Classify their failures inside this request's API scope.
+      app.addHook('onError', async (request, _reply, error) => {
+        if (error instanceof BlockMigrationError) {
+          request.log.error(requestLogFields(request, 'block_migration_failed', { status: 500 }));
+        }
+      });
       const entryOperations = createEntryOperations({
         store: storeFor(context),
         ...profile,
         preserveAdvancedSeo: !profile.advancedSeo,
         blocks,
         media: context.media,
-        log: app.log,
       });
       if (usesCanvas) {
         // Field-only definitions are valid in CMS, even without a builder renderer.
@@ -149,7 +154,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       }
       if (usesCanvas) registerCanvasPreview(app, scopedContext, storeFor(context), blocks, { ...publicConfig, contentTypes: profile.types });
       registerDraftPreview(app, scopedContext, storeFor(context), blocks, publicConfig);
-      await registerPublicRoutes(app, scopedContext, context.db as Database, { blocks, log: app.log, config: publicConfig, extension: extension.public });
+      await registerPublicRoutes(app, scopedContext, context.db as Database, { blocks, config: publicConfig, extension: extension.public });
     },
     mediaUsage: async (mediaId, context) => {
       const { types, locales } = profileFor(context.site);

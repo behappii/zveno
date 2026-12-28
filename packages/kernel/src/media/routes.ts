@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { ApiError, MAX_DB_INTEGER, type ModuleAuth } from '../../../module-kit/src/index.ts';
+import { requestLogFields } from '../../../module-kit/src/logging.ts';
 import { UnsupportedImage } from './process.ts';
 import { cleanFileName, type MediaService } from './service.ts';
 
@@ -78,7 +79,7 @@ export async function registerMediaRoutes(
               throw error;
             } else {
               // Хранилище или база недоступны: остальные файлы не пробуем.
-              request.log.error({ err: error, file: name }, 'Media upload failed');
+              request.log.error(requestLogFields(request, 'media_upload_failed', { status: created.length > 0 ? 201 : 500 }));
               failed.push({ name, message: 'Не удалось сохранить файл. Повторите позже.', tooLarge: false });
               storageFailed = true;
               break;

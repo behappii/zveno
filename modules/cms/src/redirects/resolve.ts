@@ -1,3 +1,4 @@
+import { logFields } from '../../../../packages/module-kit/src/logging.ts';
 import { isReservedPageSlug, parsePublicPath, publicPath, slugPattern } from '../paths.ts';
 import type { RedirectRecord, ResolvedRedirect } from './store.ts';
 
@@ -29,8 +30,7 @@ export function resolvePublishedRedirect(
     || !isCanonicalContentPath(redirect.fromPath, config) || !isCanonicalContentPath(redirect.toPath, config)
     || redirect.fromPath === redirect.toPath || targetIsRedirect
     || publicPath(target, config.defaultLocale) !== redirect.toPath) {
-    // Do not log paths or snapshot contents, including corrupted stored values.
-    log?.error({ entryId: redirect.entryId }, 'CMS redirect rejected: invalid published target or path');
+    log?.error(logFields('cms_redirect_rejected'), 'CMS redirect rejected: invalid published target or path');
     return null;
   }
   return { location: redirect.toPath, code: 301 };

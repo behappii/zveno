@@ -497,7 +497,7 @@ test('session cookie is Secure in production or behind an https origin', async (
   }
 });
 
-test('an Origin mismatch is logged once with expected and received origin, never secrets', async () => {
+test('an Origin mismatch logs the category and HTTP metadata without header values', async () => {
   const lines: string[] = [];
   const stream = { write: (line: string) => { lines.push(line); } };
   const { app } = await createTestApp({
@@ -507,18 +507,20 @@ test('an Origin mismatch is logged once with expected and received origin, never
   try {
     const response = await app.inject({
       method: 'POST', url: '/api/auth/login',
-      headers: { origin: 'http://localhost:3000', cookie: 'zveno_session=secret-token-value' },
+      headers: { origin: 'https://private-origin.example.test', cookie: 'zveno_session=secret-token-value' },
       payload: { email: 'editor@zveno.local', password },
     });
     assert.equal(response.statusCode, 403);
     assert.equal(response.json().error.code, 'csrf_failed');
     assert.match(response.json().error.message, /адрес/);
-    assert.doesNotMatch(response.body, /localhost/);
+    assert.doesNotMatch(response.body, /private-origin/);
     const warnings = lines.map((line) => JSON.parse(line)).filter((entry) => entry.level === 40);
     assert.equal(warnings.length, 1);
-    assert.equal(warnings[0].expectedOrigin, origin);
-    assert.equal(warnings[0].receivedOrigin, 'http://localhost:3000');
-    assert.doesNotMatch(lines.join(''), /secret-token-value|correct horse/);
+    assert.equal(warnings[0].event, 'csrf_origin_mismatch');
+    assert.equal(warnings[0].route, '/api/auth/login');
+    assert.equal(warnings[0].status, 403);
+    assert.match(warnings[0].requestId, /^[\da-f-]{36}$/);
+    assert.doesNotMatch(lines.join(''), /private-origin|secret-token-value|correct horse/);
   } finally {
     await app.close();
   }

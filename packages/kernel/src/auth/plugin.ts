@@ -7,6 +7,7 @@ import {
   type ModuleAuth,
   type RouteGuard,
 } from '../../../module-kit/src/index.ts';
+import { requestLogFields } from '../../../module-kit/src/logging.ts';
 import { KeyLock } from './key-lock.ts';
 import { verifyPassword } from './passwords.ts';
 import type { PermissionRegistry } from './permissions.ts';
@@ -94,12 +95,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
     const isMutation = mutating.has(request.method);
 
     if (isMutation && request.headers.origin !== options.publicOrigin) {
-      // Куки и токены в журнал не попадают; Origin — не секрет, а причина отказа.
-      request.log.warn({
-        expectedOrigin: options.publicOrigin,
-        receivedOrigin: request.headers.origin ?? null,
-        url: pattern,
-      }, 'Origin does not match PUBLIC_ORIGIN; open the admin at the configured address');
+      request.log.warn(requestLogFields(request, 'csrf_origin_mismatch', { status: 403 }));
       throw new ApiError(
         403,
         'csrf_failed',

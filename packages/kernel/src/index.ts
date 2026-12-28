@@ -11,6 +11,7 @@ import { PostgresThemeStore } from './themes/store-postgres.ts';
 import type { ThemeStore } from './themes/store.ts';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { validatorCompiler } from 'fastify-type-provider-zod';
+import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { createDb, type Database } from '../../db/src/index.ts';
@@ -24,9 +25,10 @@ import { registerAuth } from './auth/plugin.ts';
 import { createSessionToken, csrfTokenFor, hashSessionToken, safeEqual } from './auth/sessions.ts';
 import { PostgresAuthStore } from './auth/store-postgres.ts';
 import type { AuthStore } from './auth/store.ts';
-import { registerErrorHandling } from './errors.ts';
+import { handleFrameworkError, registerErrorHandling } from './errors.ts';
 import { registerIslands } from './islands.ts';
 import { createHtmlCache } from './html-cache.ts';
+import { RequestLogController, requestLogger, restrictChildBindings, serverLogger } from './logging.ts';
 import { registerMediaRoutes } from './media/routes.ts';
 import { createMediaService } from './media/service.ts';
 import { PostgresMediaStore } from './media/store-postgres.ts';
@@ -125,9 +127,15 @@ export async function createApp(
   const htmlCache = env.htmlCache === true ? createHtmlCache() : undefined;
   const invalidateHtmlCache = htmlCache?.invalidate;
   const app = Fastify({
-    logger: options.logger ?? true,
+    logger: serverLogger(options.logger),
+    logController: new RequestLogController(),
+    childLoggerFactory: requestLogger,
+    genReqId: () => randomUUID(),
+    requestIdHeader: false,
+    frameworkErrors: handleFrameworkError,
     trustProxy: trustProxyOption(env.trustProxy),
   });
+  if (options.logger !== false) restrictChildBindings(app.log);
   options.configureServer?.(app);
   app.setValidatorCompiler(validatorCompiler);
   registerErrorHandling(app);

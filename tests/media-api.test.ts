@@ -4,6 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import type { CreateAppOptions } from '../packages/kernel/src/index.ts';
 import { defineModule, type ModuleContext } from '../packages/module-kit/src/index.ts';
 import type { Storage } from '../packages/kernel/src/storage/storage.ts';
 import { createTestApp, origin } from './helpers/app.ts';
@@ -28,7 +29,12 @@ const probe = defineModule({
   },
 });
 
-async function setup(options: { locales?: readonly string[]; mediaMaxBytes?: number; wrapStorage?: (storage: Storage) => Storage } = {}) {
+async function setup(options: {
+  locales?: readonly string[];
+  logger?: CreateAppOptions['logger'];
+  mediaMaxBytes?: number;
+  wrapStorage?: (storage: Storage) => Storage;
+} = {}) {
   const uploadsDir = await mkdtemp(join(tmpdir(), 'zveno-media-api-'));
   dirs.push(uploadsDir);
   const ctx = await createTestApp({ modules: [probe], uploadsDir, ...options });
@@ -344,24 +350,32 @@ test('a storage failure on a later file stops the batch and keeps earlier files'
   assert.equal((await files(uploadsDir)).length, 1 + response.json().created[0].variants.length);
 });
 
-test('a storage failure on the only file answers 500 in the envelope', async () => {
+test('a storage failure on the only file answers 500 and logs no filename or storage details', async (t) => {
+  const lines: string[] = [];
   const { app, login, uploadsDir } = await setup({
+    logger: { stream: { write: (line) => { lines.push(line); } } },
     wrapStorage: (disk) => ({
-      put: async () => { throw new Error('down'); },
+      put: async () => { throw new Error('PRIVATE_STORAGE_ERROR'); },
       get: (key) => disk.get(key),
       delete: (key) => disk.delete(key),
       publicUrl: (key) => disk.publicUrl(key),
     }),
   });
+  t.after(() => app.close());
   const author = await login('author@zveno.local');
   const response = await upload(app, author.headers, [
-    { filename: 'a.png', type: 'image/png', data: await png(20, 20) },
+    { filename: 'private-filename.png', type: 'image/png', data: await png(20, 20) },
   ]);
   assert.equal(response.statusCode, 500, response.body);
   assert.equal(response.json().error.code, 'internal_error');
   assert.deepEqual(response.json().created, []);
   assert.equal(response.json().failed.length, 1);
   assert.deepEqual(await files(uploadsDir), []);
+  assert.doesNotMatch(lines.join(''), /private-filename|PRIVATE_STORAGE_ERROR/);
+  const event = lines.map((line) => JSON.parse(line)).find((entry) => entry.event === 'media_upload_failed');
+  assert.equal(event?.route, '/api/media');
+  assert.equal(event.status, 500);
+  assert.match(event.requestId, /^[\da-f-]{36}$/);
 });
 
 test('size limit messages use KB below 1 MB and MB with one decimal', async () => {

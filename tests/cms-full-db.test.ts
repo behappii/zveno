@@ -17,6 +17,7 @@ import { hashPassword } from '../packages/kernel/src/auth/passwords.ts';
 import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
 import type { Role, SiteConfig } from '../packages/module-kit/src/index.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
+import { defineBlock } from '../modules/cms/src/blocks/define.ts';
 import { PostgresEntryStore } from '../modules/cms/src/entries/store-postgres.ts';
 import { withBuilder } from '../modules/builder/src/index.ts';
 import { PostgresBuilderStore } from '../modules/builder/src/store-postgres.ts';
@@ -41,7 +42,8 @@ type Term = { id: number; translationGroup: string };
 type Revision = { id: number; action: RevisionAction };
 type RevisionDetail = Revision & { snapshot: RevisionSnapshot };
 
-async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule(), injectStores = false } = {}) {
+async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule(), injectStores = false,
+  logger = false as CreateAppOptions['logger'] } = {}) {
   const { url, client } = await testSchema(t);
   const pool = postgres(url, {
     max: poolSize,
@@ -107,7 +109,7 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
   const { app } = await createApp({ ...siteConfig, modules }, {
     database: { db, close: () => pool.end({ timeout: 1 }) },
     adminDir: null,
-    logger: false,
+    logger,
     storage,
     mediaStore,
     env: { publicOrigin: origin, production: false, trustProxy: false, htmlCache: true },
@@ -486,6 +488,28 @@ test('restore rejects stale tokens and restores versioned terms and SEO in the w
   assert.equal(updatedHistory.statusCode, 200, updatedHistory.body);
   assert.deepEqual(updatedHistory.json<{ items: Revision[] }>().items.map(({ action }) => action), ['restore', 'update', 'publish', 'create']);
   assert.equal((await f.app.inject('/blog/versioned')).body, publicPost.html);
+});
+
+test('CMS migration and redirect logs share the HTTP request ID on real routes', postgresOnly, async (t) => {
+  const lines: string[] = [];
+  const cms = createCmsModule({ blocks: [defineBlock({
+    name: 'legacy-block', version: 4, label: 'Legacy', fields: [],
+    migrations: { 1: props => props, 2: props => props, 3: () => { throw new Error('PRIVATE_MIGRATION'); } },
+  })] });
+  const f = await setup(t, { legacy: true, cms, logger: { stream: { write: line => { lines.push(line); } } } });
+  assert.ok(f.legacyId);
+  await f.client`INSERT INTO redirects (from_path, to_path, entry_id) VALUES ('/private-source', '/private-target', ${f.legacyId})`;
+  lines.length = 0;
+  assert.equal((await f.app.inject('/old-page')).statusCode, 500);
+  assert.equal((await f.call('GET', `/entries/${f.legacyId}`)).statusCode, 500);
+  assert.equal((await f.app.inject('/private-source')).statusCode, 404);
+  assert.doesNotMatch(lines.join(''), /PRIVATE_MIGRATION|private-source|private-target|old-page/);
+  const records = lines.map(line => JSON.parse(line));
+  const ids = (event: string) => records.filter(item => item.event === event).map(item => item.requestId);
+  const completed = ids('request_completed');
+  assert.equal(new Set(completed).size, 3);
+  assert.deepEqual(ids('block_migration_failed'), completed.slice(0, 2));
+  assert.deepEqual(ids('cms_redirect_rejected'), completed.slice(2));
 });
 
 test('migrations preserve a published page and subsequent edits retain its unknown block', postgresOnly, async (t) => {

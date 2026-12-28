@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ApiError, type PublicModuleContext } from '../../../packages/module-kit/src/index.ts';
+import { requestLogFields } from '../../../packages/module-kit/src/logging.ts';
 import { escapeHtml, type RenderResult } from '../../../packages/theme-kit/src/index.ts';
 import { EMAIL_MAX_LENGTH, SITE_AUTH_TEMPLATE } from './auth-contract.ts';
 import { SITE_AUTH_BODY_LIMIT, loginBody, registerBody, siteCookieOptions } from './http.ts';
@@ -104,7 +105,7 @@ export function registerSiteUsersPublic(
       const statusCode = (error as { statusCode?: unknown } | null)?.statusCode;
       const status = error instanceof ApiError ? error.status
         : typeof statusCode === 'number' && statusCode >= 400 && statusCode <= 499 ? statusCode : 500;
-      if (status >= 500) request.log.error({ event: 'site_users_form_failed', requestId: request.id, status });
+      if (status >= 500) request.log.error(requestLogFields(request, 'site_users_form_failed', { status }));
       const notice = status >= 500 ? copy.unavailable : status === 413 ? copy.tooLarge : copy.rejected;
       return sendHtml(reply, locale, renderAccountFallback({
         title: copy.errorTitle,

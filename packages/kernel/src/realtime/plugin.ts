@@ -1,6 +1,7 @@
 import websocket from '@fastify/websocket';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ApiError } from '../../../module-kit/src/index.ts';
+import { requestLogFields } from '../../../module-kit/src/logging.ts';
 import { MAX_MESSAGE_BYTES, type RealtimeSubscriptions } from './subscriptions.ts';
 
 const PATH = '/_site/realtime';
@@ -56,7 +57,7 @@ export async function registerRealtimeAdapter(app: FastifyInstance, subscription
     errorHandler(error, socket, request) {
       // Не доверяем сообщению исключения: оно может содержать входные данные.
       const code = (error as NodeJS.ErrnoException).code;
-      request.log.warn({ oversized: code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH' }, 'realtime socket failed');
+      request.log.warn(requestLogFields(request, 'realtime_socket_failed', { oversized: code === 'WS_ERR_UNSUPPORTED_MESSAGE_LENGTH' }));
       if (socket.readyState === socket.OPEN) socket.close(1011);
     },
     preClose(done) {

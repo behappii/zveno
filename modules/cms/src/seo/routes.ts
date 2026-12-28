@@ -1,4 +1,5 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
+import { requestLogFields } from '../../../../packages/module-kit/src/logging.ts';
 import type { createSeoFeeds } from './feeds.ts';
 
 export function registerSeoRoutes(
@@ -11,8 +12,8 @@ export function registerSeoRoutes(
       const xml = await fn();
       if (xml === null) return reply.callNotFound();
       return reply.header('cache-control', 'no-store').type(type).send(xml);
-    } catch (error) {
-      app.log.error(error, 'SEO feed generation failed');
+    } catch {
+      reply.log.error(requestLogFields(reply.request, 'seo_feed_failed', { status: 503 }));
       return reply.code(503).send('Feed unavailable');
     }
   };
