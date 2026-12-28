@@ -13,6 +13,13 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).default(1),
   perPage: z.coerce.number().int().min(1).max(100).default(24),
 });
+const maxPreviewIds = 100;
+const previewId = z.string().regex(/^[1-9]\d{0,9}$/).transform(Number).pipe(z.number().max(MAX_DB_INTEGER));
+const previewsQuery = z.strictObject({
+  ids: z.string()
+    .transform((ids) => ids.split(',', maxPreviewIds + 1))
+    .pipe(z.array(previewId).min(1).max(maxPreviewIds)),
+});
 const altBody = z.object({ alt: z.record(z.string(), z.string()) }).strict();
 
 type Failure = { name: string; message: string; tooLarge: boolean };
@@ -110,6 +117,10 @@ export async function registerMediaRoutes(
 
     routes.get('/', { schema: { querystring: listQuery } }, async (request) => {
       return service.list(request.query);
+    });
+
+    routes.get('/previews', { schema: { querystring: previewsQuery } }, async (request) => {
+      return service.previews(request.query.ids);
     });
 
     routes.get('/:id', { schema: { params: idParams } }, async (request) => {

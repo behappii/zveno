@@ -131,6 +131,7 @@ test('the legacy site reads its content and files after reopening', postgresOnly
 
 async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule(), injectStores = false,
   logger = false as CreateAppOptions['logger'], archiveMode = undefined as 'paged' | undefined,
+  logQuery = undefined as ((query: string) => void) | undefined,
   settingsStore = undefined as CreateAppOptions['settingsStore'],
   supports = undefined as NonNullable<CreateAppOptions['public']>['supports'],
   requestTokenSecret = undefined as string | undefined, extraRoles = [] as Role[] } = {}) {
@@ -139,7 +140,7 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
     max: poolSize,
     connection: { lock_timeout: 2000, idle_in_transaction_session_timeout: 4000 },
   });
-  const db = drizzle(pool, { schema: tables });
+  const db = drizzle(pool, { schema: tables, logger: logQuery && { logQuery } });
   const mediaStore = new PostgresMediaStore(db);
   const usageLookups: string[] = [];
   class CustomEntries extends PostgresEntryStore {
@@ -372,6 +373,47 @@ test('CMS localized settings backfill retries after invalid legacy data is corre
   assert.deepEqual(original, legacy);
   assert.deepEqual(english, translated);
   assert.deepEqual({ locale: russian.locale, value: russian.value }, { locale: 'ru', value: legacyValue.value });
+});
+
+test('photo previews read media once without scanning revisions and deletion still checks history', postgresOnly, async (t) => {
+  const queries: string[] = [];
+  const f = await setup(t, { poolSize: 1, injectStores: true, logQuery: sql => queries.push(sql) });
+  const { id } = await f.uploadImage();
+  const entry = await f.post({
+    slug: 'photos', title: 'Photos',
+    blocks: [{ type: 'image', version: 2, props: { image: { mediaId: id } } }],
+  });
+  await f.write<Entry>('PATCH', `/entries/${entry.id}`, { blocks: [], expectedUpdatedAt: entry.updatedAt });
+  const ids = [id];
+  for (let i = 1; i <= 20; i++) {
+    const name = `photo-${i}.png`;
+    const image = await f.mediaStore.insert({
+      key: name, originalName: name, mime: 'image/png', size: 10, width: 20, height: 30,
+      alt: { ru: name }, variants: [], uploadedBy: null,
+    });
+    ids.push(image.id);
+  }
+  const deleting = ids.pop()!;
+  await f.mediaStore.reserveRemoval(deleting, async () => {});
+
+  for (const requested of [[id], ids, [...ids, id, deleting, deleting + 1]]) {
+    queries.length = 0;
+    const response = await f.app.inject({ url: `/api/media/previews?ids=${requested.join(',')}`, headers: f.editor });
+    assert.equal(response.statusCode, 200, response.body);
+    const result = response.json<{ items: { id: number }[] }>().items;
+    assert.deepEqual(result.map(item => item.id).sort((a, b) => a - b), requested.length === 1 ? [id] : ids);
+    assert.equal(queries.filter(sql => /from "media"/i.test(sql)).length, 1);
+    assert.doesNotMatch(queries.join('\n'), /"entries"|"revisions"/);
+    assert.deepEqual(f.usageLookups, []);
+  }
+
+  const detail = await f.app.inject({ url: `/api/media/${id}`, headers: f.editor });
+  assert.equal(detail.statusCode, 200, detail.body);
+  assert.ok(detail.json<MediaView>().usage?.length);
+  assert.deepEqual(f.usageLookups.sort(), ['builder', 'cms']);
+  f.usageLookups.length = 0;
+  assert.equal((await f.removeImage(id)).statusCode, 409);
+  assert.deepEqual(f.usageLookups.sort(), ['builder', 'cms']);
 });
 
 test('explicit PostgreSQL stores share the removal transaction with a single connection', postgresOnly, async (t) => {

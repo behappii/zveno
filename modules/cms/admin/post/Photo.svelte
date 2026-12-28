@@ -1,17 +1,19 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, defaultAlt, type MediaItem } from '../../../../packages/admin/src/kit/index.ts';
+  import { defaultAlt } from '../../../../packages/admin/src/kit/index.ts';
   import { safeUrl } from '../../../../packages/theme-kit/src/index.ts';
   import type { StoredBlock } from '../lib/blocks.ts';
+  import type { PhotoPreview } from './photo-loader.ts';
 
-  let { block, locale, disabled, edit }: {
+  let { block, locale, disabled, loadPhoto, edit }: {
     block: StoredBlock;
     locale: () => string;
     disabled: () => boolean;
-    edit: (file?: MediaItem) => void;
+    loadPhoto: (id: number) => Promise<PhotoPreview | undefined>;
+    edit: (file?: PhotoPreview) => void;
   } = $props();
 
-  let file = $state.raw<MediaItem>();
+  let file = $state.raw<PhotoPreview>();
   let failed = $state(false);
   const fields = $derived(block.props);
   const image = $derived(fields.image as { mediaId: number; alt?: string } | undefined);
@@ -24,9 +26,14 @@
     return url && new URL(url, location.href).origin === location.origin ? url : '';
   });
   onMount(() => {
-    if (image) {
-      api.get<MediaItem>(`/api/media/${image.mediaId}`).then((item) => { file = item; }).catch(() => { failed = true; });
-    }
+    if (!image) return;
+    let active = true;
+    loadPhoto(image.mediaId).then(item => {
+      if (!active) return;
+      file = item;
+      failed = !item;
+    });
+    return () => { active = false; };
   });
 </script>
 

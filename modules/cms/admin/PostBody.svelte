@@ -1,9 +1,11 @@
 <script lang="ts">
   import { Editor, type NodeViewRenderer } from '@tiptap/core';
   import { mount, onMount, unmount } from 'svelte';
+  import { api } from '../../../packages/admin/src/kit/index.ts';
   import type { StoredBlock } from './lib/blocks.ts';
   import { isSafeRichTextHref } from './rich-text/editor.ts';
   import { postContent, postExtensions, readPost } from './post/document.ts';
+  import { createPhotoLoader, type PhotoPreview } from './post/photo-loader.ts';
   import Photo from './post/Photo.svelte';
   import PhotoDialog from './post/PhotoDialog.svelte';
   import Toolbar from './post/Toolbar.svelte';
@@ -24,11 +26,14 @@
   let photos = $state<PhotoDialog>();
   let links = $state<HTMLDialogElement>();
   let href = $state<HTMLInputElement>();
+  const loadPhoto = createPhotoLoader(ids =>
+    api.get<{ items: PhotoPreview[] }>(`/api/media/previews?ids=${ids.join(',')}`),
+  );
 
   const photoView: NodeViewRenderer = ({ node, getPos }) => {
     const dom = document.createElement('div');
     const photo = mount(Photo, { target: dom, props: {
-      block: node.attrs.block, locale: () => locale, disabled: () => disabled,
+      block: node.attrs.block, locale: () => locale, disabled: () => disabled, loadPhoto,
       edit: (file) => {
         const pos = getPos();
         if (pos !== undefined && !disabled) photos?.open(node.attrs.block, pos, file);

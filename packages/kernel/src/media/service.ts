@@ -50,6 +50,12 @@ export function createMediaService(deps: {
     ...(usage ? { usage } : {}),
   });
 
+  const variantPreview = ({ format, width, key }: MediaVariant) => ({
+    format,
+    width,
+    url: storage.publicUrl(key),
+  });
+
   const allKeys = (record: MediaRecord) => [record.key, ...record.variants.map((variant) => variant.key)];
 
   async function deleteKeys(keys: readonly string[]) {
@@ -105,6 +111,18 @@ export function createMediaService(deps: {
   async function list(query: MediaListQuery) {
     const { items, total } = await store.list(query);
     return { items: items.map((item) => view(item)), total, page: query.page, perPage: query.perPage, locales };
+  }
+
+  async function previews(ids: readonly number[]) {
+    const records = await store.findMany([...new Set(ids)]);
+    const items = records.map((record) => ({
+      id: record.id,
+      url: storage.publicUrl(record.key),
+      originalName: record.originalName,
+      alt: record.alt,
+      variants: record.variants.map(variantPreview),
+    }));
+    return { items };
   }
 
   async function get(id: number, actor?: Actor) {
@@ -178,11 +196,7 @@ export function createMediaService(deps: {
           height: record.height,
           mime: record.mime,
           alt: record.alt,
-          variants: record.variants.map((variant) => ({
-            format: variant.format,
-            width: variant.width,
-            url: storage.publicUrl(variant.key),
-          })),
+          variants: record.variants.map(variantPreview),
         });
       }
       return result;
@@ -212,7 +226,7 @@ export function createMediaService(deps: {
     },
   };
 
-  return { upload, list, get, updateAlt, remove, services };
+  return { upload, list, previews, get, updateAlt, remove, services };
 }
 
 export type MediaService = ReturnType<typeof createMediaService>;

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 import type { CreateAppOptions } from '../packages/kernel/src/index.ts';
-import { defineModule, type ModuleContext } from '../packages/module-kit/src/index.ts';
+import { defineModule, MAX_DB_INTEGER, type ModuleContext } from '../packages/module-kit/src/index.ts';
 import type { Storage } from '../packages/kernel/src/storage/storage.ts';
 import { createTestApp, origin } from './helpers/app.ts';
 import { jpeg, png, svg } from './helpers/images.ts';
@@ -234,6 +234,119 @@ test('GET /api/media/:id includes usage', async () => {
   assert.equal(used.usage.length, 1);
   const free = (await app.inject({ method: 'GET', url: `/api/media/${created[1]!.id}`, headers: author.headers })).json();
   assert.deepEqual(free.usage, []);
+});
+
+test('media previews require a session and validate the bounded list of ids', async (t) => {
+  const { app, login, mediaStore } = await setup();
+  t.after(() => app.close());
+  const selections: number[][] = [];
+  const findMany = mediaStore.findMany.bind(mediaStore);
+  mediaStore.findMany = (ids) => {
+    selections.push([...ids]);
+    return findMany(ids);
+  };
+  const anonymous = await app.inject('/api/media/previews?ids=bad');
+  assert.equal(anonymous.statusCode, 401, anonymous.body);
+  assert.equal(anonymous.json().error.code, 'unauthenticated');
+
+  const author = await login('author@zveno.local');
+  const headers = { cookie: author.headers.cookie };
+  for (const query of [
+    '', '?ids=', '?ids=1,', '?ids=,1', '?ids=1,,2', '?ids=0', '?ids=-1',
+    '?ids=1.5', '?ids=1e2', '?ids=0x1', '?ids=%2B1', '?ids=%201',
+    '?ids=1%0A', '?ids=1,01', '?ids=1&ids=2', '?ids[]=1', '?ids=1&extra=2',
+    `?ids=${MAX_DB_INTEGER + 1}`, '?ids=9007199254740993',
+    `?ids=${Array(101).fill(1).join(',')}`,
+  ]) {
+    const response = await app.inject({ url: `/api/media/previews${query}`, headers });
+    assert.equal(response.statusCode, 400, `${query}: ${response.body}`);
+    assert.equal(response.json().error.code, 'validation_failed', query);
+  }
+  assert.deepEqual(selections, []);
+
+  const limit = [...Array.from({ length: 99 }, (_, index) => index + 1), MAX_DB_INTEGER];
+  const response = await app.inject({ url: `/api/media/previews?ids=${limit.join(',')}`, headers });
+  assert.equal(response.statusCode, 200, response.body);
+  assert.deepEqual(response.json(), { items: [] });
+  assert.deepEqual(selections, [limit]);
+});
+
+test('media previews fetch available metadata once per batch without resolving usages', async (t) => {
+  const { app, login, mediaStore } = await createTestApp({
+    modules: [defineModule({
+      name: 'probe',
+      version: '1.0.0',
+      async mediaUsage() { assert.fail('preview must not load usages'); },
+    })],
+    wrapStorage: (storage) => ({
+      put: storage.put.bind(storage),
+      get: async () => assert.fail('preview must not read storage objects'),
+      delete: storage.delete.bind(storage),
+      publicUrl: storage.publicUrl.bind(storage),
+    }),
+  });
+  t.after(() => app.close());
+  const author = await login('author@zveno.local');
+  for (let index = 1; index <= 21; index++) {
+    await mediaStore.insert({
+      key: `sample-${index}/original.png`,
+      originalName: `photo-${index}.png`,
+      mime: 'image/png',
+      width: 1000,
+      height: 800,
+      size: 1024,
+      alt: { ru: `Фото ${index}` },
+      variants: [{ format: 'webp', width: 320, height: 256, key: `sample-${index}/w320.webp`, size: 512 }],
+      uploadedBy: author.user.id + 1,
+    });
+  }
+  await mediaStore.reserveRemoval(21, async () => {});
+
+  const selections: number[][] = [];
+  const findMany = mediaStore.findMany.bind(mediaStore);
+  mediaStore.findMany = (ids) => {
+    selections.push([...ids]);
+    return findMany(ids);
+  };
+  mediaStore.findById = async () => assert.fail('preview must use batch selection');
+
+  const ids = Array.from({ length: 20 }, (_, index) => index + 1);
+  const items = ids.map((id) => ({
+    id,
+    url: `/media/sample-${id}/original.png`,
+    originalName: `photo-${id}.png`,
+    alt: { ru: `Фото ${id}` },
+    variants: [{ format: 'webp', width: 320, url: `/media/sample-${id}/w320.webp` }],
+  }));
+  const read = (selection: number[]) =>
+    app.inject({ url: `/api/media/previews?ids=${selection.join(',')}`, headers: author.headers });
+  const single = await read([1]);
+  assert.equal(single.statusCode, 200, single.body);
+  assert.deepEqual(single.json(), { items: items.slice(0, 1) });
+  const batch = await read(ids);
+  assert.equal(batch.statusCode, 200, batch.body);
+  assert.deepEqual(batch.json(), { items });
+  const repeated = await read([1, 21, 999, 1, 999, 21]);
+  assert.equal(repeated.statusCode, 200, repeated.body);
+  assert.deepEqual(repeated.json(), { items: items.slice(0, 1) });
+  assert.deepEqual(selections, [[1], ids, [1, 21, 999]]);
+});
+
+test('media previews report a store failure and retry the same selection', async (t) => {
+  const { app, login, mediaStore } = await setup();
+  t.after(() => app.close());
+  const author = await login('author@zveno.local');
+  const findMany = mediaStore.findMany.bind(mediaStore);
+  mediaStore.findMany = async () => { throw new Error('PRIVATE_MEDIA_STORE_ERROR'); };
+  const read = () => app.inject({ url: '/api/media/previews?ids=1', headers: author.headers });
+  const failed = await read();
+  assert.equal(failed.statusCode, 500, failed.body);
+  assert.equal(failed.json().error.code, 'internal_error');
+  assert.doesNotMatch(failed.body, /PRIVATE_MEDIA_STORE_ERROR/);
+  mediaStore.findMany = findMany;
+  const retried = await read();
+  assert.equal(retried.statusCode, 200, retried.body);
+  assert.deepEqual(retried.json(), { items: [] });
 });
 
 test('context.media resolves and checks existence', async () => {

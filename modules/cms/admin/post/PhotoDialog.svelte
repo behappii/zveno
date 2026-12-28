@@ -3,18 +3,19 @@
   import { defaultAlt, MediaPicker, thumbnailUrl, type MediaItem } from '../../../../packages/admin/src/kit/index.ts';
   import type { StoredBlock } from '../lib/blocks.ts';
   import { insertPhoto } from './document.ts';
+  import type { PhotoPreview } from './photo-loader.ts';
 
   let { editor, locale }: { editor: Editor; locale: string } = $props();
   let dialog: HTMLDialogElement;
   let picker = $state(false);
-  let file = $state.raw<MediaItem>();
+  let file = $state.raw<PhotoPreview>();
   let position = $state<number>();
   let original = $state.raw<StoredBlock>();
   let alt = $state('');
   let caption = $state('');
   const image = $derived(original?.props.image as { mediaId: number; alt?: string } | undefined);
 
-  export function open(block?: StoredBlock, pos?: number, item?: MediaItem) {
+  export function open(block?: StoredBlock, pos?: number, item?: PhotoPreview) {
     original = block;
     position = pos;
     file = item;
