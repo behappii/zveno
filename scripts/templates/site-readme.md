@@ -5,7 +5,7 @@
 ## Quick start
 
 Set the site name and enabled modules in [site.config.ts](../../site.config.ts).
-Set locales in [cms.config.ts](../../cms.config.ts). The [CMS configuration](../../modules/cms/src/config.ts)
+Set locales in [site.locales.ts](../../site.locales.ts). The [CMS configuration](../../modules/cms/src/config.ts)
 defines pages, posts, categories and tags.
 
 ### Local development

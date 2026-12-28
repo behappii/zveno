@@ -200,6 +200,8 @@ export type AdminDefinition = {
 export type MediaUsage = { label: string; href?: string };
 export type MediaUsageScope = { db: unknown; sourceDb?: unknown };
 
+export type TransferValue = null | boolean | number | string | readonly TransferValue[] | { readonly [key: string]: TransferValue };
+
 export type ModuleDefinition = {
   name: string;
   version: string;
@@ -209,6 +211,8 @@ export type ModuleDefinition = {
   islands?: Readonly<Record<string, string>>; // Локальные имена и абсолютные пути к .svelte
   migrations?: readonly Migration[];
   maintenance?: ModuleMaintenance;
+  /** Stable, non-secret JSON describing this module's site-specific data model for buildId. */
+  transferConfig?: { readonly [key: string]: TransferValue };
   register?: (
     app: FastifyInstance,
     context: ModuleContext,

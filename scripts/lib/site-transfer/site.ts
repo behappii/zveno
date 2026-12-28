@@ -1,26 +1,44 @@
 import { createHash } from 'node:crypto';
+import { readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { contentTypes, taxonomies } from '../../../cms.config.ts';
+import type { ModuleDefinition, SiteConfig } from '../../../packages/module-kit/src/index.ts';
 import { ModuleRegistry } from '../../../packages/module-kit/src/registry.ts';
-import { siteConfig } from '../../../site.config.ts';
 import { measureFile, openReadStream } from './files.ts';
 import type { Manifest } from './manifest.ts';
 
-const root = new URL('../../../', import.meta.url);
+const projectRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
-export async function inspectBuild() {
-  const registry = new ModuleRegistry(siteConfig.modules);
-  const migrations = [...siteConfig.coreMigrations, ...registry.modules.flatMap((module) => module.migrations ?? [])];
+function moduleConfig({ name, transferConfig }: ModuleDefinition) {
+  if (transferConfig === undefined) return [];
+  // Never silently drop functions or replace non-finite numbers with null.
+  try {
+    const data = JSON.parse(JSON.stringify(transferConfig));
+    if (isDeepStrictEqual(transferConfig, data)) return [{ name, data }];
+  } catch {
+    // Keep diagnostics independent of the configuration values.
+  }
+  throw new Error(`Invalid transfer configuration for module ${name}.`);
+}
+
+export async function inspectBuild(site?: SiteConfig, root = projectRoot) {
+  const siteConfig = site ?? (await import('../../../site.config.ts')).siteConfig;
+  const { modules } = new ModuleRegistry(siteConfig.modules);
+  const migrations = [...siteConfig.coreMigrations, ...modules.flatMap((module) => module.migrations ?? [])];
   const config = {
-    modules: registry.modules.map(({ name, version }) => ({ name, version })),
+    modules: modules.map(({ name, version }) => ({ name, version })),
     locales: [...siteConfig.locales],
     defaultLocale: siteConfig.defaultLocale,
   };
   const hash = createHash('sha256');
-  hash.update(JSON.stringify([1, config, contentTypes, taxonomies]) + '\n');
-  for (const file of ['bun.lock', 'site.config.ts', 'cms.config.ts']) {
-    const { sha256 } = await measureFile(await openReadStream(fileURLToPath(new URL(file, root))));
+  hash.update(JSON.stringify([1, config, siteConfig.name, modules.flatMap(moduleConfig)]) + '\n');
+  // Legacy module config files still contribute to v1 when present. Read bytes only.
+  const available = new Set(await readdir(root));
+  const optional = ['site.locales.ts', ...modules.map(module => `${module.name}.config.ts`)];
+  const files = new Set(['bun.lock', 'site.config.ts', ...optional.filter(file => available.has(file))]);
+  for (const file of files) {
+    const { sha256 } = await measureFile(await openReadStream(join(root, file)));
     hash.update(JSON.stringify([file, sha256]) + '\n');
   }
   for (const migration of migrations) {

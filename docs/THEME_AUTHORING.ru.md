@@ -157,7 +157,7 @@ CMS выводит по 20 карточек, начиная с последни�
 - `locale`, `site.locales` и `site.defaultLocale` приходят от сайта. У основного языка адрес без префикса, у остальных адрес начинается с `/<locale>/`. Для переключателя используйте готовые `translations[].href`. При отсутствии перевода CMS возвращает 404 для его URL. Тексты интерфейса самой темы можно хранить в словаре, как в Plain.
 - `assetBase` содержит `/themes/<name>/<version>/assets`. Подключайте файлы темы через него, например ``href={`${assetBase}/plain.css`}`` в Svelte.
 
-Шаблоны работают с этим контрактом `theme-kit`. Запросы к PostgreSQL, Drizzle и внутренние API ядра оставьте модулям. Рендерите rich-text общим компонентом `RichText` из JSON-дерева. Для адресов используйте `safeUrl` или `safeLinkUrl` для ссылок в тексте. [Типы и функции `theme-kit`](../packages/theme-kit/src/index.ts) · [Каркас Plain](../packages/theme-plain/src/Theme.svelte) · [Конфигурация локалей](../cms.config.ts)
+Шаблоны работают с этим контрактом `theme-kit`. Запросы к PostgreSQL, Drizzle и внутренние API ядра оставьте модулям. Рендерите rich-text общим компонентом `RichText` из JSON-дерева. Для адресов используйте `safeUrl` или `safeLinkUrl` для ссылок в тексте. [Типы и функции `theme-kit`](../packages/theme-kit/src/index.ts) · [Каркас Plain](../packages/theme-plain/src/Theme.svelte) · [Конфигурация локалей](../site.locales.ts)
 
 ### Дизайн, ресурсы и CSP
 

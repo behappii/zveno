@@ -8,6 +8,7 @@
 !bunfig.toml
 !cms.config.ts
 !site.config.ts
+!site.locales.ts
 !svelte.config.js
 !tsconfig.json
 !tsconfig.svelte.json

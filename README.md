@@ -28,7 +28,7 @@ cd zveno
 ```
 
 Set the site name and enabled modules in [site.config.ts](site.config.ts).
-Set locales in [cms.config.ts](cms.config.ts). The [CMS configuration](modules/cms/src/config.ts)
+Set locales in [site.locales.ts](site.locales.ts). The [CMS configuration](modules/cms/src/config.ts)
 defines content types and taxonomies.
 
 ### Local development
@@ -159,7 +159,13 @@ The blog lives at `/blog`, with posts at `/blog/:slug`, term archives at
 English URLs use the `/en/` prefix, including `/en/rss.xml`. The sitemap index
 at `/sitemap.xml` links to `/sitemap-ru.xml`, `/sitemap-en.xml` and any additional
 parts. For a single-language site, keep
-`export const locales = [defaultLocale] as const;` in `cms.config.ts`.
+`export const locales = [defaultLocale] as const;` in `site.locales.ts`.
+When upgrading, move your existing `defaultLocale` and `locales` values
+from the previous `cms.config.ts` to [site.locales.ts](site.locales.ts).
+Preserve the order and default language to keep URLs stable. The compatibility
+file [cms.config.ts](cms.config.ts) still exports the locales and CMS schemas.
+Repeated seeding preserves saved site names and taglines.
+
 When upgrading, check contact form consent for every enabled language, rebuild
 assets, run `bun run cms migrate` and restart the server. For more about the CMS
 editors, see the [builder guide in Russian](docs/page-builder.ru.md).

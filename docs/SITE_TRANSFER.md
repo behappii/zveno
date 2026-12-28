@@ -37,6 +37,19 @@ the server on the destination before importing. Disk directories may be absent
 or contain only the standard empty `.gitkeep` file. Use separate, non-overlapping
 paths for data and backups.
 
+Version 1 bundles require an exact `buildId` match. Keep the original build
+and configuration before upgrading. Restore an older bundle with the build
+that created it, upgrade the restored installation and export again.
+Never edit the manifest's `buildId` by hand.
+
+The ID covers the site name, locales, module versions, each module's
+`transferConfig`, `bun.lock`, `site.config.ts` and SQL migrations. It also
+covers `site.locales.ts` and active modules' `<module>.config.ts` files
+when present in the project root. The CMS contributes the active content
+types and taxonomies. For custom modules, supply stable JSON data without
+secrets. The manifest contains the resulting hash. Configure database and
+storage connections separately.
+
 Set the new `PUBLIC_ORIGIN`, PostgreSQL credentials, `REQUEST_TOKEN_SECRET`
 and storage settings on the destination. For S3, set `MEDIA_PUBLIC_URL` for
 the new bucket and grant the operator permission to list the bucket and write

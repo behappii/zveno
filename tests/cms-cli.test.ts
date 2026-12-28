@@ -57,7 +57,7 @@ test('create-site builds an independent source tree at a relative path with spac
   const created = cli(root, ['create-site', 'new site']);
   assert.equal(created.status, 0, created.output);
   for (const required of [
-    '.bun-version', '.env.example', 'bun.lock', 'site.config.ts', 'cms.config.ts', 'README.md',
+    '.bun-version', '.env.example', 'bun.lock', 'site.config.ts', 'site.locales.ts', 'cms.config.ts', 'README.md',
     'tsconfig.svelte.json', 'scripts/cms.mjs', 'packages/db/migrations/0000_core.sql',
     'LICENSE', 'TRADEMARKS.md', 'THIRD_PARTY_NOTICES', 'design/fonts/OFL.txt',
     'modules/cms/migrations/0000_content.sql', 'design/system/tokens.css', 'docs/DEPLOYMENT.md',
@@ -114,6 +114,54 @@ test('create-site builds an independent source tree at a relative path with spac
   const repeat = cli(root, ['create-site', 'new site']);
   assert.equal(repeat.status, 1, repeat.output);
   assert.equal(await readFile(join(target, 'uploads/private.txt'), 'utf8'), 'private upload');
+});
+
+test('a generated site reads its configured locales without the CMS compatibility file', async (t) => {
+  const root = await workspace(t);
+  const result = cli(root, ['create-site', 'project']);
+  assert.equal(result.status, 0, result.output);
+  const project = join(root, 'project');
+  await symlink(join(source, 'node_modules'), join(project, 'node_modules'));
+  await writeFile(join(project, 'site.locales.ts'), `
+    export const defaultLocale = 'fr';
+    export const locales = [defaultLocale, 'de'] as const;
+  `);
+  await rm(join(project, 'cms.config.ts'));
+
+  const config = cli(project, [`
+    import { siteConfig } from './site.config.ts';
+    import { inspectBuild } from './scripts/lib/site-transfer/site.ts';
+    const { defaultLocale, locales } = siteConfig;
+    const { metadata } = await inspectBuild();
+    console.log(JSON.stringify({ defaultLocale, locales, transferLocales: metadata.locales }));
+  `], '--eval');
+  assert.equal(config.status, 0, config.output);
+  assert.deepEqual(JSON.parse(config.output), { defaultLocale: 'fr', locales: ['fr', 'de'], transferLocales: ['fr', 'de'] });
+  const second = cli(root, ['create-site', 'second'], join(project, 'scripts/cms.mjs'));
+  assert.equal(second.status, 0, second.output);
+  await access(join(root, 'second/site.locales.ts'));
+  await assert.rejects(access(join(root, 'second/cms.config.ts')), { code: 'ENOENT' });
+  const dockerfile = await readFile(join(project, 'Dockerfile'), 'utf8');
+  assert.doesNotMatch(dockerfile, /^COPY .*\bcms\.config\.ts\b/m);
+});
+
+test('cms.config preserves the locale, content type, taxonomy and schema exports', async () => {
+  const legacy = await import('../cms.config.ts');
+  const config = await import('../site.locales.ts');
+  const cms = await import('../modules/cms/src/config.ts');
+  assert.equal(legacy.defaultLocale, config.defaultLocale);
+  assert.equal(legacy.locales, config.locales);
+  assert.equal(legacy.contentTypes, cms.contentTypes);
+  assert.equal(legacy.taxonomies, cms.taxonomies);
+  assert.deepEqual(Object.keys(legacy.contentSchemas), ['page', 'post']);
+  assert.equal(legacy.contentSchemas.page.safeParse({ subtitle: 'Intro' }).success, true);
+
+  const entry = {
+    type: 'page', locale: config.defaultLocale, translationGroup: '2dd80740-d983-4187-8fa0-7c70869809dc',
+    slug: 'example', status: 'draft', title: 'Example', data: {}, blocks: [],
+  };
+  assert.equal(legacy.entrySeedSchema.safeParse(entry).success, true);
+  assert.equal(legacy.entrySeedSchema.safeParse({ ...entry, locale: 'xx' }).success, false);
 });
 
 test('create-site keeps an existing file and cleans up after an incomplete source tree', async (t) => {

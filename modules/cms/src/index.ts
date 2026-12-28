@@ -43,10 +43,11 @@ export type CmsModuleOptions = {
 
 export function createCmsModule(options: CmsModuleOptions = {}) {
   const extension = options.entryExtension ?? editorial;
+  const contentTypes: CmsContentProfile['types'] = [...pageTypes, ...extension.contentTypes];
   const profileFor = ({ locales, defaultLocale }: SiteContext): CmsContentProfile => ({
     locales,
     defaultLocale,
-    types: [...pageTypes, ...extension.contentTypes],
+    types: contentTypes,
     taxonomies: extension.taxonomies,
     advancedSeo: true,
   });
@@ -82,6 +83,13 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
     name: 'cms',
     version: '0.1.0',
     maintenance: createCmsMaintenance(profileFor),
+    transferConfig: {
+      contentTypes: contentTypes.map(type => ({
+        ...type,
+        fields: type.fields.map(({ required, ...field }) => required === undefined ? field : { ...field, required }),
+      })),
+      taxonomies: extension.taxonomies,
+    },
     schema: { entries, terms, revisions, entryTerms, redirects, entrySearch, formSubmissions, formSubmissionNonces },
     migrations: [
       {

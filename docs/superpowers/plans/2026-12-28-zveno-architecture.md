@@ -220,12 +220,18 @@ Git-репозиториев и новые привилегии для уста�
   `bun run test:cms-db` (39) и
   `bun test --isolate tests/cms-cli.test.ts tests/package-boundaries.test.ts tests/module-maintenance.test.ts`.
   Все 58 пропусков проверены отдельными прогонами PostgreSQL, S3 и Compose.
-- [ ] Отделить общие локали от `cms.config.ts`. Сохранить экспорт для старых
+- [x] Отделить общие локали от `cms.config.ts`. Сохранить экспорт для старых
   сайтов через адаптер в их конфигурации. Первичную конфигурацию из кода
   и сохранённые в БД настройки не перезаписывать при повторном запуске.
   В `scripts/lib/site-transfer/site.ts` выделить вклад модуля в описание
   состава сайта, сохранить проверку старого `buildId` по правилам X7.
-- [ ] Проверить `bun run test:cms-db`, `bun test --isolate tests/cms-cli.test.ts tests/package-boundaries.test.ts`
+  [Общие локали](../../../site.locales.ts) используются напрямую. Старый
+  `cms.config.ts` сохраняет экспорты. Вклад активных модулей в `buildId`
+  проверяется в `tests/transfer-build.test.ts`. В репетиции с PostgreSQL 17
+  новая сборка отклонила старый архив v1. [Восстановление на исходной сборке](../../SITE_TRANSFER.ru.md#подготовка-переноса),
+  обновление и второй перенос завершились с совпадением данных семи таблиц
+  и содержимого файла медиатеки.
+- [x] Проверить `bun run test:cms-db`, `bun test --isolate tests/cms-cli.test.ts tests/package-boundaries.test.ts`
   и отсутствие импорта CMS из общего обработчика. Временный откат —
   старые точки входа через адаптер без повтора заданий.
 

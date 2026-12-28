@@ -230,7 +230,7 @@ Keep templates within the `theme-kit` contract. Leave PostgreSQL queries,
 Drizzle and internal core APIs to modules. Render JSON rich text with
 `RichText`. Use `safeUrl` for URLs and `safeLinkUrl` for text links.
 See [theme-kit](../packages/theme-kit/src/index.ts), [Plain's layout](../packages/theme-plain/src/Theme.svelte)
-and [locale configuration](../cms.config.ts).
+and [locale configuration](../site.locales.ts).
 
 ### Design, assets and CSP
 

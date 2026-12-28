@@ -30,7 +30,7 @@ cd zveno
 ```
 
 Укажите название сайта и подключённые модули в [site.config.ts](site.config.ts),
-языки в [cms.config.ts](cms.config.ts). Типы контента и таксономии определены
+языки в [site.locales.ts](site.locales.ts). Типы контента и таксономии определены
 в [конфигурации модуля CMS](modules/cms/src/config.ts).
 
 ### Локальная разработка
@@ -184,7 +184,13 @@ docker compose --env-file .env up -d --wait postgres
 По умолчанию доступны русский и английский языки. Английские адреса начинаются
 с `/en/`, например `/en/blog` и `/en/rss.xml`. Карта на английском доступна
 по адресу `/sitemap-en.xml`. Для одноязычного сайта оставьте
-`export const locales = [defaultLocale] as const;` в `cms.config.ts`.
+`export const locales = [defaultLocale] as const;` в `site.locales.ts`.
+При обновлении перенесите свои значения `defaultLocale` и `locales` из
+старого `cms.config.ts` в [site.locales.ts](site.locales.ts). Сохраните
+порядок языков и основной язык, чтобы не изменились адреса. Совместимый
+[cms.config.ts](cms.config.ts) продолжает экспортировать локали и схемы CMS.
+Сохранённые в БД названия и описания сайта при повторном заполнении остаются.
+
 Если включена контактная форма, перед запуском укажите согласие для каждого языка.
 
 При обновлении существующего сайта сохраните его настройки, выполните сборку

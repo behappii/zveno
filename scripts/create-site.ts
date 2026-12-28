@@ -5,10 +5,11 @@ import { fileURLToPath } from 'node:url';
 const source = await realpath(fileURLToPath(new URL('../', import.meta.url)));
 const templateFiles = [
   '.bun-version', '.dockerignore', '.env.deploy.example', '.env.example', '.gitignore',
-  'Dockerfile', 'LICENSE', 'TRADEMARKS.md', 'TRADEMARKS.ru.md', 'THIRD_PARTY_NOTICES', 'bun.lock', 'bunfig.toml', 'cms.config.ts',
-  'compose.deploy.yml', 'docker-compose.yml', 'package.json', 'site.config.ts',
+  'Dockerfile', 'LICENSE', 'TRADEMARKS.md', 'TRADEMARKS.ru.md', 'THIRD_PARTY_NOTICES', 'bun.lock', 'bunfig.toml',
+  'compose.deploy.yml', 'docker-compose.yml', 'package.json', 'site.config.ts', 'site.locales.ts',
   'svelte.config.js', 'tsconfig.json', 'tsconfig.svelte.json',
 ];
+if ((await readdir(source)).includes('cms.config.ts')) templateFiles.push('cms.config.ts');
 const sourceDirectories = ['design', 'examples', 'scripts', 'tests', 'types'];
 const workspaceDirectories = ['modules', 'packages'];
 const templateDirectories = [...sourceDirectories, ...workspaceDirectories];
