@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { DOMParser, type Document, type Element } from '@xmldom/xmldom';
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { sql } from 'drizzle-orm';
@@ -489,6 +490,136 @@ test('default CMS publishes posts, translations, category and tag archives with 
   assert.equal((await f.app.inject(`/en/category/${longSlug}/extra`)).statusCode, 404);
   const usedTerm = await f.call('DELETE', `/terms/${tag.id}`);
   assert.equal(usedTerm.statusCode, 409, usedTerm.body);
+});
+
+test('public sitemap and RSS reflect published snapshots through translation, republish, unpublish and delete', postgresOnly, async (t) => {
+  const f = await setup(t);
+  const sitemapNamespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
+  const linkNamespace = 'http://www.w3.org/1999/xhtml';
+  const readXml = async (path: string, type: string) => {
+    const response = await f.app.inject({ url: path, headers: { host: 'different.example.test' } });
+    assert.equal(response.statusCode, 200, `${path}: ${response.body}`);
+    assert.equal(response.headers['cache-control'], 'no-store', path);
+    assert.equal(response.headers['content-type'], `${type}; charset=utf-8`, path);
+    assert.ok(response.body.startsWith('<?xml version="1.0" encoding="UTF-8"?>'), path);
+    const xml = new DOMParser({ onError: (_level, message) => assert.fail(`${path}: ${message}`) })
+      .parseFromString(response.body, 'application/xml');
+    return { body: response.body, xml };
+  };
+  const content = (node: Document | Element, tag: string) =>
+    node.getElementsByTagName(tag).item(0)?.textContent;
+  const sitemap = async (locale: string) => {
+    const { xml, body } = await readXml(`/sitemap-${locale}.xml`, 'application/xml');
+    assert.equal(xml.documentElement?.localName, 'urlset');
+    assert.equal(xml.documentElement?.namespaceURI, sitemapNamespace);
+    const items = Array.from(xml.getElementsByTagNameNS(sitemapNamespace, 'url'), (node) => ({
+      loc: content(node, 'loc'),
+      lastmod: content(node, 'lastmod'),
+      alternates: Array.from(node.getElementsByTagNameNS(linkNamespace, 'link'), (link) => {
+        assert.equal(link.getAttribute('rel'), 'alternate');
+        return [link.getAttribute('hreflang'), link.getAttribute('href')];
+      }),
+    }));
+    return { body, items };
+  };
+  const rss = async (locale: string) => {
+    const prefix = locale === 'ru' ? '' : `/${locale}`;
+    const { xml, body } = await readXml(`${prefix}/rss.xml`, 'application/rss+xml');
+    assert.equal(xml.documentElement?.localName, 'rss');
+    assert.equal(xml.documentElement?.getAttribute('version'), '2.0');
+    assert.equal(content(xml, 'language'), locale);
+    assert.equal(content(xml, 'link'), `${origin}${prefix}/blog`);
+    const items = Array.from(xml.getElementsByTagName('item'), (node) => ({
+      title: content(node, 'title'), link: content(node, 'link'),
+      guid: content(node, 'guid'), pubDate: content(node, 'pubDate'),
+      description: content(node, 'description'),
+    }));
+    return { body, items };
+  };
+  const readFeeds = () => Promise.all([sitemap('ru'), sitemap('en'), rss('ru'), rss('en')]);
+  const { xml: index, body: indexBody } = await readXml('/sitemap.xml', 'application/xml');
+  assert.equal(index.documentElement?.localName, 'sitemapindex');
+  assert.equal(index.documentElement?.namespaceURI, sitemapNamespace);
+  assert.deepEqual(Array.from(index.getElementsByTagName('loc'), ({ textContent }) => textContent), [
+    `${origin}/sitemap-ru.xml`, `${origin}/sitemap-en.xml`,
+  ]);
+  for (const url of ['/sitemap-ru-2.xml', '/sitemap-en-1.xml', '/sitemap-en-x.xml', '/sitemap-de.xml']) {
+    assert.equal((await f.app.inject(url)).statusCode, 404, url);
+  }
+
+  const title = 'Новости & <детали>';
+  const excerpt = 'Кратко: "да" & \'нет\'';
+  const ru = await f.post({ slug: 'seo-original', title, data: { excerpt } });
+  const en = await f.write<Entry>('POST', `/entries/${ru.id}/translations`, { locale: 'en', slug: 'seo-english' });
+  for (const { items } of await readFeeds()) assert.deepEqual(items, []);
+
+  const ruPublished = await f.publish(ru);
+  const ruUrl = `${origin}/blog/seo-original`;
+  const enUrl = `${origin}/en/blog/seo-english`;
+  const ruItem = { loc: ruUrl, lastmod: ruPublished.updatedAt, alternates: [['ru', ruUrl]] };
+  const ruRssItem = {
+    title, description: excerpt, link: ruUrl,
+    guid: `urn:zveno:entry:${ru.id}`, pubDate: new Date(ruPublished.updatedAt).toUTCString(),
+  };
+  const [ruSitemap, enDraftSitemap, ruRss, enDraftRss] = await readFeeds();
+  assert.deepEqual(ruSitemap.items, [ruItem]);
+  assert.deepEqual(ruRss.items, [ruRssItem]);
+  assert.match(ruRss.body, /<title>Новости &amp; &lt;детали&gt;<\/title>/);
+  assert.deepEqual(enDraftSitemap.items, []);
+  assert.deepEqual(enDraftRss.items, []);
+
+  const enPublished = await f.publish(await f.write<Entry>('PATCH', `/entries/${en.id}`, {
+    expectedUpdatedAt: en.updatedAt, title: 'English release', data: { excerpt: 'English summary' },
+  }));
+  const withTranslation = await readFeeds();
+  const alternates = [['ru', ruUrl], ['en', enUrl]];
+  assert.deepEqual(withTranslation.map(({ items }) => items), [
+    [{ ...ruItem, alternates }],
+    [{ loc: enUrl, lastmod: enPublished.updatedAt, alternates }],
+    [ruRssItem],
+    [{
+      title: 'English release', description: 'English summary', link: enUrl,
+      guid: `urn:zveno:entry:${en.id}`, pubDate: new Date(enPublished.updatedAt).toUTCString(),
+    }],
+  ]);
+
+  const ruEdit = await f.write<Entry>('PATCH', `/entries/${ru.id}`, {
+    expectedUpdatedAt: ruPublished.updatedAt, slug: 'seo-revised', title: 'Новый заголовок', data: { excerpt: 'Новый анонс' },
+  });
+  const enEdit = await f.write<Entry>('PATCH', `/entries/${en.id}`, {
+    expectedUpdatedAt: enPublished.updatedAt, slug: 'seo-english-revised', seo: { noindex: true },
+  });
+  assert.deepEqual((await readFeeds()).map(({ body }) => body), withTranslation.map(({ body }) => body));
+
+  const ruRepublished = await f.publish(ruEdit);
+  const enRepublished = await f.publish(enEdit);
+  assert.notEqual(ruRepublished.updatedAt, ruPublished.updatedAt);
+  const revisedUrl = `${origin}/blog/seo-revised`;
+  const revisedSitemapItem = {
+    loc: revisedUrl, lastmod: ruRepublished.updatedAt, alternates: [['ru', revisedUrl]],
+  };
+  const revisedRssItem = { ...ruRssItem, link: revisedUrl, title: 'Новый заголовок', description: 'Новый анонс' };
+  assert.deepEqual((await readFeeds()).map(({ items }) => items), [[revisedSitemapItem], [], [revisedRssItem], []]);
+
+  const enIndexed = await f.publish(await f.write<Entry>('PATCH', `/entries/${en.id}`, {
+    expectedUpdatedAt: enRepublished.updatedAt, seo: { noindex: false },
+  }));
+  const revisedEnUrl = `${origin}/en/blog/seo-english-revised`;
+  const revisedAlternates = [['ru', revisedUrl], ['en', revisedEnUrl]];
+  const revisedEnSitemapItem = { loc: revisedEnUrl, lastmod: enIndexed.updatedAt, alternates: revisedAlternates };
+  const revisedEnRssItem = { ...withTranslation[3].items[0], link: revisedEnUrl };
+  assert.deepEqual((await readFeeds()).map(({ items }) => items), [
+    [{ ...revisedSitemapItem, alternates: revisedAlternates }], [revisedEnSitemapItem], [revisedRssItem], [revisedEnRssItem],
+  ]);
+
+  await f.write<Entry>('POST', `/entries/${ru.id}/unpublish`, { expectedUpdatedAt: ruRepublished.updatedAt }, 200);
+  assert.deepEqual((await readFeeds()).map(({ items }) => items), [
+    [], [{ ...revisedEnSitemapItem, alternates: [['en', revisedEnUrl]] }], [], [revisedEnRssItem],
+  ]);
+  const deleted = await f.call('DELETE', `/entries/${en.id}`);
+  assert.equal(deleted.statusCode, 204, deleted.body);
+  for (const { items } of await readFeeds()) assert.deepEqual(items, []);
+  assert.equal((await readXml('/sitemap.xml', 'application/xml')).body, indexBody);
 });
 
 test('archive and adjacent posts use published snapshots, PostgreSQL date precision, nulls and id ties', postgresOnly, async (t) => {

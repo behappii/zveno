@@ -184,6 +184,21 @@ Admin changes invalidate the running process's cache. After manual database
 edits, run `zveno_compose restart app`. To troubleshoot, set `HTML_CACHE=0`
 in `.env.deploy` and apply with `zveno_compose up -d --wait app`.
 
+## RSS and sitemaps
+
+RSS queries up to 50 of the latest indexable posts in the requested language.
+Both RSS and sitemaps keep the `Cache-Control: no-store` response header.
+
+Each CMS process caches the sitemap index and file boundaries for up to
+60 seconds. It keeps up to 16 MiB of sitemap file XML in total. For files
+that do not fit, the CMS queries the corresponding range of entries and their
+translations. This cache operates independently of `HTML_CACHE`.
+
+Publishing, unpublishing or deleting an entry in the CMS invalidates the cache
+in that process. Saving a draft leaves the sitemap unchanged. After manual
+database edits or writes from another process, wait for the cache to expire
+or run `zveno_compose restart app`.
+
 ## HTTPS and WebSocket
 
 This example uses Nginx on the same host. Put `map` and `server` in the

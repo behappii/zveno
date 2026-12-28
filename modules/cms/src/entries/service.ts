@@ -69,6 +69,7 @@ function conflict(field: string, message: string): ApiError {
 
 type EntryDependencies = {
   store: EntryStore;
+  onPublicationChange?: () => void;
   types: readonly ContentTypeDefinition[];
   taxonomies?: readonly TaxonomyDefinition[];
   preserveAdvancedSeo?: boolean;
@@ -358,7 +359,7 @@ export function createEntryOperations(deps: EntryDependencies) {
     },
 
     async publish(actor: Actor, id: number, input: { expectedUpdatedAt: string }) {
-      return store.mutate({ kind: 'publish', id, expectedUpdatedAt: input.expectedUpdatedAt }, async (store) => {
+      const result = await store.mutate({ kind: 'publish', id, expectedUpdatedAt: input.expectedUpdatedAt }, async (store) => {
         const load = (id: number) => loadInTransaction(id, store);
         const entry = await load(id);
         assertPublisher(actor);
@@ -374,10 +375,12 @@ export function createEntryOperations(deps: EntryDependencies) {
           publishedAt: entry.publishedAt ?? at,
         }, at), actor, 'publish');
       });
+      deps.onPublicationChange?.();
+      return result;
     },
 
     async unpublish(actor: Actor, id: number, input: { expectedUpdatedAt: string }) {
-      return store.mutate({ kind: 'unpublish', id, expectedUpdatedAt: input.expectedUpdatedAt }, async (store) => {
+      const result = await store.mutate({ kind: 'unpublish', id, expectedUpdatedAt: input.expectedUpdatedAt }, async (store) => {
         const load = (id: number) => loadInTransaction(id, store);
         const entry = await load(id);
         assertPublisher(actor);
@@ -385,15 +388,18 @@ export function createEntryOperations(deps: EntryDependencies) {
         ensureUpgradable(entry);
         return audit(store, await store.update(id, { status: 'draft' }, nextTimestamp(entry)), actor, 'unpublish');
       });
+      deps.onPublicationChange?.();
+      return result;
     },
 
     async remove(actor: Actor, id: number) {
-      return store.mutate({ kind: 'remove', id }, async (store) => {
+      await store.mutate({ kind: 'remove', id }, async (store) => {
         const load = (id: number) => loadInTransaction(id, store);
         const entry = await load(id);
         assertOwnDraft(actor, entry);
         await store.remove(id);
       });
+      deps.onPublicationChange?.();
     },
   };
   return {

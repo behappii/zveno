@@ -150,7 +150,9 @@ Publish it to change the public version.
 
 The blog lives at `/blog`, with posts at `/blog/:slug`, term archives at
 `/category/:slug` and `/tag/:slug`, and RSS at `/rss.xml`. Russian is the default.
-English URLs use the `/en/` prefix. For a single-language site, keep
+English URLs use the `/en/` prefix, including `/en/rss.xml`. The sitemap index
+at `/sitemap.xml` links to `/sitemap-ru.xml`, `/sitemap-en.xml` and any additional
+parts. For a single-language site, keep
 `export const locales = [defaultLocale] as const;` in `cms.config.ts`.
 When upgrading, check contact form consent for every enabled language, rebuild
 assets, run `bun run cms migrate` and restart the server. For more about the CMS

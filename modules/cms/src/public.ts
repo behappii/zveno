@@ -27,14 +27,22 @@ export async function registerPublicRoutes(
   app: FastifyInstance,
   context: PublicModuleContext,
   db: Database,
-  deps: { blocks: BlockRegistry; log?: { error(obj: object, msg: string): void }; config: PublicStoreConfig; extension?: CmsEntryExtension['public'] },
+  deps: {
+    blocks: BlockRegistry;
+    log?: { error(obj: object, msg: string): void };
+    config: PublicStoreConfig;
+    extension?: CmsEntryExtension['public'];
+    sitemapVersion: () => number;
+  },
 ) {
   const { config, extension } = deps;
   const { locales, defaultLocale } = config;
   const store = new PostgresPublicContentStore(db, config);
   await store.assertRoutesAvailable();
-  registerSeoRoutes(app, createSeoFeeds({ store, settings: context.settings, origin: context.publicOrigin, ...config }),
-    { ...config, rss: extension !== undefined });
+  const feeds = createSeoFeeds({
+    store, settings: context.settings, origin: context.publicOrigin, ...config, sitemapVersion: deps.sitemapVersion,
+  });
+  registerSeoRoutes(app, feeds, { ...config, rss: extension !== undefined });
   registerCmsFallbackAssets(app);
   registerSearchRoutes(app, context,
     createSearchService({ store: new PostgresSearchStore(db, config), locales }), store);

@@ -68,6 +68,8 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
   const standalone = editorComponent === editorial.editorComponent;
   const usesCanvas = standalone || extension.admin.pages.some(page => page.component === editorial.editorComponent);
   const { entryStore } = options;
+  // Public routes and admin operations share only a counter, never site XML.
+  let sitemapVersion = 0;
   const storeFor = (context: ModuleContext) =>
     entryStore ?? new PostgresEntryStore(context.db as Database);
   const cms = defineModule({
@@ -109,6 +111,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       });
       const entryOperations = createEntryOperations({
         store: storeFor(context),
+        onPublicationChange: () => { sitemapVersion++; },
         ...profile,
         preserveAdvancedSeo: !profile.advancedSeo,
         blocks,
@@ -154,7 +157,9 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
       }
       if (usesCanvas) registerCanvasPreview(app, scopedContext, storeFor(context), blocks, { ...publicConfig, contentTypes: profile.types });
       registerDraftPreview(app, scopedContext, storeFor(context), blocks, publicConfig);
-      await registerPublicRoutes(app, scopedContext, context.db as Database, { blocks, config: publicConfig, extension: extension.public });
+      await registerPublicRoutes(app, scopedContext, context.db as Database, {
+        blocks, config: publicConfig, extension: extension.public, sitemapVersion: () => sitemapVersion,
+      });
     },
     mediaUsage: async (mediaId, context) => {
       const { types, locales } = profileFor(context.site);

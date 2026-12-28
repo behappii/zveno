@@ -172,9 +172,11 @@ docker compose --env-file .env up -d --wait postgres
 | Архив и отдельная запись | `/blog`, `/blog/first-post` |
 | Категория и тег | `/category/news`, `/tag/release` |
 | RSS | `/rss.xml` |
+| Индекс карт сайта и первая карта на русском | `/sitemap.xml`, `/sitemap-ru.xml` |
 
 По умолчанию доступны русский и английский языки. Английские адреса начинаются
-с `/en/`, например `/en/blog`. Для одноязычного сайта оставьте
+с `/en/`, например `/en/blog` и `/en/rss.xml`. Карта на английском доступна
+по адресу `/sitemap-en.xml`. Для одноязычного сайта оставьте
 `export const locales = [defaultLocale] as const;` в `cms.config.ts`.
 Если включена контактная форма, перед запуском укажите согласие для каждого языка.
 

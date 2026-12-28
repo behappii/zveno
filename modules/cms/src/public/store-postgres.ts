@@ -7,7 +7,7 @@ import { PostgresSettingsStore } from '../../../../packages/kernel/src/settings/
 import { and, asc, count, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { type Database } from '../../../../packages/db/src/index.ts';
 import type { ContentEntry, TranslationLink } from '../../../../packages/theme-kit/src/index.ts';
-import type { PublishedSeoEntry, SeoFields } from '../seo/types.ts';
+import type { PublishedSeoEntry, RssEntry, SeoFields, SitemapEntry, SitemapRange } from '../seo/types.ts';
 import type { RevisionSnapshot } from '../revisions/types.ts';
 import { entries, revisions, redirects } from '../schema.ts';
 import { parsePublicPath, publicPath } from '../paths.ts';
@@ -33,6 +33,7 @@ function publishedEntry(row: Pick<typeof entries.$inferSelect, 'id' | 'type' | '
 
 // Keep the predicate literal so PostgreSQL can use the partial indexes with generic plans.
 const published = and(sql`${entries.status} = 'published'`, isNotNull(entries.publishedRevisionId));
+const indexable = sql`(${revisions.snapshot}->'seo'->'noindex') is distinct from 'true'::jsonb`;
 
 export class PostgresPublicContentStore implements PublicContentStore {
   private readonly db: Database;
@@ -185,11 +186,67 @@ export class PostgresPublicContentStore implements PublicContentStore {
       .sort((a, b) => this.config.locales.indexOf(a.locale) - this.config.locales.indexOf(b.locale));
   }
 
-  async feedEntries(): Promise<PublishedSeoEntry[]> {
-    const rows = await this.db.select(publishedFields).from(entries).innerJoin(revisions, publishedRevision)
-      .where(and(published, inArray(entries.locale, [...this.config.locales]), inArray(entries.type, [...(this.config.types ?? ['page', 'post'])])))
-      .orderBy(entries.id);
-    return rows.map(publishedEntry);
+  async rssEntries(locale: string): Promise<RssEntry[]> {
+    if (!this.config.locales.includes(locale) || !this.allowsType('post')) return [];
+
+    // Sort entry metadata at JavaScript Date precision before looking up revision snapshots.
+    const date = sql`date_trunc('milliseconds', ${entries.publishedAt})`;
+    const candidates = this.db.select({
+      id: entries.id, type: entries.type, locale: entries.locale, publishedAt: entries.publishedAt,
+      publishedRevisionId: entries.publishedRevisionId, orderDate: date.as('order_date'),
+    }).from(entries).where(this.filter(locale, 'post'))
+      .orderBy(sql`${date} desc nulls last`, desc(entries.id)).as('rss_candidates');
+
+    // The lateral lookup lets the outer limit stop reading revisions after 50 indexable posts.
+    const revision = this.db.select({
+      title: sql<string>`${revisions.snapshot}->>'title'`.as('title'),
+      slug: sql<string>`${revisions.snapshot}->>'slug'`.as('slug'),
+      excerpt: sql<string>`case when jsonb_typeof(${revisions.snapshot}->'data'->'excerpt') = 'string'
+        then ${revisions.snapshot}->'data'->>'excerpt' else '' end`.as('excerpt'),
+    }).from(revisions).where(and(eq(revisions.entryId, candidates.id), eq(revisions.id, candidates.publishedRevisionId), indexable))
+      .limit(1).as('rss_revision');
+
+    return this.db.select({
+      id: candidates.id, type: candidates.type, locale: candidates.locale, publishedAt: candidates.publishedAt,
+      title: revision.title, slug: revision.slug, excerpt: revision.excerpt,
+    }).from(candidates).innerJoinLateral(revision, sql`true`)
+      .orderBy(sql`${candidates.orderDate} desc nulls last`, desc(candidates.id)).limit(50);
+  }
+
+  async sitemapEntries(range?: SitemapRange): Promise<SitemapEntry[]> {
+    const types = ['page', 'post'].filter((type) => this.allowsType(type));
+    if (!this.config.locales.length || !types.length) return [];
+    if (range && (!this.config.locales.includes(range.locale) || !Number.isSafeInteger(range.firstId)
+      || !Number.isSafeInteger(range.lastId) || range.firstId < 1 || range.lastId < range.firstId)) return [];
+
+    const eligible = and(published, inArray(entries.type, types));
+    const locales = inArray(entries.locale, this.config.locales);
+    const slug = sql<string>`${revisions.snapshot}->>'slug'`;
+    const fields = {
+      id: entries.id, type: entries.type, locale: entries.locale, translationGroup: entries.translationGroup,
+    };
+    if (!range) return this.db.select({ ...fields, slug, publishedRevisionAt: revisions.createdAt })
+      .from(entries).innerJoin(revisions, publishedRevision).where(and(eligible, locales, indexable)).orderBy(asc(entries.id));
+
+    const source = this.db.select({ id: revisions.id }).from(revisions)
+      .where(and(publishedRevision, indexable)).limit(1).as('sitemap_source');
+    const groups = this.db.select({ group: entries.translationGroup })
+      .from(entries).innerJoinLateral(source, sql`true`)
+      .where(and(eligible, eq(entries.locale, range.locale), sql`${entries.id} between ${range.firstId}::bigint and ${range.lastId}::bigint`))
+      .groupBy(entries.translationGroup).as('sitemap_groups');
+    // OFFSET 0 prevents PostgreSQL from flattening this lookup into a scan of all revisions.
+    // Bind zero through a placeholder because Drizzle omits a literal .offset(0).
+    const candidates = this.db.select({ ...fields, publishedRevisionId: entries.publishedRevisionId })
+      .from(entries).where(and(eligible, locales, eq(entries.translationGroup, groups.group)))
+      .offset(sql.placeholder('groupOffset')).as('sitemap_candidates');
+    const revision = this.db.select({ slug: slug.as('slug'), createdAt: revisions.createdAt }).from(revisions)
+      .where(and(eq(revisions.entryId, candidates.id), eq(revisions.id, candidates.publishedRevisionId), indexable))
+      .limit(1).as('sitemap_revision');
+    return this.db.select({
+      id: candidates.id, type: candidates.type, locale: candidates.locale, translationGroup: candidates.translationGroup,
+      slug: revision.slug, publishedRevisionAt: revision.createdAt,
+    }).from(groups).innerJoinLateral(candidates, sql`true`).innerJoinLateral(revision, sql`true`)
+      .orderBy(asc(candidates.id)).execute({ groupOffset: 0 });
   }
 
   async translationLocales(groups: readonly string[]) {

@@ -17,6 +17,12 @@ export const basicSeoWriteSchema = seoSchema.pick({ title: true, description: tr
 
 export type SeoFields = z.infer<typeof seoSchema>;
 export type PublishedSeoEntry = ContentEntry & { seo: SeoFields; publishedRevisionAt: Date };
+export type SitemapRange = { locale: string; firstId: number; lastId: number };
+export type SitemapEntry = Pick<PublishedSeoEntry, 'id' | 'type' | 'locale' | 'slug' | 'translationGroup' | 'publishedRevisionAt'>;
+export type RssEntry = Pick<PublishedSeoEntry, 'id' | 'type' | 'locale' | 'slug' | 'title'> & {
+  publishedAt: Date | null;
+  excerpt: string;
+};
 export type SitemapItem = {
   loc: string;
   lastmod: string;
