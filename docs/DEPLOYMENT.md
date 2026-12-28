@@ -181,6 +181,14 @@ zveno_compose exec -T app bun run forms:purge --dry-run
 zveno_compose exec -T app bun run forms:purge --apply
 ```
 
+The CMS module owns this command. Running `bun run forms:purge` without
+arguments only counts expired submissions. The equivalent module command
+is `bun run cms maintenance cms forms:purge --dry-run`. If the module is
+disabled or the command is missing, both invocations return JSON with
+status `unavailable` and exit code 1 before opening a database connection.
+Before disabling the CMS, stop the job and arrange how to enforce retention
+for submissions already collected.
+
 This host crontab entry runs daily at 03:15 local time. Adjust the path and
 project name. Monitor missed runs and nonzero exit codes.
 

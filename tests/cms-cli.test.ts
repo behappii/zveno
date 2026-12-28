@@ -25,6 +25,32 @@ function cli(cwd: string, args: string[], entry = launcher, env = {}) {
   return { status: result.status, output: result.stdout + result.stderr };
 }
 
+test('maintenance fails safely for undeclared commands and invalid arguments', () => {
+  const env = { DATABASE_URL: 'postgres://user:PRIVATE_TEST_VALUE@127.0.0.1:1/unused' };
+  const unknown = cli(source, ['maintenance', 'cms', 'seed'], launcher, env);
+  assert.equal(unknown.status, 1);
+  assert.deepEqual(JSON.parse(unknown.output), { status: 'unavailable', module: 'cms', command: 'seed' });
+  for (const [entry, args] of [
+    [launcher, ['maintenance', 'cms', 'forms:purge', '--apply', '--dry-run']],
+    [join(source, 'scripts/purge-submissions.ts'), ['--apply', '--bogus']],
+  ] as const) {
+    const failed = cli(source, [...args], entry, env);
+    assert.equal(failed.status, 1);
+    assert.doesNotMatch(failed.output, /PRIVATE_TEST_VALUE|postgres:|ECONNREFUSED|    at /);
+  }
+});
+
+test('demo seed refuses production and short passwords before opening the database', () => {
+  const seed = join(source, 'scripts/seed.ts');
+  const env = { DATABASE_URL: 'postgres://127.0.0.1:1/unused', DEV_SEED_PASSWORD: 'short' };
+  for (const [mode, pattern] of [['production', /unavailable.*production/], ['development', /at least/]] as const) {
+    const failed = cli(source, [], seed, { ...env, NODE_ENV: mode });
+    assert.equal(failed.status, 1);
+    assert.match(failed.output, pattern);
+    assert.doesNotMatch(failed.output, /ECONNREFUSED/);
+  }
+});
+
 test('create-site builds an independent source tree at a relative path with spaces', async (t) => {
   const root = await workspace(t);
   const target = join(root, 'new site');

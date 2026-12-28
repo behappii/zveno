@@ -8,7 +8,7 @@ import { registerSubmissionsApi } from './forms/api.ts';
 import type { ContactConsent, SubmissionAdminStore } from './forms/types.ts';
 import { registerSiteApi } from './site/api.ts';
 import { createSiteService } from './site/service.ts';
-import { cmsMaintenance } from './maintenance.ts';
+import { createCmsMaintenance } from './maintenance.ts';
 import { PostgresSiteEntryReader } from './site/store-postgres.ts';
 import { adminEntryPath, isReservedPageSlug } from './paths.ts';
 import { fileURLToPath } from 'node:url';
@@ -81,7 +81,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
   const cms = defineModule({
     name: 'cms',
     version: '0.1.0',
-    maintenance: cmsMaintenance,
+    maintenance: createCmsMaintenance(profileFor),
     schema: { entries, terms, revisions, entryTerms, redirects, entrySearch, formSubmissions, formSubmissionNonces },
     migrations: [
       {

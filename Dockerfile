@@ -44,7 +44,7 @@ COPY design/system/tokens.css design/system/zveno.css ./design/system/
 COPY design/fonts.css ./design/
 COPY design/fonts/ ./design/fonts/
 COPY scripts/server.ts scripts/migrate.ts scripts/cms.mjs scripts/user.ts scripts/site-transfer.ts scripts/purge-submissions.ts ./scripts/
-COPY scripts/lib/read-password.ts scripts/lib/user-command.ts ./scripts/lib/
+COPY scripts/lib/read-password.ts scripts/lib/user-command.ts scripts/lib/maintenance.ts ./scripts/lib/
 COPY scripts/lib/site-transfer/ ./scripts/lib/site-transfer/
 COPY --from=build /app/dist/admin/ ./dist/admin/
 COPY --from=build /app/dist/islands/ ./dist/islands/

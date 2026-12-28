@@ -1,10 +1,9 @@
-import { seedRevision } from '../../modules/cms/src/revisions/seed.ts';
 import { and, eq, or } from 'drizzle-orm';
-import type { Database } from '../../packages/db/src/index.ts';
-import { entries, redirects } from '../../modules/cms/src/schema.ts';
-import { lockEntryWrites } from '../../modules/cms/src/entries/store-postgres.ts';
-import { publicPath } from '../../modules/cms/src/paths.ts';
-import { defaultLocale } from '../../cms.config.ts';
+import type { Database } from '../../../packages/db/src/index.ts';
+import { lockEntryWrites } from './entries/store-postgres.ts';
+import { publicPath } from './paths.ts';
+import { seedRevision } from './revisions/seed.ts';
+import { entries, redirects } from './schema.ts';
 
 export type SeedEntry = {
   type: string;
@@ -19,6 +18,7 @@ export type SeedEntry = {
 
 export type SeedEntriesOptions = {
   authorId: number | null;
+  defaultLocale: string;
   publishedAt: (entry: SeedEntry) => Date | null;
 };
 
@@ -47,7 +47,7 @@ export async function seedEntries(
       )).limit(1);
       if (existing.length > 0) return false;
       const reserved = await tx.select({ path: redirects.fromPath }).from(redirects)
-        .where(eq(redirects.fromPath, publicPath(entry, defaultLocale))).limit(1);
+        .where(eq(redirects.fromPath, publicPath(entry, options.defaultLocale))).limit(1);
       if (reserved.length > 0) return false;
       const rows = await tx.insert(entries).values({
         type: entry.type,

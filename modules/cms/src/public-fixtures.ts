@@ -1,6 +1,4 @@
-import { defaultLocale } from '../../../cms.config.ts';
-
-export const publicFixtures = [{
+export const publicFixtures = (defaultLocale: string) => [{
   type: 'page',
   locale: defaultLocale,
   translationGroup: '00000000-0000-4000-8000-000000000001',

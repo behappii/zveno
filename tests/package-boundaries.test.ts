@@ -13,6 +13,13 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const siteUsersDir = join(root, 'modules/site-users');
 const moduleKitSrc = join(root, 'packages/module-kit/src');
 
+test('shared maintenance scripts do not import a CMS or its site adapter', async () => {
+  for (const path of ['seed.ts', 'purge-submissions.ts', 'migrate.ts', 'cms.mjs', 'lib/maintenance.ts', 'lib/seed-settings.ts', 'lib/seed-users.ts']) {
+    const source = await readFile(join(root, 'scripts', path), 'utf8');
+    assert.doesNotMatch(source, /(?:modules\/|@zveno\/cms\b|cms\.config\b)/, path);
+  }
+});
+
 test('Site Users imports module-kit through its public package exports', async () => {
   const entries = await readdir(siteUsersDir, { recursive: true, withFileTypes: true });
   const violations: string[] = [];

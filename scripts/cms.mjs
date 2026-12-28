@@ -4,6 +4,7 @@ const usage = [
   'Usage:',
   '  cms create-site <path>',
   '  cms migrate [--force-backfill <id>]',
+  '  cms maintenance <module> <command> [args...]',
   '  cms theme build [<theme-dir>] [--install]',
   '  cms user <create|password|role> …',
   '  cms export --estimate',
@@ -18,6 +19,9 @@ try {
   } else if (command === 'migrate') {
     const { migrateSite } = await import('./migrate.ts');
     await migrateSite(args);
+  } else if (command === 'maintenance' && args[0] && args[1]) {
+    const { runMaintenanceCli } = await import('./lib/maintenance.ts');
+    await runMaintenanceCli(args[0], args[1], args.slice(2));
   } else if (command === 'theme' && args[0] === 'build') {
     const { buildTheme, parseThemeBuildArgs } = await import('./build-theme.ts');
     await buildTheme(parseThemeBuildArgs(args.slice(1)), process.env.THEMES_DIR || 'themes');

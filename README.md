@@ -68,6 +68,12 @@ Set `DEV_DATABASE_URL` to an explicitly chosen test database. Select it with
 command migrates that database and runs without Compose. When both URLs
 are set, plain `bun run dev` uses the local configuration from `DATABASE_URL`.
 
+`bun run db:seed` prepares development users, adds missing settings for
+the site's languages and runs each active module's `maintenance.seed` in
+dependency order. The CMS restores missing demo entries and preserves edits
+to existing ones. With the CMS disabled, the command still prepares core
+data and runs other active modules. It refuses to run in production.
+
 ### Manual setup
 
 For a site with a separately managed PostgreSQL 17 database, create `.env`

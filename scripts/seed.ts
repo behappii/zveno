@@ -1,60 +1,38 @@
-import { locales } from '../cms.config.ts';
-import { seedSettings } from './lib/seed-settings.ts';
-import postgres from 'postgres';
-import { publicFixtures as entries } from '../modules/cms/src/public-fixtures.ts';
-import { entrySeedSchema } from '../cms.config.ts';
-import { createDb } from '../packages/db/src/index.ts';
-import { seedEntries, type SeedEntry } from './lib/seed-entries.ts';
-import { seedUsers, defaultSeedUsers } from './lib/seed-users.ts';
-import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
+import { createDb, findUserByEmail, users } from '../packages/db/src/index.ts';
 import { MIN_PASSWORD_LENGTH } from '../packages/kernel/src/auth/passwords.ts';
+import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
+import { prepareModuleSeed } from './lib/maintenance.ts';
+import { seedSettings } from './lib/seed-settings.ts';
+import { defaultSeedUsers, seedUsers } from './lib/seed-users.ts';
 
-if (process.env.NODE_ENV === 'production') throw new Error('Demo seed is unavailable with NODE_ENV=production.');
-const seedPassword = process.env.DEV_SEED_PASSWORD || null;
-if (seedPassword && seedPassword.length < MIN_PASSWORD_LENGTH) {
-  throw new Error('DEV_SEED_PASSWORD must be at least ' + MIN_PASSWORD_LENGTH + ' characters.');
-}
+async function seedSite() {
+  if (process.env.NODE_ENV === 'production') throw new Error('Demo seed is unavailable with NODE_ENV=production.');
+  const seedPassword = process.env.DEV_SEED_PASSWORD || null;
+  if (seedPassword && seedPassword.length < MIN_PASSWORD_LENGTH) {
+    throw new Error('DEV_SEED_PASSWORD must be at least ' + MIN_PASSWORD_LENGTH + ' characters.');
+  }
 
-const url = readRuntimeEnv().databaseUrl;
-const sql = postgres(url);
-const [developmentUser] = await sql<{ id: number }[]>`
-  INSERT INTO users (email, password_hash, role)
-  VALUES ('dev@zveno.local', NULL, 'admin')
-  ON CONFLICT (email) DO UPDATE SET role = EXCLUDED.role
-  RETURNING id
-`;
-if (!developmentUser) throw new Error('Development user was not created');
+  const { siteConfig } = await import('../site.config.ts');
+  const seedModules = prepareModuleSeed(siteConfig);
+  const connection = createDb(readRuntimeEnv().databaseUrl);
+  const { db } = connection;
+  try {
+    const email = 'dev@zveno.local';
+    await db.insert(users).values({ email, passwordHash: null, role: 'admin' }).onConflictDoNothing();
+    const author = await findUserByEmail(db, email);
+    if (!author) throw new Error('Development user was not created');
 
-const seedConnection = createDb(url);
-const seedResult = await seedUsers(seedConnection.db, defaultSeedUsers, seedPassword);
-console.log(seedPassword
-  ? `Seed users: created ${seedResult.created}, password set ${seedResult.passwordSet}, unchanged ${seedResult.unchanged}.`
-  : `Seed users: created ${seedResult.created} without password; existing passwords kept. Set DEV_SEED_PASSWORD to log in.`);
+    const result = await seedUsers(db, defaultSeedUsers, seedPassword);
+    console.log(seedPassword
+      ? `Seed users: created ${result.created}, password set ${result.passwordSet}, unchanged ${result.unchanged}.`
+      : `Seed users: created ${result.created} without password; existing passwords kept. Set DEV_SEED_PASSWORD to log in.`);
 
-const fixtureDates: Record<string, string> = {
-  'chto-takoe-terminy': '2026-11-04',
-  'zveno-0-1': '2026-10-06',
-  'write-module': '2026-10-02',
-  'theme-setup': '2026-09-28',
-  'content-as-blocks': '2026-09-25',
-};
-
-for (const entry of entries) {
-  const parsed = entrySeedSchema.safeParse(entry);
-  if (!parsed.success) {
-    throw new Error(`Invalid seed entry ${entry.slug}: ${parsed.error.message}`);
+    await seedSettings(db, siteConfig.locales, siteConfig.name);
+    const messages = await seedModules(db, author.id);
+    for (const message of messages) console.log(message);
+  } finally {
+    await connection.close();
   }
 }
-const entryResult = await seedEntries(seedConnection.db, entries as SeedEntry[], {
-  authorId: developmentUser.id,
-  publishedAt: (entry) => new Date(`${fixtureDates[entry.slug] ?? '2026-10-06'}T12:00:00Z`),
-});
 
-await seedSettings(seedConnection.db, locales);
-
-await sql.end();
-await seedConnection.close();
-console.log(
-  `Seed entries: inserted ${entryResult.inserted}, left untouched ${entryResult.untouched}. `
-  + 'Missing demo entries are restored; existing ones are never changed.',
-);
+if (import.meta.main) await seedSite();

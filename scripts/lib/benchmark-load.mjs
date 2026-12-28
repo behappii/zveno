@@ -4,14 +4,17 @@ import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
 import defaultTheme from '../../packages/theme-default/theme.json' with { type: 'json' };
-import { entrySeedSchema, locales } from '../../cms.config.ts';
+import { siteConfig } from '../../site.config.ts';
 import { createDb } from '../../packages/db/src/index.ts';
+import { contentTypes, createEntrySeedSchema } from '../../modules/cms/src/config.ts';
 import { entries } from '../../modules/cms/src/schema.ts';
-import { seedEntries } from './seed-entries.ts';
+import { seedEntries } from '../../modules/cms/src/seed-entries.ts';
 import { seedSettings } from './seed-settings.ts';
 import { benchmarkPostIndices, parseUsage, sqlDelta, summarizeUsage } from './benchmark-usage.ts';
 
 const size = Number(process.env.BENCH_POSTS ?? 200);
+const { locales, defaultLocale } = siteConfig;
+const entrySeedSchema = createEntrySeedSchema(contentTypes, locales);
 const indices = new Set(benchmarkPostIndices(size));
 const pages = [];
 const posts = [];
@@ -60,7 +63,7 @@ export async function seedLoad(url, reuse) {
     const path = page ? (i ? '/' + slug : '/') : '/blog/' + slug;
     if (page || indices.has(i - 20)) (page ? pages : posts).push({ path, kind: page ? 'page' : 'post', title });
     return entrySeedSchema.parse({
-      type: page ? 'page' : 'post', locale: 'ru', status: 'published',
+      type: page ? 'page' : 'post', locale: defaultLocale, status: 'published',
       slug, title, translationGroup: crypto.randomUUID(), blocks,
       data: page ? { subtitle: title } : { kind: 'Статья', excerpt: paragraphs[0].slice(0, 150) },
     });
@@ -72,10 +75,10 @@ export async function seedLoad(url, reuse) {
       'Use a fresh benchmark database');
     let day = 0;
     const result = await seedEntries(connection.db, fixtures, {
-      authorId: null, publishedAt: () => new Date(Date.UTC(2025, 0, ++day)),
+      authorId: null, defaultLocale, publishedAt: () => new Date(Date.UTC(2025, 0, ++day)),
     });
     assert.equal(result.inserted, fixtures.length);
-    await seedSettings(connection.db, locales);
+    await seedSettings(connection.db, locales, siteConfig.name);
     const sql = postgres(url, { max: 1 });
     try {
       await sql`ANALYZE entries, revisions`;

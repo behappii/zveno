@@ -22,6 +22,18 @@ export function topologicalOrder(
     if (byName.has(module.name)) {
       throw new Error(`Duplicate module: ${module.name}`);
     }
+    const maintenance = module.maintenance;
+    if (maintenance?.seed !== undefined && typeof maintenance.seed !== 'function') {
+      throw new Error(`Invalid maintenance seed in module ${module.name}`);
+    }
+    const commands = new Set<string>();
+    for (const { name, run } of maintenance?.commands ?? []) {
+      if (typeof name !== 'string' || !/^[a-z][a-z0-9-]*(?::[a-z][a-z0-9-]*)*$/.test(name)
+        || commands.has(name) || typeof run !== 'function') {
+        throw new Error(`Invalid or duplicate maintenance command in module ${module.name}`);
+      }
+      commands.add(name);
+    }
     byName.set(module.name, module);
   }
 

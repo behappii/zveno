@@ -11,7 +11,7 @@ const p = (...content: unknown[]) => ({ type: 'paragraph', content });
 
 test('accepts every rich text of the demo content', () => {
   const registry = createBlockRegistry(cmsBlocks, { richText: richTextSchema });
-  for (const entry of publicFixtures) {
+  for (const entry of publicFixtures('ru')) {
     assert.deepEqual(registry.validate(entry.blocks).errors, {}, `${entry.slug} ${entry.locale}`);
   }
 });

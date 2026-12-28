@@ -9,7 +9,7 @@ const registry = createBlockRegistry(cmsBlocks);
 
 test('every demo block passes its schema unchanged', () => {
   const failures: string[] = [];
-  for (const entry of publicFixtures) {
+  for (const entry of publicFixtures('ru')) {
     const { blocks, errors } = registry.validate(entry.blocks);
     for (const [key, message] of Object.entries(errors)) failures.push(`${entry.slug} ${entry.locale} ${key}: ${message}`);
     const upgraded = entry.blocks.map((block) => registry.upgrade(block as never).block);
