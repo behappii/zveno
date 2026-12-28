@@ -1,7 +1,9 @@
 <script lang="ts">
-  import { formatDate, textValue, type TemplateProps } from '../../../packages/theme-kit/src/index';
+  import { formatDate, safeUrl, textValue, type TemplateProps } from '../../../packages/theme-kit/src/index';
   export let props: TemplateProps;
   $: prefix = props.locale === props.site.defaultLocale ? '' : `/${props.locale}`;
+  $: en = props.locale === 'en';
+  $: pagination = props.archive?.pagination;
 </script>
 
 <section class="archive" data-template="cms/archive-default">
@@ -10,8 +12,8 @@
     ? 'Development news, design decisions explained, and guides for theme and module authors.'
     : 'Новости разработки, разборы решений и инструкции для авторов тем и модулей.'}</p>
   <div class="post-list">
-    {#each props.entries ?? [] as entry}
-      <a class="post-card" href={`${prefix}/blog/${encodeURIComponent(entry.slug)}`}>
+    {#each props.archive?.items ?? props.entries ?? [] as entry}
+      <a class="post-card" href={safeUrl(`${prefix}/blog/${encodeURIComponent(entry.slug)}`)}>
         <div class="post-meta">
           <span class="card-label">{textValue(entry.data.kind) || (props.locale === 'en' ? 'Article' : 'Статья')}</span>
           <time datetime={entry.publishedAt ? new Date(entry.publishedAt).toISOString() : undefined}>{formatDate(entry.publishedAt, props.locale)}</time>
@@ -29,4 +31,13 @@
       </section>
     {/each}
   </div>
+  {#if pagination && pagination.pages > 1}
+    {@const previous = safeUrl(pagination.previous, '')}
+    {@const next = safeUrl(pagination.next, '')}
+    <nav class="archive-pages" aria-label={en ? 'Archive pages' : 'Страницы архива'}>
+      {#if previous}<a rel="prev" href={previous}>{en ? 'Previous' : 'Назад'}</a>{/if}
+      <span aria-current="page">{en ? `Page ${pagination.page} of ${pagination.pages}` : `Страница ${pagination.page} из ${pagination.pages}`}</span>
+      {#if next}<a rel="next" href={next}>{en ? 'Next' : 'Далее'}</a>{/if}
+    </nav>
+  {/if}
 </section>

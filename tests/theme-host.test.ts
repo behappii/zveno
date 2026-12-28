@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, access, rm } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
 import { ThemeHost } from '../packages/kernel/src/themes/host.ts';
 import { MemoryThemeStore } from '../packages/kernel/src/themes/store.ts';
 import { zip } from './helpers/zip.ts';
@@ -15,7 +16,7 @@ const bundle = (name: string, version = '1.0.0', code = source(version), templat
 async function setup(t: { after(fn: () => Promise<void>): void }) {
   const root = await mkdtemp(join(tmpdir(), 'zveno-host-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const dir = join(root, 'default/1.0.0');
+  const dir = join(root, 'default', base.version);
   await mkdir(join(dir, 'server'), { recursive: true });
   await writeFile(join(dir, 'theme.json'), JSON.stringify(base));
   await writeFile(join(dir, 'server/index.js'), source('default'));
@@ -91,8 +92,8 @@ test('concurrent installs are serialized', async (t) => {
 
 test('a broken page renderer is rejected even when its 404 renderer works', async (t) => {
   const { host } = await setup(t);
-  await assert.rejects(() => host.install(bundle('default', '1.1.0', 'export function render(template){ if(template === "cms/page") throw new Error("broken page"); return {head:"",body:"ok"}; }')), /broken page/);
-  assert.equal(host.active().version, '1.0.0');
+  await assert.rejects(() => host.install(bundle('default', '2.0.0', 'export function render(template){ if(template === "cms/page") throw new Error("broken page"); return {head:"",body:"ok"}; }')), /broken page/);
+  assert.equal(host.active().version, base.version);
 });
 test('downgrade refreshes imported sibling modules too', async (t) => {
   const { host } = await setup(t);
@@ -138,4 +139,68 @@ test('unsaved SVG uploads expire and are removed when their theme is deleted', a
   await host.remove('plain');
   await assert.rejects(storage.get(key));
   assert.equal(await store.getSetting('theme.upload.plain'), null);
+});
+
+test('archive mode follows the theme of this request, including previews of older releases', async t => {
+  const { host } = await setup(t);
+  const old = { ...base, name: 'classic' };
+  delete old.archiveMode;
+  for (const data of [old, { ...base, name: 'journal', archiveMode: 'paged' }]) {
+    await host.install(zip([
+      { name: 'theme.json', data: JSON.stringify(data) },
+      { name: 'server/index.js', data: source(data.name) },
+      { name: 'assets/theme.css', data: '' },
+    ]));
+  }
+  await host.activate('journal');
+  const current = host.publicThemes();
+  assert.equal((await current.forRequest({} as never)).archiveMode, 'paged');
+  assert.equal((await current.forRequest({ previewTheme: 'classic' } as never)).archiveMode, undefined);
+  assert.equal((await current.forRequest({} as never)).archiveMode, 'paged');
+});
+
+test('install and activation probe an empty archive in the selected mode', async t => {
+  const { host } = await setup(t);
+  for (const archiveMode of [undefined, 'full', 'paged']) {
+    const name = archiveMode ?? 'legacy';
+    const renderer = `export function render(template, props) {
+      if (template === 'cms/archive') {
+        if (props.entry !== null) throw new Error('an archive is not a single entry');
+        if (${archiveMode === 'paged'}) {
+          if (props.entries || props.archive.items.length || props.archive.pagination.page !== 1
+            || props.archive.pagination.pages !== 1 || props.archive.pagination.total !== 0) throw new Error('expected a first page');
+        } else if (props.archive || props.entries.length) throw new Error('expected all entries');
+      }
+      return { head: '', body: 'ok' };
+    }`;
+    await host.install(zip([
+      { name: 'theme.json', data: JSON.stringify({ ...base, name, archiveMode }) },
+      { name: 'server/index.js', data: renderer },
+    ]));
+    await host.activate(name);
+    assert.equal(host.active().name, name);
+  }
+});
+
+test('a different module can keep an entry template named archive', async t => {
+  const { root, store, host } = await setup(t);
+  await host.close();
+  const dir = join(root, 'default', base.version);
+  await writeFile(join(dir, 'theme.json'), JSON.stringify({ ...base, templates: [...base.templates, 'shop/archive'] }));
+  await writeFile(join(dir, 'server/index.js'), `export function render(template, props) {
+    return { head: '', body: template === 'shop/archive' ? props.entry.title : 'ok' };
+  }`);
+  const restarted = new ThemeHost({ root, store, requiredTemplates: ['shop/archive'], log: { error() {} } });
+  t.after(() => restarted.close());
+  await restarted.init();
+  assert.equal(restarted.active().name, 'default');
+});
+
+test('loading a theme without a version requires a single installed release', async t => {
+  const { root, host } = await setup(t);
+  t.after(() => host.close());
+  assert.equal((await loadTheme('default', undefined, root)).version, base.version);
+  await mkdir(join(root, 'default', '1.0.0'));
+  await assert.rejects(loadTheme('default', undefined, root), /верси/);
+  assert.equal((await loadTheme('default', base.version, root)).version, base.version);
 });

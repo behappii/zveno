@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import postgres from 'postgres';
+import defaultTheme from '../../packages/theme-default/theme.json' with { type: 'json' };
 import { entrySeedSchema, locales } from '../../cms.config.ts';
 import { createDb } from '../../packages/db/src/index.ts';
 import { entries } from '../../modules/cms/src/schema.ts';
@@ -97,7 +98,11 @@ async function verify(route, get) {
   if (!route.html) {
     if (route === archive) {
       const links = new Set(Array.from(html.matchAll(/href="(\/blog\/article-\d+)"/g), match => match[1]));
-      for (let i = 1; i <= size; i++) assert(links.has('/blog/article-' + i), 'Missing article ' + i);
+      const paged = defaultTheme.archiveMode === 'paged';
+      const expected = paged ? 20 : size;
+      assert.equal(links.size, expected, 'Unexpected number of archive cards');
+      for (let i = size; i > size - expected; i--) assert(links.has('/blog/article-' + i), 'Missing article ' + i);
+      if (paged) assert(html.includes('href="/blog?page=2"'), 'Missing link to the second archive page');
     } else {
       assert(html.includes(route.title) && html.includes('rich-text-body'), route.path);
     }

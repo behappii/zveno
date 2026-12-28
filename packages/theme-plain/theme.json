@@ -1,8 +1,9 @@
 {
   "name": "plain",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "label": "Plain",
   "description": "Учебная тема",
+  "archiveMode": "paged",
   "templates": ["cms/page", "cms/post", "cms/archive", "cms/404", "cms/taxonomy", "cms/search",
     "cms/contact"],
   "blocks": ["hero", "rich-text", "image"],

@@ -1,3 +1,5 @@
+import plainManifest from '../packages/theme-plain/theme.json' with { type: 'json' };
+import defaultManifest from '../packages/theme-default/theme.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -21,7 +23,7 @@ async function checkWorkspace(t: TestContext, themesDir = 'themes') {
     pkg.scripts[script] = 'bun -e "void 0"';
   }
   await writeFile(packagePath, JSON.stringify(pkg));
-  const installed = join(site, themesDir, 'default/1.0.0');
+  const installed = join(site, themesDir, `default/${defaultManifest.version}`);
   await mkdir(installed, { recursive: true });
   await writeFile(join(installed, 'installed.txt'), 'custom installed theme');
   return { site, installed };
@@ -46,9 +48,9 @@ test('check builds and verifies both themes without touching installed themes', 
   const result = runCheck(site);
   assert.equal(result.status, 0, result.output);
   await assertThemesUntouched(site, installed);
-  assert.match(result.output, /Theme check passed for default@1\.0\.0\./);
-  assert.match(result.output, /Theme check passed for plain@0\.1\.0\./);
-  for (const theme of ['default-1.0.0', 'plain-0.1.0']) {
+  assert.ok(result.output.includes(`Theme check passed for default@${defaultManifest.version}.`));
+  assert.ok(result.output.includes(`Theme check passed for plain@${plainManifest.version}.`));
+  for (const theme of [`default-${defaultManifest.version}`, `plain-${plainManifest.version}`]) {
     await access(join(site, 'dist', `${theme}.zip`));
   }
 });
@@ -59,7 +61,7 @@ test('check leaves installed themes untouched when the second build fails', asyn
   const result = runCheck(site);
   assert.equal(result.status, 1, result.output);
   assert.match(result.output, /theme-plain\/src\/server\.ts/);
-  await access(join(site, 'dist/default-1.0.0.zip'));
+  await access(join(site, `dist/default-${defaultManifest.version}.zip`));
   await assertThemesUntouched(site, installed);
 });
 
@@ -70,29 +72,29 @@ test('check refuses to build when THEMES_DIR points to the distribution themes',
   assert.equal(await readFile(join(installed, 'installed.txt'), 'utf8'), 'custom installed theme');
   assert.notEqual(result.status, 0, result.output);
   assert.match(result.output, /overlaps installed themes/);
-  await assert.rejects(access(join(site, 'dist/default-1.0.0.zip')), { code: 'ENOENT' });
+  await assert.rejects(access(join(site, `dist/default-${defaultManifest.version}.zip`)), { code: 'ENOENT' });
 });
 
 test('check refuses to build when a theme server output is symlinked into installed themes', async (t) => {
   const { site, installed } = await checkWorkspace(t);
-  const plain = join(site, 'dist/themes/plain/0.1.0');
+  const plain = join(site, `dist/themes/plain/${plainManifest.version}`);
   await mkdir(plain, { recursive: true });
   await symlink(installed, join(plain, 'server'));
   const result = runCheck(site);
   await assertThemesUntouched(site, installed);
   assert.notEqual(result.status, 0, result.output);
   assert.match(result.output, /overlaps installed themes/);
-  await assert.rejects(access(join(site, 'dist/default-1.0.0.zip')), { code: 'ENOENT' });
+  await assert.rejects(access(join(site, `dist/default-${defaultManifest.version}.zip`)), { code: 'ENOENT' });
 });
 
 test('default build in dist retains the source manifest and packages the renderer', async () => {
   const source = await readFile('packages/theme-default/theme.json', 'utf8');
-  assert.deepEqual(JSON.parse(await readFile('dist/themes/default/1.0.0/theme.json', 'utf8')), JSON.parse(source));
+  assert.deepEqual(JSON.parse(await readFile(`dist/themes/default/${defaultManifest.version}/theme.json`, 'utf8')), JSON.parse(source));
   const root = await mkdtemp(join(tmpdir(), 'zveno-build-'));
   try {
-    const manifest = await extractThemeArchive(await readFile('dist/default-1.0.0.zip'), join(root, 'unpacked'));
+    const manifest = await extractThemeArchive(await readFile(`dist/default-${defaultManifest.version}.zip`), join(root, 'unpacked'));
     assert.equal(manifest.name, 'default');
-    assert.equal(await readFile(join(root, 'unpacked/server/index.js'), 'utf8'), await readFile('dist/themes/default/1.0.0/server/index.js', 'utf8'));
+    assert.equal(await readFile(join(root, 'unpacked/server/index.js'), 'utf8'), await readFile(`dist/themes/default/${defaultManifest.version}/server/index.js`, 'utf8'));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

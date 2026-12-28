@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import defaultTheme from '../packages/theme-default/theme.json' with { type: 'json' };
 import { baselineTarget } from './lib/benchmark-usage.ts';
 
 const [cli, server, flag] = process.argv.slice(2);
@@ -30,7 +31,9 @@ const env = {
   PATH: process.env.PATH, DATABASE_URL: process.env.BENCH_DATABASE_URL,
   HOST: '127.0.0.1', PORT: '39751', PUBLIC_ORIGIN: 'http://127.0.0.1:39751',
   HTML_CACHE: '0', STORAGE: 'disk', UPLOADS_DIR: join(dir, 'uploads'), THEMES_DIR: join(dir, 'themes'),
-  BUILTIN_THEME_DIR: resolve('dist/themes/default/1.0.0'),
+  BUILTIN_THEME_DIR: resolve('dist/themes/default', defaultTheme.version),
+  // The reused database can still refer to the previous release of Default.
+  ...(load ? { THEME_PIN: 'builtin' } : {}),
 };
 const modes = [
   { name: 'JIT', cli: [process.execPath, '--no-env-file', 'scripts/cms.mjs'], server: [process.execPath, '--no-env-file', 'scripts/server.ts'] },
@@ -129,7 +132,7 @@ try {
     if (!baseline) migrate(modes[1]);
     await load.seedLoad(env.DATABASE_URL, baseline || reuse);
   }
-  await cp(env.BUILTIN_THEME_DIR, join(env.THEMES_DIR, 'default', '1.0.0'), { recursive: true });
+  if (!load) await cp(env.BUILTIN_THEME_DIR, join(env.THEMES_DIR, 'default', defaultTheme.version), { recursive: true });
   if (baseline) {
     for (const clients of [1, 16]) {
       for (const cache of cold ? ['1'] : ['0', '1']) {

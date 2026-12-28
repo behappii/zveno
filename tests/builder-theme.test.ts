@@ -1,3 +1,5 @@
+import plainManifest from '../packages/theme-plain/theme.json' with { type: 'json' };
+import defaultManifest from '../packages/theme-default/theme.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readFile, readdir, writeFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -85,7 +87,7 @@ test('builder-only assets contain a working builder template in both themes and 
     },
     { name: 'homes', version: '1.0.0', blocks: { card }, builder: { blocks: [{ name: 'card' }] } },
   ];
-  for (const [name, version, css] of [['default', '1.0.0', 'theme'], ['plain', '0.1.0', 'plain']]) {
+  for (const [name, version, css] of [['default', defaultManifest.version, 'theme'], ['plain', plainManifest.version, 'plain']]) {
     const { output, manifest } = await buildSiteTheme({ directory: `packages/theme-${name}`, modules, outDir: root });
     const services = await loadTheme(name, version, join(root, 'themes'));
     const { templateSources } = await import(pathToFileURL(join(output, 'server/index.js')).href);

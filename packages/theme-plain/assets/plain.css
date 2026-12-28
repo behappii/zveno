@@ -13,6 +13,17 @@ body { margin: 0; background: var(--bg); }
 .plain-site nav a, .plain-site nav span { display: inline-flex; align-items: center; min-height: var(--control-admin); }
 .plain-site main { padding-block: var(--space-36); }
 .plain-site section, .plain-archive article { margin-block: var(--space-24); }
+.plain-site .archive-pages {
+  margin-block-start: var(--space-36);
+  padding-block-start: var(--space-12);
+  border-block-start: 1px solid var(--line);
+}
+.archive-pages a {
+  justify-content: center;
+  min-inline-size: var(--control-admin);
+  border-radius: var(--radius-chip);
+}
+.archive-pages [aria-current="page"] { color: var(--ink-3); font-weight: 600; }
 .plain-hero, .block-fallback { padding: var(--space-24); background: var(--bg-soft); border: 1px solid var(--line); }
 .plain-button { display: inline-flex; align-items: center; min-height: var(--control-site); padding: var(--space-12) var(--space-24); background: var(--plain-accent); color: var(--on-blue) !important; border-radius: var(--radius-button); margin-right: var(--space-12); }
 .plain-meta, .plain-image figcaption, .plain-footer { color: var(--ink-3); }

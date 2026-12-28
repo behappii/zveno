@@ -15,7 +15,7 @@ import { createApp, type CreateAppOptions } from '../packages/kernel/src/index.t
 import { PostgresThemeStore } from '../packages/kernel/src/themes/store-postgres.ts';
 import { DiskStorage } from '../packages/kernel/src/storage/disk.ts';
 import { hashPassword } from '../packages/kernel/src/auth/passwords.ts';
-import type { TemplateProps } from '../packages/theme-kit/src/index.ts';
+import { escapeHtml, type TemplateProps } from '../packages/theme-kit/src/index.ts';
 import type { Role, SiteConfig } from '../packages/module-kit/src/index.ts';
 import { createCmsModule } from '../modules/cms/src/index.ts';
 import { defineBlock } from '../modules/cms/src/blocks/define.ts';
@@ -125,7 +125,7 @@ test('the legacy site reads its content and files after reopening', postgresOnly
 });
 
 async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms = createCmsModule(), injectStores = false,
-  logger = false as CreateAppOptions['logger'] } = {}) {
+  logger = false as CreateAppOptions['logger'], archiveMode = undefined as 'paged' | undefined } = {}) {
   const { url, client } = await testSchema(t);
   const pool = postgres(url, {
     max: poolSize,
@@ -197,9 +197,12 @@ async function setup(t: test.TestContext, { legacy = false, poolSize = 10, cms =
     env: { publicOrigin: origin, production: false, trustProxy: false, htmlCache: true },
     public: {
       assetBase: '/fixture-assets',
+      ...(archiveMode ? { archiveMode } : {}),
       render(template, props) {
-        renders.push({ template, props: props as TemplateProps });
-        return { head: '', body: '<main></main>' };
+        const view = props as TemplateProps;
+        renders.push({ template, props: view });
+        const slugs = view.archive?.items.map(({ slug }) => escapeHtml(slug)).join(',') ?? '';
+        return { head: '', body: `<main>${slugs}</main>` };
       },
     },
   });
@@ -514,11 +517,14 @@ test('archive and adjacent posts use published snapshots, PostgreSQL date precis
     ELSE '2026-01-01 00:00:00.000001+00'::timestamptz END`;
 
   const order = ['undated-b', 'undated-a', 'later', 'second', 'first'];
-  const archive = (await f.render('/blog', 'cms/archive')).props?.entries;
+  const legacyView = (await f.render('/blog', 'cms/archive')).props;
+  assert.equal(legacyView?.archive, undefined);
+  const archive = legacyView?.entries;
   assert.deepEqual(archive?.map(({ slug }) => slug), order);
   assert.deepEqual(archive?.[3].data, { excerpt: 'second', availableLocales: ['RU', 'EN'] });
   assert.deepEqual(archive?.[3].blocks, second.blocks);
   assert.deepEqual(archive?.[3].termIds, second.termIds);
+  assert.deepEqual((await f.render('/blog?page=2', 'cms/archive')).props?.entries, archive);
   assert.equal((await f.app.inject('/blog/draft')).statusCode, 404);
   for (const [index, slug] of order.entries()) {
     const { props } = await f.render(`/blog/${slug}`, 'cms/post');
@@ -530,6 +536,88 @@ test('archive and adjacent posts use published snapshots, PostgreSQL date precis
       assert.deepEqual(props?.seo?.alternates?.map(({ locale }) => locale), ['ru']);
     }
   }
+});
+
+test('paged CMS archive uses localized published cards and keeps the first page cached independently', postgresOnly, async (t) => {
+  const f = await setup(t, { archiveMode: 'paged' });
+  const empty = (await f.render('/blog', 'cms/archive')).props?.archive;
+  assert.ok(empty, 'A paged theme receives archive props on an empty first page');
+  assert.deepEqual(empty.items, []);
+  assert.deepEqual(empty.pagination, { page: 1, perPage: 20, total: 0, pages: 1 });
+  assert.equal((await f.app.inject('/blog?page=2')).statusCode, 404);
+
+  const blocks = [{ type: 'rich-text', version: 1, props: { doc: { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: 'Published body' }] },
+  ] } } }];
+  const slugs = Array.from({ length: 22 }, (_, index) => `archive-post-${index + 1}`);
+  const posts: Entry[] = [];
+  for (const slug of slugs) {
+    posts.push(await f.publish(await f.post({ slug, title: slug.toUpperCase(), data: { excerpt: slug }, blocks })));
+  }
+  const oldest = posts[0];
+  await f.write<Entry>('PATCH', `/entries/${oldest.id}`, {
+    expectedUpdatedAt: oldest.updatedAt, slug: 'working-copy', title: 'Working copy', data: { excerpt: 'Working excerpt' },
+  });
+  const publishedTranslation = await f.write<Entry>('POST', `/entries/${oldest.id}/translations`, {
+    locale: 'en', slug: 'translated-archive-post',
+  });
+  await f.publish(publishedTranslation);
+  await f.write<Entry>('POST', `/entries/${posts[1].id}/translations`, {
+    locale: 'en', slug: 'draft-translation',
+  });
+  await f.publish(await f.post({ type: 'page', slug: 'archive-unrelated-page', title: 'Page' }));
+  await f.post({ slug: 'unpublished-archive-post', title: 'Unpublished' });
+  await f.client`UPDATE entries SET published_at = '2000-01-01 00:00:00+00' WHERE status = 'published'`;
+
+  const order = [...slugs].reverse();
+  const first = await f.render('/blog', 'cms/archive');
+  const firstArchive = first.props?.archive;
+  assert.ok(firstArchive);
+  assert.equal(first.props?.entries, undefined);
+  assert.deepEqual(firstArchive.items.map(({ slug }) => slug), order.slice(0, 20));
+  assert.deepEqual(firstArchive.pagination, { page: 1, perPage: 20, total: 22, pages: 2, next: '/blog?page=2' });
+  assert.ok(first.html.includes(`rel="canonical" href="${origin}/blog"`));
+
+  const explicitFirst = await f.render('/blog?page=1', 'cms/archive');
+  assert.deepEqual(explicitFirst.props?.archive, firstArchive);
+  assert.ok(explicitFirst.html.includes(`rel="canonical" href="${origin}/blog"`));
+
+  const second = await f.render('/blog?page=2', 'cms/archive');
+  const secondArchive = second.props?.archive;
+  assert.ok(secondArchive);
+  assert.deepEqual(secondArchive.items.map(({ slug, title, data }) => ({ slug, title, data })), [
+    { slug: slugs[1], title: slugs[1].toUpperCase(), data: { excerpt: slugs[1], availableLocales: ['RU'] } },
+    { slug: slugs[0], title: slugs[0].toUpperCase(), data: { excerpt: slugs[0], availableLocales: ['RU', 'EN'] } },
+  ]);
+  assert.ok([...firstArchive.items, ...secondArchive.items].every(item => !('blocks' in item)));
+  assert.deepEqual(secondArchive.pagination, { page: 2, perPage: 20, total: 22, pages: 2, previous: '/blog' });
+  assert.ok(second.html.includes(`rel="canonical" href="${origin}/blog?page=2"`));
+  assert.doesNotMatch(second.html, /different\.example\.test/);
+  assert.notEqual(second.html, first.html);
+
+  for (const query of ['page=0', 'page=-1', 'page=1.5', 'page=01', 'page=abc', 'page=',
+    'page=9007199254740992', 'page=1&page=2', 'page=1&page=1', 'page=3']) {
+    const response = await f.app.inject(`/blog?${query}`);
+    assert.equal(response.statusCode, 404, query);
+  }
+
+  const en = await f.render('/en/blog', 'cms/archive');
+  assert.equal(en.props?.locale, 'en');
+  assert.deepEqual(en.props?.archive?.items.map(({ slug, data }) => ({ slug, locales: data.availableLocales })),
+    [{ slug: 'translated-archive-post', locales: ['RU', 'EN'] }]);
+  assert.deepEqual(en.props?.archive?.pagination, { page: 1, perPage: 20, total: 1, pages: 1 });
+  assert.ok(en.html.includes(`rel="canonical" href="${origin}/en/blog"`));
+  assert.equal((await f.app.inject('/en/blog?page=2')).statusCode, 404);
+
+  const cached = await f.render('/blog');
+  assert.equal(cached.props, undefined);
+  assert.equal(cached.html, first.html);
+
+  const newPost = await f.publish(await f.post({ slug: 'new-archive-post', title: 'New post' }));
+  const afterPublish = await f.render('/blog', 'cms/archive');
+  assert.equal(afterPublish.props?.archive?.items[0].id, newPost.id);
+  assert.equal(afterPublish.props?.archive?.pagination.total, 23);
+  assert.notEqual(afterPublish.html, cached.html);
 });
 
 test('restore rejects stale tokens and restores versioned terms and SEO in the working entry', postgresOnly, async (t) => {

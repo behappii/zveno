@@ -1,3 +1,5 @@
+import plainManifest from '../packages/theme-plain/theme.json' with { type: 'json' };
+import defaultManifest from '../packages/theme-default/theme.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
@@ -42,7 +44,14 @@ test('create-site builds an independent source tree at a relative path with spac
     assert.ok(readme.includes('](docs/DEPLOYMENT' + suffix + ')'));
     for (const match of readme.matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
       assert.ok(!match[1].startsWith('..'));
-      await access(join(target, match[1]));
+      const [path, section] = match[1].split('#');
+      const file = join(target, path);
+      await access(file);
+      if (section) {
+        const document = await readFile(file, 'utf8');
+        const headings = [...document.matchAll(/^#+ (.+)$/gm)].map(([, text]) => text.toLowerCase().replaceAll(' ', '-'));
+        assert.ok(headings.includes(section), match[1]);
+      }
     }
     for (const name of ['DEPLOYMENT', 'SITE_TRANSFER', 'DESIGN', 'THEME_AUTHORING']) {
       await access(join(target, 'docs', name + suffix));
@@ -147,7 +156,7 @@ test('cms theme build makes a working ZIP and installs only with the flag', asyn
   const entry = join(root, 'scripts/cms.mjs');
   const first = cli(root, ['theme', 'build'], entry);
   assert.equal(first.status, 0, first.output);
-  const archive = await readFile(join(root, 'dist/default-1.0.0.zip'));
+  const archive = await readFile(join(root, `dist/default-${defaultManifest.version}.zip`));
   const manifest = await extractThemeArchive(archive, join(root, 'unpacked'));
   assert.equal(manifest.name, 'default');
   for (const file of ['LICENSE.txt', 'TRADEMARKS.txt', 'TRADEMARKS.ru.txt', 'THIRD_PARTY_NOTICES.txt', 'fonts/OFL.txt']) {
@@ -161,16 +170,16 @@ test('cms theme build makes a working ZIP and installs only with the flag', asyn
   const second = cli(root, ['theme', 'build', './packages/theme-plain', '--install'], entry,
     { THEMES_DIR: join(root, 'installed themes') });
   assert.equal(second.status, 0, second.output);
-  const plain = JSON.parse(await readFile(join(root, 'installed themes/plain/0.1.0/theme.json'), 'utf8'));
+  const plain = JSON.parse(await readFile(join(root, `installed themes/plain/${plainManifest.version}/theme.json`), 'utf8'));
   assert.equal(plain.name, 'plain');
   for (const file of ['LICENSE.txt', 'TRADEMARKS.txt', 'TRADEMARKS.ru.txt', 'THIRD_PARTY_NOTICES.txt']) {
-    await access(join(root, 'installed themes/plain/0.1.0/assets', file));
+    await access(join(root, `installed themes/plain/${plainManifest.version}/assets`, file));
   }
-  await access(join(root, 'dist/plain-0.1.0.zip'));
+  await access(join(root, `dist/plain-${plainManifest.version}.zip`));
   await assert.rejects(access(join(root, 'themes/plain')), { code: 'ENOENT' });
 
   const legacy = cli(root, [], join(root, 'scripts/build-theme.ts'), { THEMES_DIR: join(root, 'legacy override') });
   assert.equal(legacy.status, 0, legacy.output);
-  await access(join(root, 'themes/default/1.0.0/theme.json'));
+  await access(join(root, `themes/default/${defaultManifest.version}/theme.json`));
   await assert.rejects(access(join(root, 'legacy override/default')), { code: 'ENOENT' });
 });

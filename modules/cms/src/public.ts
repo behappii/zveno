@@ -86,27 +86,23 @@ export async function registerPublicRoutes(
     const site = context.site;
     const siteData = await store.siteData(route.locale);
     const renderSettings = siteData.values;
+    const pageProps = {
+      entry: null, site, settings: renderSettings, menus: siteData.menus,
+      locale: route.locale, assetBase: theme.assetBase, translations: [],
+    };
+    const missing = async () => sendCmsHtml(reply, route.locale, await renderCms('cms/404', pageProps, theme), 404);
     if ('archive' in route && extension) {
-      return sendPublished(await extension.archive({
-        entry: null, site, settings: renderSettings, menus: siteData.menus,
-        locale: route.locale, assetBase: theme.assetBase, translations: [],
-      }, theme, store));
+      const rendered = await extension.archive(pageProps, theme, store, {
+        page: (request.query as { page?: unknown }).page, origin: context.publicOrigin,
+      });
+      return rendered ? sendPublished(rendered) : missing();
     }
 
     const entry = await store.find(pathname);
     if (!entry) {
       const redirect = await store.resolveRedirect(pathname, deps.log ?? request.log);
       if (redirect) return reply.redirect(redirect.location, redirect.code);
-      const rendered = await renderCms('cms/404', {
-        entry: null,
-        site,
-        settings: renderSettings,
-        menus: siteData.menus,
-        locale: route.locale,
-        assetBase: theme.assetBase,
-        translations: [],
-      }, theme);
-      return sendCmsHtml(reply, route.locale, rendered, 404);
+      return missing();
     }
 
     const { translations, seoEntries } = await store.translationData(entry.translationGroup);

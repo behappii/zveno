@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, rm } from 'node:fs/promises';
+import { cp, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { resolveInside } from './static.ts';
@@ -25,11 +25,16 @@ function assertIdentifier(value: string, label: string) {
 
 export async function loadTheme(
   name = 'default',
-  version = '1.0.0',
+  version?: string,
   root = resolve(process.cwd(), 'themes'),
   cacheKey?: string,
 ): Promise<LoadedTheme> {
   assertIdentifier(name, 'name');
+  if (version === undefined) {
+    const versions = (await readdir(resolve(root, name), { withFileTypes: true })).filter(item => item.isDirectory());
+    if (versions.length !== 1) throw new Error(`Укажите версию темы ${name}. Найдено каталогов версий: ${versions.length}.`);
+    version = versions[0].name;
+  }
   assertIdentifier(version, 'version');
 
   const themeDir = resolve(root, name, version);
@@ -64,6 +69,7 @@ export async function importThemeBundle(themeDir: string, manifest: ThemeManifes
     name,
     version,
     manifest,
+    archiveMode: manifest.archiveMode,
     runtimeDir,
     assetsDir: resolve(themeDir, 'assets'),
     assetBase,

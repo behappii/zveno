@@ -54,6 +54,11 @@ export type ContentEntry = {
   publishedAt?: string | Date | null;
 };
 
+export type Pagination = { page: number; perPage: number; total: number; pages: number; previous?: string; next?: string };
+
+export type ArchiveCard = Pick<ContentEntry,
+  'id' | 'type' | 'locale' | 'translationGroup' | 'slug' | 'title' | 'data' | 'publishedAt'>;
+
 export type TranslationLink = {
   locale: string;
   label: string;
@@ -136,14 +141,19 @@ export type TemplateProps = {
   searchError?: { field: 'q' | 'page'; message: string };
   seo?: import('./head.ts').SeoMetadata;
   entry: ContentEntry | null;
+  /** Complete entries for themes without paged archive support. */
   entries?: readonly ContentEntry[];
+  archive?: {
+    items: readonly ArchiveCard[];
+    pagination: Pagination;
+  };
   taxonomy?: {
     name: string;
     slug: string;
     title: string;
     terms: readonly { name: string; href: string }[];
     items: readonly { title: string; href: string; publishedAt: ContentEntry['publishedAt'] }[];
-    pagination: { page: number; perPage: number; total: number; pages: number; previous?: string; next?: string };
+    pagination: Pagination;
   };
   site: {
     name: string;

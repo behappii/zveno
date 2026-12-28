@@ -13,6 +13,7 @@ const posts: PublishedSeoEntry[] = ['new', 'middle', 'old'].map((slug, id) => ({
   translationGroup: slug, blocks: [], data: { excerpt: slug }, seo: { noindex: false }, publishedRevisionAt: new Date(),
 }));
 const store = {
+  async archivePage(): Promise<never> { throw new Error('legacy themes require the full archive'); },
   async all(locale: string, type: string) {
     return posts.filter((post) => post.locale === locale && post.type === type);
   },
@@ -40,7 +41,8 @@ test('the blog archive uses the requested locale and shows the published languag
       ]);
       return { head: '', body: 'Archive' };
     },
-  }, store);
+  }, store, { origin: 'https://example.test' });
+  assert.ok(result);
   assert.equal(result.body, 'Archive');
 });
 
@@ -102,4 +104,36 @@ test('one lightweight translation query supplies both language links and indexab
   assert.doesNotMatch(queries[0], /"entries"\."(data|blocks|title|seo)"|"snapshot"\s*(,|from)/i);
   assert.deepEqual(translations.map(({ href }) => href), ['/blog/hello', '/fr/blog/bonjour', '/es/blog/hola']);
   assert.deepEqual(alternates(seoEntries, 'https://example.test', 'en').map(({ locale }) => locale), ['en', 'fr']);
+});
+
+test('a paged theme requests only the current cards and localized links with a canonical URL', async () => {
+  const props: TemplateProps = {
+    entry: null, locale: 'fr', site: { name: 'Site', locales: ['en', 'fr'], defaultLocale: 'en' },
+    settings: {}, assetBase: '/theme',
+  };
+  const paged = {
+    ...store,
+    async all(): Promise<PublishedSeoEntry[]> { throw new Error('paged themes must not read the full archive'); },
+    async archivePage(query: { locale: string; type: string; page: number; perPage: number }) {
+      assert.deepEqual(query, { locale: 'fr', type: 'post', page: 2, perPage: 20 });
+      return { total: 45, items: [{ ...posts[1], publishedAt: null }], translations: [{ group: 'middle', locale: 'en' }] };
+    },
+  };
+  const result = await renderBlogArchive(props, {
+    assetBase: props.assetBase,
+    archiveMode: 'paged',
+    render(template, input) {
+      const { entries, archive, translations } = input as TemplateProps;
+      assert.equal(template, 'cms/archive');
+      assert.equal(entries, undefined);
+      assert.deepEqual(archive?.pagination, {
+        page: 2, perPage: 20, pages: 3, total: 45, previous: '/fr/blog', next: '/fr/blog?page=3',
+      });
+      assert.deepEqual(archive?.items[0].data.availableLocales, ['EN', 'FR']);
+      assert.deepEqual(translations?.map(({ href }) => href), ['/blog', '/fr/blog']);
+      return { head: '', body: 'Page 2' };
+    },
+  }, paged, { page: '2', origin: 'https://example.test' });
+  assert.match(result!.head, /rel="canonical" href="https:\/\/example.test\/fr\/blog\?page=2"/);
+  assert.doesNotMatch(result!.head, /hreflang=/);
 });

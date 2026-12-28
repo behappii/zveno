@@ -37,3 +37,12 @@ test('recognizes only six-digit hex colors', () => {
   assert.equal(isHexColor('#2f5bea'), true);
   for (const value of ['#2F5BEA ', '2F5BEA', null, 123]) assert.equal(isHexColor(value), false);
 });
+
+test('archive pagination requires an explicit, supported theme mode', () => {
+  const { archiveMode: _mode, ...old } = manifest;
+  assert.equal(themeManifestSchema.parse(old).archiveMode, undefined);
+  for (const archiveMode of ['full', 'paged']) {
+    assert.equal(themeManifestSchema.parse({ ...old, archiveMode }).archiveMode, archiveMode);
+  }
+  assert.equal(themeManifestSchema.safeParse({ ...old, archiveMode: 'future' }).success, false);
+});

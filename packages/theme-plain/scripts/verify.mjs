@@ -4,7 +4,10 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-import { render } from '../../../dist/themes/plain/0.1.0/server/index.js';
+import manifest from '../theme.json' with { type: 'json' };
+
+const directory = new URL(`../../../dist/themes/plain/${manifest.version}/`, import.meta.url);
+const { render } = await import(new URL('server/index.js', directory).href);
 
 const browser = await chromium.launch({ headless: true, channel: 'chrome' });
 try {
@@ -30,7 +33,7 @@ try {
       const file = path.slice(8);
       assert.match(file, /^(?:tokens\.css|plain\.css|plain-logo\.png)$/);
       await route.fulfill({
-        body: await readFile(`dist/themes/plain/0.1.0/assets/${file}`),
+        body: await readFile(new URL(`assets/${file}`, directory)),
         contentType: file.endsWith('.css') ? 'text/css' : 'image/png',
       });
     } else {

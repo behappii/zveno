@@ -14,7 +14,8 @@ import { zip } from './helpers/zip.ts';
 const currentManifest = JSON.parse(await readFile('packages/theme-default/theme.json', 'utf8'));
 // A legacy ZIP keeps the original four required templates, independently of
 // capabilities added to the current built-in theme.
-const manifest = { ...currentManifest, templates: ['cms/page', 'cms/post', 'cms/archive', 'cms/404'] };
+const { archiveMode: _mode, ...legacyManifest } = currentManifest;
+const manifest = { ...legacyManifest, version: '1.0.0', templates: ['cms/page', 'cms/post', 'cms/archive', 'cms/404'] };
 
 test('legacy ZIP installs activates and restarts without new optional templates', async () => {
   const root = await mkdtemp(join(tmpdir(), 'zveno-optional-host-'));
@@ -36,6 +37,7 @@ test('legacy ZIP installs activates and restarts without new optional templates'
     await host.activate('legacy');
     const services = await host.publicThemes().forRequest({ url: '/' } as never);
     assert.equal(services.supports?.('cms/page'), true);
+    assert.equal(services.archiveMode, undefined);
     assert.equal(services.supports?.('cms/search'), false);
     assert.equal((await services.render('cms/page', {})).body, 'cms/page');
     await host.install(zip([
@@ -61,7 +63,7 @@ test('legacy ZIP installs activates and restarts without new optional templates'
 });
 
 test('direct loaded theme exposes capabilities from its manifest', async () => {
-  const theme = await loadTheme('default', '1.0.0', 'dist/themes');
+  const theme = await loadTheme('default', currentManifest.version, 'dist/themes');
   assert.equal(theme.supports?.('cms/page'), true);
   assert.equal(theme.supports?.('cms/search'), true);
   assert.equal(theme.supports?.('cms/made-up'), false);

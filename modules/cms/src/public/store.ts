@@ -1,10 +1,10 @@
-import type { ContentEntry, TranslationLink } from '../../../../packages/theme-kit/src/index.ts';
+import type { ArchiveCard as ThemeArchiveCard, TranslationLink } from '../../../../packages/theme-kit/src/index.ts';
 import type { PublishedSeoEntry } from '../seo/types.ts';
 import type { EntryRecord } from '../entries/store.ts';
 import { isReservedServicePath, publicPath } from '../paths.ts';
 
 export type PublicStoreConfig = { locales: readonly string[]; defaultLocale: string; types?: readonly string[] };
-export type ArchiveCard = Pick<ContentEntry, 'id' | 'type' | 'locale' | 'translationGroup' | 'slug' | 'title' | 'data'> & {
+export type ArchiveCard = ThemeArchiveCard & {
   publishedAt: Date | null;
 };
 export type ArchivePage = {

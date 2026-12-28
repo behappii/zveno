@@ -4,7 +4,7 @@ import type { MediaServices, MediaUsage } from '../../../module-kit/src/index.ts
 import type { Storage } from '../storage/storage.ts';
 import { previewBanner, previewStyles } from './preview.ts';
 import { randomUUID } from 'node:crypto';
-import { mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { mkdir, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ApiError, type PublicThemes, type PublicServices } from '../../../module-kit/src/index.ts';
 import { logFields } from '../../../module-kit/src/logging.ts';
@@ -108,9 +108,7 @@ export class ThemeHost {
     if (this.pinned) throw new ApiError(403, 'forbidden', 'Темой управляет оператор');
   }
   private async loadLocalDefault() {
-    const versions = (await readdir(join(this.deps.root, 'default'), { withFileTypes: true })).filter((item) => item.isDirectory());
-    if (versions.length !== 1) throw new Error('Нет рабочей темы: соберите default командой bun run theme:build');
-    const theme = await loadTheme('default', versions[0].name, this.deps.root);
+    const theme = await loadTheme('default', undefined, this.deps.root);
     await this.probe(theme);
     return theme.manifest;
   }
@@ -120,11 +118,23 @@ export class ThemeHost {
     if (missing.length) throw new Error(`В теме отсутствуют шаблоны: ${missing.join(', ')}`);
     const site = this.deps.site ?? { name: this.deps.siteName ?? 'Zveno', locales: [], defaultLocale: '' };
     for (const template of this.deps.requiredTemplates) {
-      const result = await theme.render(template, {
-        entry: template.endsWith('/404') ? null : { title: 'Проверка темы', data: {}, locale: site.defaultLocale },
-        site,
-        settings: {}, themeSettings: defaults(theme), locale: site.defaultLocale, assetBase: theme.assetBase, translations: [],
-      } as unknown as TemplateProps);
+      const props: TemplateProps = {
+        entry: null, site, settings: {}, themeSettings: defaults(theme),
+        locale: site.defaultLocale, assetBase: theme.assetBase, translations: [],
+      };
+      if (template === 'cms/archive') {
+        if (theme.manifest.archiveMode === 'paged') {
+          props.archive = { items: [], pagination: { page: 1, perPage: 20, pages: 1, total: 0 } };
+        } else {
+          props.entries = [];
+        }
+      } else if (!template.endsWith('/404')) {
+        props.entry = {
+          id: 1, type: template.split('/').at(-1)!, locale: site.defaultLocale, translationGroup: 'probe',
+          slug: 'probe', title: 'Проверка темы', data: {}, status: 'published', blocks: [],
+        };
+      }
+      const result = await theme.render(template, props);
       if (!result || typeof result.head !== 'string' || typeof result.body !== 'string') throw new Error('Тема вернула неверный результат рендера');
     }
   }
@@ -355,13 +365,21 @@ export class ThemeHost {
     return { forRequest: async (request) => {
       const theme = (request.previewTheme ? this.loaded(request.previewTheme) : null) ?? this.active();
       const themeSettings = await this.resolved(theme);
-      const services: PublicServices = { assetBase: theme.assetBase, supports: (template) => theme.manifest.templates.includes(template), render: async (template, props) => {
-        const result = await theme.render(template, { ...(props as TemplateProps), themeSettings });
-        if (!request.previewTheme) return result;
-        const url = new URL(request.url, 'http://localhost');
-        url.searchParams.set('theme', '');
-        return { head: result.head + previewStyles, body: previewBanner({ name: theme.name, label: theme.manifest.label }, url.pathname + url.search) + result.body };
-      } };
+      const services: PublicServices = {
+        assetBase: theme.assetBase,
+        archiveMode: theme.manifest.archiveMode,
+        supports: (template) => theme.manifest.templates.includes(template),
+        render: async (template, props) => {
+          const result = await theme.render(template, { ...(props as TemplateProps), themeSettings });
+          if (!request.previewTheme) return result;
+          const url = new URL(request.url, 'http://localhost');
+          url.searchParams.set('theme', '');
+          return {
+            head: result.head + previewStyles,
+            body: previewBanner({ name: theme.name, label: theme.manifest.label }, url.pathname + url.search) + result.body,
+          };
+        },
+      };
       return services;
     } };
   }

@@ -1,3 +1,4 @@
+import defaultManifest from '../packages/theme-default/theme.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
@@ -50,9 +51,9 @@ esac
 `, { mode: 0o700 });
   const steps = {
     'build-theme': `
-      mkdirSync('dist/themes/default/1.0.0', { recursive: true });
+      mkdirSync('dist/themes/default/${defaultManifest.version}', { recursive: true });
       if (process.argv.length === 2 || process.argv.includes('--install')) {
-        const installed = join(process.env.THEMES_DIR || 'themes', 'default', '1.0.0');
+        const installed = join(process.env.THEMES_DIR || 'themes', 'default', '${defaultManifest.version}');
         rmSync(installed, { recursive: true, force: true });
         mkdirSync(installed, { recursive: true });
       }
@@ -177,7 +178,7 @@ test('dev connects to the default loopback port if a local URL omits it', async 
 
 test('dev builds its bundled theme without replacing an installed theme', async t => {
   const f = await fixture(t);
-  const installed = join(f.cwd, 'dev-themes', 'default', '1.0.0');
+  const installed = join(f.cwd, 'dev-themes', 'default', defaultManifest.version);
   await mkdir(installed, { recursive: true });
   const content = join(installed, 'installed-theme');
   await writeFile(content, 'site theme');

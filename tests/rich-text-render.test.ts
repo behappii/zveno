@@ -1,3 +1,4 @@
+import defaultManifest from '../packages/theme-default/theme.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
@@ -7,7 +8,7 @@ import { isSafeRichTextHref, validateRichText } from '../modules/cms/src/blocks/
 const text = (value: string, marks?: unknown[]) => ({ type: 'text', text: value, ...(marks ? { marks } : {}) });
 
 async function renderDoc(doc: unknown) {
-  const theme = await loadTheme('default', '1.0.0', 'dist/themes');
+  const theme = await loadTheme('default', defaultManifest.version, 'dist/themes');
   const result = await theme.render('cms/page', {
     entry: {
       id: 1, type: 'page', locale: 'ru', translationGroup: 'g', slug: 'p', status: 'published', title: 'P',

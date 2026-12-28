@@ -32,6 +32,7 @@ export const themeManifestSchema = z.object({
   version: themeVersionSchema,
   label,
   description: z.string().trim().min(1).max(200),
+  archiveMode: z.enum(['full', 'paged']).optional(),
   templates: z.array(resourceName).min(1),
   blocks: z.array(resourceName),
   settings: z.record(z.string().regex(/^[a-z][a-zA-Z0-9]{0,31}$/), themeSettingFieldSchema),

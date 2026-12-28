@@ -97,7 +97,7 @@ for (const mode of ['default', 'pinned'] as const) {
     });
     assert.equal(result.statusCode, 200, result.body);
     assert.equal(result.json().values.accent, '#123456');
-    assert.equal((await app.inject('/themes/default/1.0.0/assets/probe.css')).body, 'body{}');
+    assert.equal((await app.inject(`/themes/default/${base.version}/assets/probe.css`)).body, 'body{}');
     const activate = await app.inject({ method: 'POST', url: '/api/themes/default/activate', headers });
     assert.equal(activate.statusCode, mode === 'pinned' ? 403 : 200);
   });

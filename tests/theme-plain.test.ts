@@ -1,3 +1,5 @@
+import plainManifest from '../packages/theme-plain/theme.json' with { type: 'json' };
+import defaultManifest from '../packages/theme-default/theme.json' with { type: 'json' };
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -9,7 +11,7 @@ import { loadTheme } from '../packages/kernel/src/theme-loader.ts';
 import type { Block, TemplateProps } from '../packages/theme-kit/src/index.ts';
 
 async function fixture(blocks: Block[] = [], locale = 'ru') {
-  const theme = await loadTheme('plain', '0.1.0', 'dist/themes');
+  const theme = await loadTheme('plain', plainManifest.version, 'dist/themes');
   const props: TemplateProps = {
     entry: { id: 1, type: 'page', locale, translationGroup: 'g', slug: 'about', status: 'published', title: 'Plain page', data: {}, blocks },
     site: { name: 'Example', locales: ['ru', 'en'], defaultLocale: 'ru' },
@@ -67,7 +69,7 @@ test('both themes render the prepared post cover outside the editable body', asy
   const { props } = await fixture();
   props.entry!.type = 'post';
   props.entry!.data.cover = { src: '/media/cover.jpg', width: 900, height: 600, alt: 'Обложка', sources: [] };
-  for (const [name, version] of [['plain', '0.1.0'], ['default', '1.0.0']]) {
+  for (const [name, version] of [['plain', plainManifest.version], ['default', defaultManifest.version]]) {
     const theme = await loadTheme(name, version, 'dist/themes');
     const { body } = await theme.render('cms/post', props);
     assert.match(body, /src="\/media\/cover.jpg"/);
@@ -98,7 +100,7 @@ test('uses themeSettings accent and logo with plain defaults', async () => {
 test('plain ZIP renders with only Bun outside the repository', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'zveno-plain-'));
   try {
-    const unzip = spawnSync('unzip', ['-q', 'dist/plain-0.1.0.zip', '-d', dir]);
+    const unzip = spawnSync('unzip', ['-q', `dist/plain-${plainManifest.version}.zip`, '-d', dir]);
     assert.equal(unzip.status, 0);
     const script = `const {render} = await import(${JSON.stringify(pathToFileURL(join(dir, 'server/index.js')).href)}); const html = render('cms/404', {entry:null,settings:{},locale:'en',assetBase:'/assets',site:{name:'Example',locales:['en'],defaultLocale:'en'}}); if (!html.body.includes('Page not found') || html.body.includes('<script')) process.exit(1);`;
     const result = spawnSync(process.execPath, ['-e', script], { cwd: dir, encoding: 'utf8' });
@@ -110,7 +112,7 @@ test('plain ZIP renders with only Bun outside the repository', async () => {
 
 test('Default and Plain 404 pages omit the journal when the site has no archive', async () => {
   const { theme: plain, props } = await fixture();
-  const defaultTheme = await loadTheme('default', '1.0.0', 'dist/themes');
+  const defaultTheme = await loadTheme('default', defaultManifest.version, 'dist/themes');
   for (const theme of [defaultTheme, plain]) {
     const base = await theme.render('cms/404', {
       ...props, entry: null, assetBase: theme.assetBase, translations: [],
@@ -124,7 +126,7 @@ test('Default and Plain 404 pages omit the journal when the site has no archive'
 
 test('ordinary CMS pages keep their hero block on the canvas and published page', async () => {
   const { theme: plain, props } = await fixture();
-  const defaultTheme = await loadTheme('default', '1.0.0', 'dist/themes');
+  const defaultTheme = await loadTheme('default', defaultManifest.version, 'dist/themes');
   for (const theme of [defaultTheme, plain]) {
     const page = await theme.render('cms/page', {
       ...props, assetBase: theme.assetBase,
@@ -138,7 +140,7 @@ test('ordinary CMS pages keep their hero block on the canvas and published page'
 
 test('Default and Plain do not invent a URL for a hero secondary action', async () => {
   const { theme: plain, props } = await fixture();
-  const defaultTheme = await loadTheme('default', '1.0.0', 'dist/themes');
+  const defaultTheme = await loadTheme('default', defaultManifest.version, 'dist/themes');
   for (const theme of [defaultTheme, plain]) {
     const page: TemplateProps = {
       ...props, assetBase: theme.assetBase,

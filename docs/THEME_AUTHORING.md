@@ -171,6 +171,46 @@ for missing types and unsupported block versions. Plain supports `hero`,
 See [Plain's entry template](../packages/theme-plain/src/Entry.svelte)
 and the [Blocks implementation](../packages/theme-kit/src/Blocks.svelte).
 
+### Paginated journal archive
+
+With `archiveMode` omitted from the root of `theme.json` or set to `"full"`,
+`cms/archive` receives every published entry for the current locale in
+`props.entries`, including blocks. The CMS ignores the `page` parameter in
+this mode. Installed themes keep that behavior when you upgrade the server.
+
+Upgrade Zveno first. Older manifest validators reject new fields. To switch
+a theme to pagination, make these changes in its source.
+
+1. Add `"archiveMode": "paged"` and increment the theme version.
+2. Render `props.archive.items`. Each card has `id`, `type`, `locale`,
+   `translationGroup`, `slug`, `title`, `publishedAt` and `data` with
+   `availableLocales`. Blocks and `props.entries` are absent. To support
+   both modes, iterate over `props.archive?.items ?? props.entries ?? []`.
+3. Read `page`, `perPage`, `pages` and `total` from `props.archive.pagination`.
+   Render regular links for `previous` and `next` when present. Apply
+   `safeUrl` as in [Plain](../packages/theme-plain/templates/cms/archive.svelte).
+   Installation also tests an empty first page.
+4. Keep the previous ZIP and test the upgrade on a staging site. If ZIP
+   installation is enabled, upload the release under **Themes**. Updating
+   the active theme by name switches the site immediately and removes the
+   old files. Use a different name to preview a separate copy alongside it.
+   For a pinned theme, follow the [pinning guide](#pinning-a-theme-and-rolling-back).
+
+Build Default 1.1.0 with `bun run cms theme build` and Plain 0.2.0 with
+`bun run cms theme build ./packages/theme-plain`. Install the previous ZIP
+to restore the full archive. Before rolling back the server, restore
+compatible ZIPs without `archiveMode` for **every** registered theme, including
+inactive ones. Older servers validate manifests stored in the database.
+Restore a compatible pinned bundle too if you use one.
+
+The CMS serves 20 cards per page, newest posts first. The first page exists
+even when empty. Invalid, repeated and out-of-range numbers return 404.
+The canonical URL for `/blog?page=1` ends in `/blog`. The second page uses
+`/blog?page=2`. Both retain the locale prefix. Language links go to the
+first page of the selected locale. Only first pages include `hreflang`
+because the contents and lengths of archives can differ across locales.
+URLs with query parameters bypass the HTML cache.
+
 ### Template data and settings
 
 `TemplateProps` provides data ready to render. Use `entry` for pages and

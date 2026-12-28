@@ -168,6 +168,7 @@ export type PublicRenderResult = {
 };
 
 export type PublicServices = {
+  archiveMode?: 'full' | 'paged';
   supports?: (template: string) => boolean;
   assetBase: string;
   render: (

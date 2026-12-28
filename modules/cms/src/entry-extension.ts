@@ -24,6 +24,8 @@ export type EntryRouteContext = {
   invalidateHtmlCache?: () => void;
 };
 
+export type ArchiveRequest = { page?: unknown; origin: string };
+
 export type CmsEntryExtension = {
   contentTypes: readonly ContentTypeDefinition[];
   taxonomies: readonly TaxonomyDefinition[];
@@ -33,7 +35,7 @@ export type CmsEntryExtension = {
   admin: Pick<AdminDefinition, 'menu' | 'pages'>;
   public: {
     registerRoutes: (app: FastifyInstance, context: PublicModuleContext, db: Database, store: PostgresPublicContentStore) => void;
-    archive: (props: TemplateProps, theme: PublicServices, store: PostgresPublicContentStore) => Promise<RenderResult>;
+    archive: (props: TemplateProps, theme: PublicServices, store: PostgresPublicContentStore, request: ArchiveRequest) => Promise<RenderResult | null>;
     navigation: (entry: NonNullable<TemplateProps['entry']>, store: PostgresPublicContentStore, defaultLocale: string) => Promise<TemplateProps['navigation']>;
   };
 };
