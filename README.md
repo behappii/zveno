@@ -39,8 +39,10 @@ bun install --frozen-lockfile
 cp .env.example .env
 ```
 
-Set `DATABASE_URL` in `.env`. If the site runs behind a reverse proxy,
-set `PUBLIC_ORIGIN` to the public origin. Build the assets and start the site.
+Set `DATABASE_URL` in `.env` for an existing database, or
+[start PostgreSQL locally with Compose](#local-postgresql-with-compose).
+If the site runs behind a reverse proxy, set `PUBLIC_ORIGIN` to the public
+origin. Build the assets and start the site.
 
 ```bash
 bun run cms theme build --install
@@ -65,6 +67,27 @@ For exports and restores on a clean installation, see [site transfer](docs/SITE_
 Run `bun run cms create-site /path/to/site` to create a separate site from
 this template. See the [theme guide](docs/THEME_AUTHORING.md) to build your
 own theme. Site search is available at `/search`.
+
+### Local PostgreSQL with Compose
+
+Generate a password with `openssl rand -hex 32` and put it in `POSTGRES_PASSWORD`
+in `.env`. The `DATABASE_URL` from `.env.example` uses this password and
+`POSTGRES_PORT`, which defaults to 5432. The database is published on IPv4
+loopback. Use Docker Engine 28 or newer for loopback isolation.
+[Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+
+```bash
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d --wait postgres
+```
+
+When updating an existing development Compose installation, back up the database and
+keep the same project and volume. Add `POSTGRES_PASSWORD` to the existing
+`.env` and run the commands above. The image applies the password only
+when it initializes a fresh volume. To change the password on an existing
+volume, open `docker compose --env-file .env exec postgres psql -U zveno -d zveno`,
+run `\password zveno`, and enter the new password twice. Exit with `\q`,
+update `DATABASE_URL` to match `.env.example`, and restart Zveno.
 
 ## Using the CMS
 

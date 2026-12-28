@@ -16,8 +16,20 @@ bun install --frozen-lockfile
 cp .env.example .env
 ```
 
-Set `DATABASE_URL` in `.env`. If the site runs behind a reverse proxy,
-set `PUBLIC_ORIGIN` to the public origin. Build the assets and start the site.
+Set `DATABASE_URL` in `.env` for an existing database. To use local Docker
+Compose on Docker Engine 28 or newer, set `POSTGRES_PASSWORD` to a password
+generated with `openssl rand -hex 32`. The example `DATABASE_URL` uses
+this password and `POSTGRES_PORT`. Start PostgreSQL on loopback with
+`docker compose --env-file .env up -d --wait postgres`.
+[Docker port publishing](https://docs.docker.com/engine/network/port-publishing/)
+
+For an existing Compose volume, keep the same project and volume. To change
+its password, open `docker compose --env-file .env exec postgres psql -U zveno -d zveno`,
+run `\password zveno`, and enter the password from `.env` twice. Exit with
+`\q`, update `DATABASE_URL`, and restart the site.
+
+If the site runs behind a reverse proxy, set `PUBLIC_ORIGIN` to the public
+origin. Build the assets and start the site.
 
 ```bash
 bun run cms theme build --install

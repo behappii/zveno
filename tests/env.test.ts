@@ -3,6 +3,7 @@ import test from 'node:test';
 import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
 
 test('validates runtime environment and applies defaults', () => {
+  assert.equal(readRuntimeEnv({}).databaseUrl, 'postgres://zveno@127.0.0.1:5432/zveno');
   assert.deepEqual(readRuntimeEnv({ DATABASE_URL: 'postgres://zveno:zveno@localhost:5432/zveno' }), {
     databaseUrl: 'postgres://zveno:zveno@localhost:5432/zveno',
     host: '127.0.0.1',

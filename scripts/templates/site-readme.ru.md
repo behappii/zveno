@@ -16,8 +16,20 @@ bun install --frozen-lockfile
 cp .env.example .env
 ```
 
-Укажите в `.env` адрес базы `DATABASE_URL`. Для запуска за прокси задайте
-публичный адрес `PUBLIC_ORIGIN`. Затем соберите ресурсы и запустите сайт.
+Укажите в `.env` адрес существующей базы в `DATABASE_URL`. Для локального
+Compose с Docker Engine 28 или новее задайте в `POSTGRES_PASSWORD` пароль,
+сгенерированный командой `openssl rand -hex 32`. Адрес `DATABASE_URL` из
+примера использует этот пароль и `POSTGRES_PORT`. Запустите PostgreSQL на
+loopback командой `docker compose --env-file .env up -d --wait postgres`.
+[Публикация портов в Docker](https://docs.docker.com/engine/network/port-publishing/)
+
+Для существующего тома Compose сохраните прежние проект и том. Чтобы
+сменить пароль, откройте `docker compose --env-file .env exec postgres psql -U zveno -d zveno`,
+выполните `\password zveno` и дважды введите пароль из `.env`. Выйдите
+командой `\q`, обновите `DATABASE_URL` и перезапустите сайт.
+
+Для запуска за прокси задайте публичный адрес `PUBLIC_ORIGIN`. Затем
+соберите ресурсы и запустите сайт.
 
 ```bash
 bun run cms theme build --install

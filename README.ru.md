@@ -41,8 +41,10 @@ bun install --frozen-lockfile
 cp .env.example .env
 ```
 
-Укажите в `.env` адрес базы `DATABASE_URL`. Для запуска за прокси задайте
-публичный адрес `PUBLIC_ORIGIN`. Затем соберите ресурсы и запустите сайт.
+Укажите в `.env` адрес существующей базы в `DATABASE_URL` или
+[запустите PostgreSQL через Compose](#локальная-postgresql-через-compose).
+Для запуска за прокси задайте публичный адрес `PUBLIC_ORIGIN`. Затем
+соберите ресурсы и запустите сайт.
 
 ```bash
 bun run cms theme build --install
@@ -74,6 +76,28 @@ bun run start
 
 Руководство по созданию темы — в [документации тем](docs/THEME_AUTHORING.ru.md).
 Поиск доступен по адресу `/search`.
+
+### Локальная PostgreSQL через Compose
+
+Сгенерируйте пароль командой `openssl rand -hex 32` и запишите его в
+`POSTGRES_PASSWORD` в `.env`. Адрес `DATABASE_URL` из `.env.example`
+использует этот пароль и `POSTGRES_PORT`, по умолчанию 5432. Порт базы
+опубликован на IPv4 loopback. Для изоляции loopback используйте Docker
+Engine 28 или новее.
+[Публикация портов в Docker](https://docs.docker.com/engine/network/port-publishing/)
+
+```bash
+docker compose --env-file .env config --quiet
+docker compose --env-file .env up -d --wait postgres
+```
+
+При обновлении существующей установки для разработки сделайте резервную копию
+базы и сохраните прежние проект и том. Добавьте `POSTGRES_PASSWORD` в
+существующий `.env` и выполните команды выше. Образ применяет пароль при
+инициализации пустого тома. Чтобы сменить пароль на существующем томе,
+откройте `docker compose --env-file .env exec postgres psql -U zveno -d zveno`,
+выполните `\password zveno` и дважды введите новый пароль. Выйдите командой
+`\q`, обновите `DATABASE_URL` по примеру из `.env.example` и перезапустите Zveno.
 
 ## Работа с CMS
 

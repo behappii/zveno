@@ -93,7 +93,7 @@ export function readStorage(env: NodeJS.ProcessEnv): RuntimeEnv['storage'] {
 }
 
 export function readRuntimeEnv(env: NodeJS.ProcessEnv = process.env): RuntimeEnv {
-  const databaseUrl = env.DATABASE_URL ?? 'postgres://zveno:zveno@127.0.0.1:5432/zveno';
+  const databaseUrl = env.DATABASE_URL ?? 'postgres://zveno@127.0.0.1:5432/zveno';
   const parsed = new URL(databaseUrl);
   if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
     throw new Error('DATABASE_URL must use postgres:// or postgresql://');

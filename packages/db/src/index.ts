@@ -8,7 +8,7 @@ export { schema };
 export type Database = ReturnType<typeof createDb>['db'];
 
 export function createDb(
-  url = process.env.DATABASE_URL ?? 'postgres://zveno:zveno@127.0.0.1:5432/zveno',
+  url = process.env.DATABASE_URL ?? 'postgres://zveno@127.0.0.1:5432/zveno',
 ) {
   const client = postgres(url);
   return {

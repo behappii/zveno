@@ -14,7 +14,7 @@ export type MigrationDatabase = {
 
 export async function runMigrations(
   migrations: readonly Migration[],
-  url = process.env.DATABASE_URL ?? 'postgres://zveno:zveno@127.0.0.1:5432/zveno',
+  url = process.env.DATABASE_URL ?? 'postgres://zveno@127.0.0.1:5432/zveno',
   backfill?: (db: MigrationDatabase) => Promise<void>,
 ) {
   let connectionLost = false;

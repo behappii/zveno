@@ -1,5 +1,4 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { setTimeout as sleep } from 'node:timers/promises';
 import { runMigrations } from '../packages/db/src/migrate.ts';
 import { readRuntimeEnv } from '../packages/kernel/src/env.ts';
 import { ModuleRegistry } from '../packages/module-kit/src/registry.ts';
@@ -14,15 +13,7 @@ function run(command: string, args: string[]) {
   if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed`);
 }
 
-run('docker', ['compose', 'up', '-d', 'postgres']);
-for (let attempt = 1; attempt <= 30; attempt++) {
-  const result = spawnSync('docker', [
-    'compose', 'exec', '-T', 'postgres', 'pg_isready', '-U', 'zveno', '-d', 'zveno',
-  ], { stdio: 'ignore' });
-  if (result.status === 0) break;
-  if (attempt === 30) throw new Error('PostgreSQL did not become ready');
-  await sleep(1000);
-}
+run('docker', ['compose', 'up', '-d', '--wait', 'postgres']);
 
 await runMigrations([
   ...siteConfig.coreMigrations,
