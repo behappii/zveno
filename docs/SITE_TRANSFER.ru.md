@@ -86,16 +86,24 @@ target_compose() {
 
 source_compose stop app
 ZVENO_IMAGE=zveno:transfer source_compose run --rm --no-deps -T \
-  -v "$transfer_root:/transfer" app bun run cms export /transfer/site
+  -v "$transfer_root:/transfer" operator bun run cms export /transfer/site
 
 target_compose stop app
 target_compose up -d --wait postgres
+target_compose run --rm --no-deps -T bootstrap
 ZVENO_IMAGE=zveno:transfer target_compose run --rm --no-deps -T \
-  -v "$transfer_root:/transfer:ro" app bun run cms import /transfer/site --check
+  -v "$transfer_root:/transfer:ro" operator bun run cms import /transfer/site --check
 ZVENO_IMAGE=zveno:transfer target_compose run --rm --no-deps -T \
-  -v "$transfer_root:/transfer:ro" app bun run cms import /transfer/site --apply
-target_compose run --rm --no-deps -T app bun run cms migrate
+  -v "$transfer_root:/transfer:ro" operator bun run cms import /transfer/site --apply
+target_compose run --rm --no-deps -T operator bun run cms migrate
 ```
+
+В Compose экспорт, импорт и миграции выполняет `operator` с ролью
+`zveno_owner`. На целевой стороне запустите только `postgres` и
+`bootstrap` до импорта. Подготовка ролей сохраняет пустую БД для
+`--check`. После восстановления миграция выдаёт веб-роли доступ к
+восстановленным объектам. На старой установке до экспорта завершите
+[переход на новые роли](DEPLOYMENT.ru.md#роли-postgresql-и-переход-со-старого-тома).
 
 На другом хосте передайте каталог копии и задайте там `transfer_root`.
 При активном SELinux настройте доступ контейнера к bind mount, например

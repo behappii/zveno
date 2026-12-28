@@ -23,15 +23,13 @@ Configure `.env.deploy`.
 
 - Set `PUBLIC_ORIGIN` to the exact HTTPS origin visitors use, with no path
   or trailing slash. `ZVENO_HTTP_PORT` is the host loopback port (default 3000).
-- Put the PostgreSQL password in `POSTGRES_PASSWORD` and its URL component
-  encoding in `POSTGRES_PASSWORD_URLENCODED`. Both values are identical for
-  passwords generated with `openssl rand -hex 32`. For special characters,
-  single-quote the original value according to Compose environment file syntax.
-  Encode `@` as `%40`, `:` as `%3A` and `%` as `%25`. The app connects to
-  the database at `postgres`. PostgreSQL initializes the password when
-  creating an empty database volume.
+- Generate three distinct passwords with separate calls to `openssl rand -hex 32`.
+  Use `POSTGRES_PASSWORD` for the PostgreSQL bootstrap account. Preserve
+  the current password for an existing volume. Use new 64-character
+  lowercase hex strings for `ZVENO_OWNER_PASSWORD` and `ZVENO_APP_PASSWORD`.
+  No URL encoding is needed.
 - Generate a separate, persistent 64-character hexadecimal `REQUEST_TOKEN_SECRET`
-  with a second call to `openssl rand -hex 32`. Rotating it invalidates issued tokens.
+  with another call to `openssl rand -hex 32`. Rotating it invalidates issued tokens.
 - For staging and production keep `STORAGE=s3` and set `S3_BUCKET`,
   `S3_REGION` and `MEDIA_PUBLIC_URL`. For compatible services set `S3_ENDPOINT`
   and, if required, `S3_FORCE_PATH_STYLE=1`. Supply `S3_ACCESS_KEY_ID` and
@@ -58,8 +56,9 @@ zveno_compose() {
 
 zveno_compose config --quiet
 zveno_compose up -d --wait postgres
-zveno_compose run --rm app bun run cms migrate
-zveno_compose run --rm app bun run cms user create --email admin@example.com --role admin
+zveno_compose run --rm -T bootstrap
+zveno_compose run --rm operator bun run cms migrate
+zveno_compose run --rm operator bun run cms user create --email admin@example.com --role admin
 zveno_compose up -d --wait app
 ```
 
@@ -72,6 +71,52 @@ Create and publish content at `/admin`.
 one PostgreSQL schema wait until the current run finishes, including CMS
 data updates. Fix any failure and rerun the command. The migration log
 allows already committed migrations to be skipped.
+
+## PostgreSQL roles and existing volumes
+
+| Service | Role | Purpose |
+| --- | --- | --- |
+| `postgres`, one-off `bootstrap` | `zveno` | Initialize a dedicated cluster, provision roles and transfer ownership |
+| `operator` | `zveno_owner` | Own the database, migrate, back up and transfer sites |
+| `app` | `zveno_app` | Read and change site rows and use sequences |
+
+Use `run --rm` for `bootstrap` and `operator`. A regular `up` skips them.
+The app receives only its own database password via `PGPASSWORD`. Restrict
+access to Docker and the environment file. Use `config --quiet` to validate
+settings because the full configuration contains secrets.
+
+On the dedicated Compose cluster, `bootstrap` transfers tables and sequences
+owned by `zveno` in `public` to the new owner. If role names are already
+in use outside this deployment, stop and investigate ownership. Use a
+separate DBA procedure for shared databases. Rerunning the command sets
+both role passwords from the environment. After each migration `operator`
+grants access to existing objects and sets [default privileges](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html)
+for future tables and sequences created by the owner. The web role cannot
+access migration history, create tables or administer roles.
+
+1. Keep the previous Compose file, image and environment. Stop writes
+   and take a consistent backup as shown below using the old role
+   `-U zveno`. Rehearse on a copy with incoming traffic disabled. Keep
+   the same project and volume. Add the two new passwords and remove
+   `POSTGRES_PASSWORD_URLENCODED` from the new environment file.
+2. Follow the first launch steps through migration. Skip administrator
+   creation. Start the app and check sign-in, editing, publication, search,
+   themes and media upload before routing traffic. Repeat on the target
+   volume during the scheduled maintenance window.
+3. On incompatibility restore the old image, Compose file, environment
+   and data snapshot together. To restore into a new cluster, run
+   `bootstrap` first and restore into the empty database with
+   `zveno_compose exec -T postgres pg_restore -U zveno_owner -d zveno --no-owner --no-acl --single-transaction < "$backup_dir/database.dump"`.
+   Restore themes and media, migrate with `operator`, then repeat the checks
+   before accepting traffic.
+4. After verification and the rollback window, rotate the superuser
+   password previously supplied in the app URL. Open
+   `zveno_compose exec postgres psql -U zveno -d zveno`, run
+   `\password zveno` and update `POSTGRES_PASSWORD` in the protected
+   environment file. Recreate the PostgreSQL container on the same
+   volume during maintenance. Editing the environment file alone leaves
+   the existing password unchanged. Retire old containers and restrict
+   access to previous backups.
 
 ## HTML cache
 
@@ -162,7 +207,7 @@ backup_root="$HOME/.local/state/zveno/backups"
 install -d -m 700 "$backup_root"
 backup_dir=$(mktemp -d "$backup_root/zveno-backup.XXXXXXXX")
 zveno_compose stop app
-zveno_compose exec -T postgres pg_dump -U zveno -d zveno -Fc > "$backup_dir/database.dump"
+zveno_compose exec -T postgres pg_dump -U zveno_owner -d zveno -Fc --no-acl > "$backup_dir/database.dump"
 zveno_compose run --rm --no-deps -T app tar -C /data --exclude=themes/.runtime -cf - themes > "$backup_dir/themes.tar"
 ```
 
@@ -170,7 +215,7 @@ Back up S3 objects or archive the `uploads` volume the same way for disk
 storage. Keep the dump, themes, media backup, image version and deployment
 settings together in secure storage. Test restoration in a separate Compose
 project. Set `ZVENO_IMAGE` to the new tag, run
-`zveno_compose run --rm app bun run cms migrate` followed by
+`zveno_compose run --rm operator bun run cms migrate` followed by
 `zveno_compose up -d --wait app` and repeat the HTTPS checks.
 To roll back an incompatible migration, restore the pre-upgrade data set
 and run the matching image version.

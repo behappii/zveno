@@ -80,16 +80,24 @@ target_compose() {
 
 source_compose stop app
 ZVENO_IMAGE=zveno:transfer source_compose run --rm --no-deps -T \
-  -v "$transfer_root:/transfer" app bun run cms export /transfer/site
+  -v "$transfer_root:/transfer" operator bun run cms export /transfer/site
 
 target_compose stop app
 target_compose up -d --wait postgres
+target_compose run --rm --no-deps -T bootstrap
 ZVENO_IMAGE=zveno:transfer target_compose run --rm --no-deps -T \
-  -v "$transfer_root:/transfer:ro" app bun run cms import /transfer/site --check
+  -v "$transfer_root:/transfer:ro" operator bun run cms import /transfer/site --check
 ZVENO_IMAGE=zveno:transfer target_compose run --rm --no-deps -T \
-  -v "$transfer_root:/transfer:ro" app bun run cms import /transfer/site --apply
-target_compose run --rm --no-deps -T app bun run cms migrate
+  -v "$transfer_root:/transfer:ro" operator bun run cms import /transfer/site --apply
+target_compose run --rm --no-deps -T operator bun run cms migrate
 ```
+
+The Compose `operator` service exports, imports and migrates as
+`zveno_owner`. Start only `postgres` and `bootstrap` before importing
+on the destination. Role setup leaves the database empty for `--check`.
+After restoration the migration grants the web role access to restored
+objects. On an older source deployment complete the
+[role transition](DEPLOYMENT.md#postgresql-roles-and-existing-volumes) before exporting.
 
 For a separate host, transfer the backup directory and set `transfer_root`
 there. With SELinux enabled, configure bind mount access. For example, use
