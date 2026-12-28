@@ -30,7 +30,7 @@
 
 ### 1.1. Сохранение и история CMS
 
-- [ ] **A1.** В `tests/cms-full-db.test.ts` воспроизвести ожидание второго
+- [x] **A1.** В `tests/cms-full-db.test.ts` воспроизвести ожидание второго
   соединения при занятом пуле. В `modules/cms/src/entries/`,
   `modules/cms/src/entry-commands.ts`, `packages/kernel/src/media/` и
   `packages/module-kit/src/index.ts` привязать проверку обложек, блоков

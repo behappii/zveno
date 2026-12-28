@@ -4,7 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { createDb, createUser } from '../packages/db/src/index.ts';
+import postgres from 'postgres';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import { createUser, schema as tables } from '../packages/db/src/index.ts';
 import { runMigrations } from '../packages/db/src/migrate.ts';
 import { createApp } from '../packages/kernel/src/index.ts';
 import { hashPassword } from '../packages/kernel/src/auth/passwords.ts';
@@ -32,9 +34,13 @@ type Term = { id: number; translationGroup: string };
 type Revision = { id: number; action: RevisionAction };
 type RevisionDetail = Revision & { snapshot: RevisionSnapshot };
 
-async function setup(t: test.TestContext, { legacy = false } = {}) {
+async function setup(t: test.TestContext, { legacy = false, poolSize = 10 } = {}) {
   const { url, client } = await testSchema(t);
-  const database = createDb(url);
+  const pool = postgres(url, {
+    max: poolSize,
+    connection: { lock_timeout: 2000, idle_in_transaction_session_timeout: 4000 },
+  });
+  const db = drizzle(pool, { schema: tables });
   let closeApp: (() => Promise<void>) | undefined;
   let uploadsDir: string | undefined;
   t.after(async () => {
@@ -42,7 +48,7 @@ async function setup(t: test.TestContext, { legacy = false } = {}) {
       await closeApp?.();
     } finally {
       try {
-        await database.close();
+        await pool.end({ timeout: 1 });
       } finally {
         if (uploadsDir) await rm(uploadsDir, { recursive: true, force: true });
       }
@@ -67,13 +73,13 @@ async function setup(t: test.TestContext, { legacy = false } = {}) {
   const passwordHash = await hashPassword(password);
   const emailFor = (role: Role) => `${role}@example.test`;
   for (const role of ['editor', 'author'] as const) {
-    await createUser(database.db, { email: emailFor(role), role, passwordHash });
+    await createUser(db, { email: emailFor(role), role, passwordHash });
   }
 
   uploadsDir = await mkdtemp(join(tmpdir(), 'zveno-cms-db-'));
   const renders: { template: string; props: TemplateProps }[] = [];
   const { app } = await createApp({ ...siteConfig, modules: [cms] }, {
-    database: { db: database.db, close: async () => {} },
+    database: { db, close: async () => {} },
     adminDir: null,
     logger: false,
     storageEnv: { kind: 'disk', uploadsDir },
@@ -129,6 +135,37 @@ async function setup(t: test.TestContext, { legacy = false } = {}) {
   }
   return { app, call, client, legacyId, login, post, publish, render, uploadImage, write };
 }
+
+test('media checks share the write connection even with a saturated pool', postgresOnly, async (t) => {
+  const f = await setup(t, { poolSize: 1 });
+  const { id } = await f.uploadImage();
+  const content = {
+    data: { imageMediaId: id },
+    seo: { noindex: false, imageMediaId: id },
+    blocks: [{ type: 'image', version: 2, props: { image: { mediaId: id, alt: 'Photo' } } }],
+  };
+  const entries = await Promise.all(['one', 'two'].map(slug => f.post({ slug, title: slug, ...content })));
+  const changed = await f.write<Entry>('PATCH', `/entries/${entries[0].id}`, {
+    ...content, expectedUpdatedAt: entries[0].updatedAt, title: 'Updated',
+  });
+  assert.equal((await f.publish(changed)).status, 'published');
+  const invalid = await f.call('POST', '/entries', {
+    type: 'post', locale: 'ru', slug: 'missing', title: 'Missing', data: { imageMediaId: id + 1 },
+  });
+  assert.equal(invalid.statusCode, 400);
+});
+
+test('reading revision history does not queue behind unrelated CMS writes', postgresOnly, async (t) => {
+  const f = await setup(t);
+  const entry = await f.post({ slug: 'history', title: 'History' });
+  await f.client.begin(async (tx) => {
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended(current_schema()::text, hashtextextended('cms-entry-addresses', 0)))`;
+    const path = `/entries/${entry.id}/revisions`;
+    const history = await f.call('GET', path);
+    assert.equal(history.statusCode, 200, history.body);
+    assert.equal((await f.call('GET', `${path}/${history.json().items[0].id}`)).statusCode, 200);
+  });
+});
 
 test('default CMS publishes posts, translations, category and tag archives with localized SEO', postgresOnly, async (t) => {
   const f = await setup(t);

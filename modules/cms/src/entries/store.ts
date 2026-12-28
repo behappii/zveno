@@ -62,7 +62,7 @@ export type TranslationRow = {
 
 export type MediaUsageRow = { id: number; type: string; title: string; locale: string };
 
-export type EntryViewReader = Pick<EntryStore, 'findById' | 'termIds' | 'translationsOf' | 'getRevision'>;
+export type EntryViewReader = Pick<EntryStore, 'findById' | 'termIds' | 'translationsOf' | 'getRevision' | 'listRevisions'>;
 
 export interface EntryStore extends CmsMutationStore, RedirectStore {
   readView<T>(work: (reader: EntryViewReader) => Promise<T>): Promise<T>;

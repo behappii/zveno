@@ -182,7 +182,12 @@ export function createMediaService(deps: {
       return result;
     },
     async exists(ids, options) {
-      const records = await store.findMany([...new Set(ids)]);
+      if (options?.verifyFiles && options.transaction !== undefined) {
+        throw new Error('Physical file verification must run outside a transaction.');
+      }
+      const unique = [...new Set(ids)];
+      if (!options?.verifyFiles && store.existingIds) return store.existingIds(unique, options?.transaction);
+      const records = await store.findMany(unique);
       if (!options?.verifyFiles) return new Set(records.map((record) => record.id));
       const found = new Set<number>();
       for (const record of records) {

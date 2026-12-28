@@ -413,4 +413,7 @@ test('resolve and exists tolerate duplicate ids', async () => {
   assert.ok(captured);
   assert.equal((await captured.media.resolve([created.id, created.id, 9999, 9999])).size, 1);
   assert.deepEqual([...await captured.media.exists([created.id, created.id, 9999])], [created.id]);
+  // Untyped module calls must not hold a database connection while reading storage.
+  const invalid = JSON.parse('{"verifyFiles":true,"transaction":{}}');
+  await assert.rejects(captured.media.exists([created.id], invalid), /outside a transaction/);
 });

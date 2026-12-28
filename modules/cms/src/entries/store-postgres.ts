@@ -47,11 +47,7 @@ export async function lockEntryWrites(db: Pick<Database, 'execute'>) {
 }
 
 export class PostgresEntryStore implements EntryStore {
-  private readonly db: Database;
-
-  constructor(db: Database) {
-    this.db = db;
-  }
+  constructor(readonly db: Database) {}
 
   async readView<T>(work: (reader: EntryViewReader) => Promise<T>): Promise<T> {
     // Keep the edit token, links and published revision on one MVCC snapshot.

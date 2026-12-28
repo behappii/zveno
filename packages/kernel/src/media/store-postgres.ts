@@ -40,6 +40,14 @@ export class PostgresMediaStore implements MediaStore {
     return rows.map(toRecord);
   }
 
+  async existingIds(ids: readonly number[], transaction?: unknown) {
+    if (!ids.length) return new Set<number>();
+    const db = (transaction ?? this.db) as Database;
+    const query = db.select({ id: media.id }).from(media).where(inArray(media.id, [...ids])).orderBy(media.id);
+    const rows = await (transaction ? query.for('share') : query);
+    return new Set(rows.map(({ id }) => id));
+  }
+
   async list(query: MediaListQuery) {
     const where = query.q ? ilike(media.originalName, `%${escapeLike(query.q)}%`) : undefined;
     const rows = await this.db.select().from(media).where(where)

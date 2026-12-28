@@ -5,11 +5,11 @@ export type CmsMutationCommand =
   | { kind: 'create' }
   | { kind: 'translate'; id: number }
   | { kind: 'remove'; id: number }
-  | { kind: 'update' | 'publish' | 'unpublish' | 'restore' | 'history'; id: number; expectedUpdatedAt?: string };
+  | { kind: 'update' | 'publish' | 'unpublish' | 'restore'; id: number; expectedUpdatedAt?: string };
 
 // All reads and writes in work use this transaction-bound store. Existing-row
 // commands lock the current row before invoking work, including authorization.
-export type CmsMutationTransaction = Omit<EntryStore, 'mutate'>;
+export type CmsMutationTransaction = Omit<EntryStore, 'mutate'> & { readonly db?: unknown };
 export interface CmsMutationStore {
   mutate<T>(command: CmsMutationCommand, work: (tx: CmsMutationTransaction) => Promise<T>): Promise<T>;
 }

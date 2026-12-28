@@ -1,11 +1,12 @@
 import { ApiError, MAX_DB_INTEGER } from '../../../packages/module-kit/src/index.ts';
 import { upgradeBlocks } from './blocks/registry.ts';
-import { assertEditToken, type CmsMutationTransaction } from './entries/mutations.ts';
+import type { EntryViewReader } from './entries/store.ts';
+import { assertEditToken } from './entries/mutations.ts';
 import type { Actor, EntryCommands } from './entries/service.ts';
 
 type Fields = Record<string, string>;
 
-async function loadRevision(tx: CmsMutationTransaction, id: number, revisionId: number) {
+async function loadRevision(tx: EntryViewReader, id: number, revisionId: number) {
   const revision = await tx.getRevision(id, revisionId);
   if (!revision) throw new ApiError(404, 'not_found', 'Ревизия не найдена.');
   return revision;
@@ -77,13 +78,13 @@ export function createEditorialCommands(commands: EntryCommands) {
         || perPage < 1 || perPage > 100 || !Number.isSafeInteger((page - 1) * perPage)) {
         throw invalid({ page: 'Неверная страница.' });
       }
-      return store.mutate({ kind: 'history', id }, async (tx) => {
+      return store.readView(async (tx) => {
         assertOwnDraft(actor, await load(id, tx));
         return { ...await tx.listRevisions(id, { page, perPage }), page, perPage };
       });
     },
     async revisionGet(actor: Actor, id: number, revisionId: number) {
-      return store.mutate({ kind: 'history', id }, async (tx) => {
+      return store.readView(async (tx) => {
         assertOwnDraft(actor, await load(id, tx));
         return loadRevision(tx, id, revisionId);
       });
@@ -91,7 +92,7 @@ export function createEditorialCommands(commands: EntryCommands) {
     async restore(actor: Actor, id: number, revisionId: number, expectedUpdatedAt: string) {
       // Проверяем права до обращения к файлам. На время чтения хранилища
       // освобождаем транзакцию и блокировки.
-      const { snapshot } = await store.mutate({ kind: 'history', id }, async (tx) => {
+      const { snapshot } = await store.readView(async (tx) => {
         const entry = await load(id, tx);
         assertOwnDraft(actor, entry);
         assertEditToken(expectedUpdatedAt, entry.updatedAt);

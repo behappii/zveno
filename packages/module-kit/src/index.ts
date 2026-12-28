@@ -91,7 +91,11 @@ export type ResolvedMedia = {
 
 export type MediaServices = {
   resolve(ids: readonly number[]): Promise<Map<number, ResolvedMedia>>;
-  exists(ids: readonly number[], options?: { verifyFiles?: boolean }): Promise<Set<number>>;
+  // Pass the active module write transaction when validating new references.
+  exists(ids: readonly number[], options?:
+    | { verifyFiles?: false; transaction?: unknown }
+    | { verifyFiles: boolean; transaction?: never }
+  ): Promise<Set<number>>;
 };
 
 export type SettingsServices = {

@@ -28,6 +28,7 @@ export interface MediaStore {
   insert(media: NewMedia): Promise<MediaRecord>;
   findById(id: number): Promise<MediaRecord | null>;
   findMany(ids: readonly number[]): Promise<MediaRecord[]>;
+  existingIds?(ids: readonly number[], transaction?: unknown): Promise<Set<number>>;
   list(query: MediaListQuery): Promise<{ items: MediaRecord[]; total: number }>;
   updateAlt(id: number, alt: Record<string, string>): Promise<MediaRecord | null>;
   remove(id: number): Promise<void>;

@@ -110,19 +110,19 @@ export function createEntryOperations(deps: EntryDependencies) {
     return data;
   }
 
-  async function checkCover(type: string, data: Record<string, unknown>, fields: Fields) {
+  async function checkCover(type: string, data: Record<string, unknown>, fields: Fields, transaction: unknown) {
     const id = data.imageMediaId;
     if (type !== 'post' || id === undefined || Object.keys(fields).length) return;
     if (typeof id !== 'number' || !Number.isInteger(id) || id < 1 || id > MAX_DB_INTEGER) {
       fields['data.imageMediaId'] = 'Недопустимый номер обложки.';
       return;
     }
-    if (!(await deps.media.exists([id])).has(id)) fields['data.imageMediaId'] = 'Обложка не найдена в медиатеке.';
+    if (!(await deps.media.exists([id], { transaction })).has(id)) fields['data.imageMediaId'] = 'Обложка не найдена в медиатеке.';
   }
 
   // existing — блоки записи до правки: их неизменённые копии принимаются как есть,
   // иначе старое содержимое, не проходящее новые схемы, нельзя было бы сохранить.
-  async function checkBlocks(input: unknown, fields: Fields, existing: readonly Block[] = []): Promise<Block[]> {
+  async function checkBlocks(input: unknown, fields: Fields, transaction: unknown, existing: readonly Block[] = []): Promise<Block[]> {
     const unchanged: unknown[] = [...existing];
     for (const block of existing) {
       try {
@@ -138,7 +138,7 @@ export function createEntryOperations(deps: EntryDependencies) {
     const refs = collectImageRefs(blocks, deps.blocks)
       .filter((ref) => !skipped.has(Number(ref.path.split('.')[1])));
     if (refs.length) {
-      const existing = await deps.media.exists(refs.map((ref) => ref.mediaId));
+      const existing = await deps.media.exists(refs.map((ref) => ref.mediaId), { transaction });
       for (const ref of refs) {
         if (!existing.has(ref.mediaId) && !(ref.path in fields)) {
           fields[ref.path] = 'Файл не найден в медиатеке.';
@@ -218,10 +218,10 @@ export function createEntryOperations(deps: EntryDependencies) {
     if (action === 'unpublish') entry = await tx.setPublishedRevision(entry.id, null);
     return view(entry, tx);
   }
-  async function checkSeo(input: unknown, fields: Fields): Promise<SeoFields> {
+  async function checkSeo(input: unknown, fields: Fields, transaction?: unknown): Promise<SeoFields> {
     const result = seoSchema.safeParse(input ?? { noindex: false });
     if (!result.success) { for (const issue of result.error.issues) fields[issue.path.length ? `seo.${issue.path.join('.')}` : 'seo'] = issue.message; return { noindex: false }; }
-    if (result.data.imageMediaId && !(await deps.media.exists([result.data.imageMediaId])).has(result.data.imageMediaId)) fields['seo.imageMediaId'] = 'Файл не найден в медиатеке.';
+    if (result.data.imageMediaId && !(await deps.media.exists([result.data.imageMediaId], { transaction })).has(result.data.imageMediaId)) fields['seo.imageMediaId'] = 'Файл не найден в медиатеке.';
     return result.data;
   }
   const loadInTransaction = load;
@@ -259,10 +259,10 @@ export function createEntryOperations(deps: EntryDependencies) {
         const fields: Fields = {};
         if (!deps.locales.includes(input.locale)) fields.locale = 'Неизвестный язык.';
         const data = checkData(input.type, input.data, fields);
-        await checkCover(input.type, data, fields);
+        await checkCover(input.type, data, fields, store.db);
         checkSlug(input.type, input.slug, fields);
-        const blocks = input.blocks === undefined ? [] : await checkBlocks(input.blocks, fields);
-        const seo = await checkSeo(input.seo, fields);
+        const blocks = input.blocks === undefined ? [] : await checkBlocks(input.blocks, fields, store.db);
+        const seo = await checkSeo(input.seo, fields, store.db);
         if (Object.keys(fields).length) throw invalid(fields);
 
         const ids = input.termIds === undefined ? undefined : await validateTerms(store, input, input.termIds);
@@ -302,7 +302,7 @@ export function createEntryOperations(deps: EntryDependencies) {
           const seo = deps.preserveAdvancedSeo
             ? { ...input.seo, noindex: entry.seo.noindex, imageMediaId: entry.seo.imageMediaId }
             : input.seo;
-          patch.seo = await checkSeo(seo, fields);
+          patch.seo = await checkSeo(seo, fields, store.db);
         }
         if (input.title !== undefined) patch.title = input.title;
         if (input.slug !== undefined) {
@@ -311,9 +311,9 @@ export function createEntryOperations(deps: EntryDependencies) {
         }
         if (input.data !== undefined) {
           patch.data = checkData(entry.type, input.data, fields);
-          await checkCover(entry.type, patch.data, fields);
+          await checkCover(entry.type, patch.data, fields, store.db);
         }
-        if (input.blocks !== undefined) patch.blocks = await checkBlocks(input.blocks, fields, entry.blocks);
+        if (input.blocks !== undefined) patch.blocks = await checkBlocks(input.blocks, fields, store.db, entry.blocks);
         if (Object.keys(fields).length) throw invalid(fields);
 
         if (patch.slug !== undefined && patch.slug !== entry.slug) {
@@ -332,8 +332,8 @@ export function createEntryOperations(deps: EntryDependencies) {
         assertEditToken(input.expectedUpdatedAt, entry.updatedAt);
         ensureUpgradable(entry);
         const fields: Fields = {};
-        await checkSeo(entry.seo, fields);
-        await checkCover(entry.type, entry.data, fields);
+        await checkSeo(entry.seo, fields, store.db);
+        await checkCover(entry.type, entry.data, fields, store.db);
         if (Object.keys(fields).length) throw invalid(fields);
         const at = nextTimestamp(entry);
         return audit(store, await store.update(id, {
