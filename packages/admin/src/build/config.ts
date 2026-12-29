@@ -39,6 +39,7 @@ function localAssetsPlugin(projectRoot: string): Plugin {
       },
     },
     async buildStart() {
+      if (this.environment.mode === 'dev') return;
       for (const [name, source] of [
         ['LICENSE.txt', 'LICENSE'],
         ['TRADEMARKS.txt', 'TRADEMARKS.md'],

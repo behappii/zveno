@@ -49,10 +49,24 @@ as `admin@zveno.local` with `DEV_SEED_PASSWORD` from `.env`. Environment
 variables set in the shell take precedence over `.env`.
 
 Use a local Docker socket for local PostgreSQL. The command stops before
-starting Compose if the Docker context is remote. After editing Default,
-restart `bun run dev`. When the version and setting definitions match, the server uses the
-fresh build from `dist` and preserves the installed copy. Explicitly
-setting `BUILTIN_THEME_DIR` disables this override.
+starting Compose if the Docker context is remote. When the version and
+settings schema match, the server uses the freshly built Default theme
+and preserves the installed copy. Explicitly setting `BUILTIN_THEME_DIR`
+disables this override.
+
+Over local HTTP, Vite updates admin and island Svelte components and CSS.
+It restores focus and drafts in uniquely identifiable text fields on the
+same page. Save your work before editing server code or configuration.
+Those changes restart the server. Editing a Default template rebuilds the
+theme and refreshes the open public page. Review new migrations before
+restarting `bun run dev` to apply them.
+On pages with their own Content Security Policy (CSP), islands use the
+standard build. Restart Dev after editing a component on these pages.
+
+To work on a trusted module next to your checkout, run
+`bun run cms module link ../notes`. Use the name from `extension.json`
+to detach it with `bun run cms module unlink notes`. The private link
+list in `.zveno/modules.json` applies only in Dev.
 
 Before restarting, press `Ctrl+C` in the terminal running `bun run dev`.
 If the HTTP port is busy, the command stops before building or migrating.

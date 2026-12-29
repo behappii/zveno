@@ -358,3 +358,35 @@ reservations without loading CMS code.
 bun run cms extension retention --dry-run
 bun run cms extension retention --apply
 ```
+
+## Develop a module in a neighboring directory
+
+Run these commands from a source site. The neighboring `../notes` directory
+must provide `extension.json` with `kind: "module"` and `src/extension.ts`
+with a default `ModuleDefinition` export. Use the host `@zveno/module-kit`
+SDK. A second copy can shadow it. Link trusted code only. It runs with the
+developer's access to local files and the database.
+
+```sh
+bun run cms module link ../notes
+bun run dev
+```
+
+The private `.zveno/modules.json` stays out of exports, generated sites and
+images. Keep source directories separate from build output. In another
+terminal, run `bun run cms module unlink notes` using the manifest name.
+Unlink works even after the code has moved. If an update was interrupted,
+make sure no other command is running before removing `.zveno/modules.json.tmp`.
+Applied migrations and data remain in the database.
+
+Vite uses a random port on `127.0.0.1` for local HTTP development. Visit the
+exact admin URL printed in the terminal. Server edits start a new process.
+Review any pending SQL and restart `bun run dev` to apply it. Unlink retires
+the old process even if the remaining configuration is broken. Fix the
+configuration and save again.
+
+Svelte updates can restore text fields for up to five seconds. Restoration
+skips ambiguous fields, passwords and payment fields. Navigation, further
+typing or a `role="alert"` message cancels it. Save rich text before editing
+the component. Pages with a custom CSP keep their built island files.
+Restart Dev after editing an island on one of these pages.

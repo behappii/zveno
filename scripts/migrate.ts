@@ -85,7 +85,8 @@ export async function migrateSite(args: readonly string[] = []) {
   if (args.length && (args.length !== 2 || args[0] !== '--force-backfill' || !args[1])) {
     throw new Error('Usage: cms migrate [--force-backfill <id>]');
   }
-  const { siteConfig } = await import('../site.config.ts');
+  const { sourceSite } = await import('./lib/site-source.ts');
+  const siteConfig = await sourceSite((await import('../site.config.ts')).siteConfig);
   const { migrations, backfills } = siteMigrationPlan(siteConfig);
   const deployment = process.env.ZVENO_DEPLOY_GRANTS === '1';
   await runMigrations(migrations, readRuntimeEnv().databaseUrl, {

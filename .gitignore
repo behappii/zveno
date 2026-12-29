@@ -8,6 +8,7 @@ node_modules/
 coverage/
 dist/
 .svelte-kit/
+.zveno/
 uploads/*
 !uploads/.gitkeep
 themes/*

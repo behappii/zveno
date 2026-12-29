@@ -327,3 +327,15 @@ test('dev keeps the installed Default when the local settings schema differs', a
   await dev.init();
   assert.deepEqual(dev.active().manifest.settings, manifest.settings);
 });
+
+test('a live development renderer never masks a broken persistent Default on recovery', async t => {
+  const { root, builtinDir, store } = await setup(t);
+  const target = join(root, 'default/7.0.0');
+  await writeTheme(target, 'default', '7.0.0', 'old');
+  await writeFile(join(target, 'server/index.js'), 'export function render() { throw Error("broken static copy"); }');
+  const config = await startupThemes(readRuntimeEnv({ THEMES_DIR: root, BUILTIN_THEME_DIR: builtinDir }), true);
+  const host = new ThemeHost({ ...config, store, requiredTemplates: manifest.templates, log: { error() {} } });
+  t.after(() => host.close());
+  await assert.rejects(() => host.init(), /Восстановите базу/);
+  assert.deepEqual(await store.list(), []);
+});

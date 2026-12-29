@@ -57,6 +57,7 @@ type HostDeps = {
   requireActive?: boolean;
   fixed?: LoadedTheme;
   devDefault?: LoadedTheme;
+  devStaticTemplates?: readonly (string | RequiredTemplate)[];
   builtinDir?: string;
   store: ThemeStore;
   requiredTemplates: readonly (string | RequiredTemplate)[];
@@ -110,7 +111,11 @@ export class ThemeHost {
     }
     if (!records.length) {
       const manifest = builtinDir
-        ? await prepareDefaultTheme(root, builtinDir, (theme) => this.probe(theme))
+        ? await prepareDefaultTheme(root, builtinDir, async theme => {
+          const live = this.localRenderer(theme);
+          await this.probe(theme, live ? this.deps.devStaticTemplates : undefined);
+          if (live) await this.probe(live);
+        })
         : await this.loadLocalDefault();
       const record = { name: manifest.name, version: manifest.version, manifest, installedAt: this.now() };
       await store.upsert(record);
@@ -118,10 +123,7 @@ export class ThemeHost {
     }
     for (const record of records) {
       try {
-        const local = this.deps.devDefault;
-        const theme = local && record.name === local.name && record.version === local.version
-          && isDeepStrictEqual(record.manifest.settings, local.manifest.settings)
-          ? local : await loadTheme(record.name, record.version, this.deps.root, randomUUID());
+        const theme = this.localRenderer(record) ?? await loadTheme(record.name, record.version, this.deps.root, randomUUID());
         if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
         await this.prepare(theme);
         this.renderers.set(record.name, theme);
@@ -137,6 +139,11 @@ export class ThemeHost {
     if (!this.current) throw new Error('Нет рабочей темы: соберите default командой bun run theme:build');
     if (chosen?.name !== this.current.name) await this.deps.store.setSetting('theme.active', { name: this.current.name });
   }
+  private localRenderer(record: Pick<ThemeRecord, 'name' | 'version' | 'manifest'>) {
+    const local = this.deps.devDefault;
+    return local && record.name === local.name && record.version === local.version
+      && isDeepStrictEqual(record.manifest.settings, local.manifest.settings) ? local : undefined;
+  }
   private async records() {
     return this.fixedRecord ? [this.fixedRecord] : this.deps.store.list();
   }
@@ -150,9 +157,9 @@ export class ThemeHost {
     return theme.manifest;
   }
   private now() { return this.deps.now?.() ?? new Date(); }
-  private probe(theme: LoadedTheme) {
+  private probe(theme: LoadedTheme, required = this.deps.requiredTemplates) {
     const site = this.deps.site ?? { name: this.deps.siteName ?? 'Zveno', locales: ['und'], defaultLocale: 'und' };
-    return probeTheme(theme, this.deps.requiredTemplates, site);
+    return probeTheme(theme, required, site);
   }
   private async prepare(theme: LoadedTheme) {
     await this.probe(theme);

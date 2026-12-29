@@ -93,6 +93,10 @@ import { join } from 'node:path';
 const step = ${JSON.stringify(step)};
 appendFileSync('calls', step + '\\n');
 if (step === 'migrate') appendFileSync('target', process.env.DATABASE_URL + '\\n');
+if (process.env.LINK_CHANGED === step) {
+  mkdirSync('.zveno', { mode: 0o700 });
+  writeFileSync('.zveno/modules.json', JSON.stringify([{ name: 'new', directory: join(process.cwd(), 'neighbor') }]), { mode: 0o600 });
+}
 if (process.env.FAIL_STEP === step) process.exit(23);
 if (process.env.WAIT_STEP === step) {
   process.once('SIGTERM', () => {
@@ -426,5 +430,17 @@ test('dev protects uploaded files and operator bundles from overlapping builds, 
     await assert.rejects(f.calls(), { code: 'ENOENT' });
     await assert.rejects(stat(f.envFile), { code: 'ENOENT' });
     assert.equal(await readFile(marker, 'utf8'), 'original');
+  }
+});
+
+test('dev stops before the next database or server step when its link snapshot changed during startup', async t => {
+  for (const [step, prohibited] of [['build-islands', 'migrate'], ['migrate', 'seed'], ['seed', 'server']]) {
+    const f = await fixture(t);
+    const result = f.run(['--external-db', '--seed'], {
+      DEV_DATABASE_URL: 'postgres://localhost/test', DEV_SEED_PASSWORD: 'test-secret-startup', LINK_CHANGED: step,
+    });
+    assert.notEqual(result.status, 0, step);
+    assert.match(result.output, /Module links changed/);
+    assert.equal((await f.calls()).split('\n').includes(prohibited), false);
   }
 });

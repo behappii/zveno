@@ -141,6 +141,10 @@ test('a fresh Empty site installs, builds, migrates, seeds and serves the core A
     BUN_INSTALL_CACHE_DIR: process.env.BUN_INSTALL_CACHE_DIR,
   };
   runSiteStep(target, ['install', '--frozen-lockfile', '--offline'], buildEnv, true);
+  const dev = spawnSync(process.execPath, ['--no-env-file', 'run', 'dev', '--external-db'], {
+    cwd: target, env: buildEnv, encoding: 'utf8', timeout: 15_000,
+  });
+  assert.match(dev.stderr, /DEV_DATABASE_URL must contain/, 'Empty must load the Dev launcher without a Default theme dependency');
   const marker = join(target, 'uploads', 'keep');
   await writeFile(marker, 'original');
   await mkdir(join(target, 'dist'));

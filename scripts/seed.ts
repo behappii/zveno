@@ -12,7 +12,8 @@ async function seedSite() {
     throw new Error('DEV_SEED_PASSWORD must be at least ' + MIN_PASSWORD_LENGTH + ' characters.');
   }
 
-  const { siteConfig } = await import('../site.config.ts');
+  const { sourceSite } = await import('./lib/site-source.ts');
+  const siteConfig = await sourceSite((await import('../site.config.ts')).siteConfig);
   const seedModules = prepareModuleSeed(siteConfig);
   const connection = createDb(readRuntimeEnv().databaseUrl);
   const { db } = connection;

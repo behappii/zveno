@@ -26,7 +26,7 @@ async function readBundle(dir: string, requireAssets: boolean) {
   return manifest;
 }
 
-export async function startupThemes(env: RuntimeEnv, useDevDefault = false) {
+export async function startupThemes(env: RuntimeEnv, useDevDefault: boolean | string = false) {
   const root = resolve(env.themesDir);
   const builtinDir = env.builtinThemeDir ? resolve(env.builtinThemeDir) : undefined;
   if (env.themePin === 'builtin') {
@@ -36,9 +36,11 @@ export async function startupThemes(env: RuntimeEnv, useDevDefault = false) {
     return { root, fixed: await importThemeBundle(builtinDir, manifest) };
   }
   if (useDevDefault && !env.production && builtinDir) {
-    const manifest = await readBundle(builtinDir, true);
+    // A linked module's SSR code belongs only to the live development renderer.
+    const rendererDir = typeof useDevDefault === 'string' ? useDevDefault : builtinDir;
+    const manifest = await readBundle(rendererDir, true);
     if (manifest.name !== 'default') throw new Error('Expected the development Default theme.');
-    const devDefault = await importThemeBundle(builtinDir, manifest);
+    const devDefault = await importThemeBundle(rendererDir, manifest);
     return { root, builtinDir, devDefault, allowCodeInstall: env.themeCodeInstall };
   }
   return { root, builtinDir, allowCodeInstall: env.themeCodeInstall };

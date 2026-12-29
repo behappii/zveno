@@ -3,6 +3,7 @@ const [command, ...args] = process.argv.slice(2);
 const usage = [
   'Usage:',
   '  cms create-site <path> [--profile empty]',
+  '  cms module link <directory> | unlink <name>',
   '  cms module build <directory>',
   '  cms extension build <directory>',
   '  cms extension compare',
@@ -25,6 +26,14 @@ try {
     }
     const { createSite } = await import('./create-site.ts');
     await createSite(args[0], args[2]);
+  } else if (command === 'module' && (args[0] === 'link' || args[0] === 'unlink')) {
+    if (args.length !== 2 || !args[1] || args[1].startsWith('-')) throw new Error(usage);
+    if (process.env.NODE_ENV === 'production' || (process.env.ZVENO_RELEASE_MODE || 'source') !== 'source') {
+      throw new Error('Module linking is only available in a local source checkout.');
+    }
+    const { linkCommand } = await import('./lib/module-link.ts');
+    const site = args[0] === 'link' ? (await import('../site.config.ts')).siteConfig : { modules: [] };
+    console.log(await linkCommand(args, site));
   } else if ((command === 'module' || command === 'extension') && args.length === 2 && args[0] === 'build' && args[1] && !args[1].startsWith('-')) {
     const { buildExtension } = await import('./build-extension.ts');
     await buildExtension(args[1], command === 'module');

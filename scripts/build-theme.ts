@@ -1,4 +1,5 @@
 import { siteConfig } from '../site.config.ts';
+import { sourceOutput, sourceSite } from './lib/site-source.ts';
 import { buildSiteTheme } from './lib/build-site-assets.ts';
 
 export function parseThemeBuildArgs(args: readonly string[], installByDefault = false) {
@@ -13,7 +14,7 @@ export function parseThemeBuildArgs(args: readonly string[], installByDefault = 
 }
 
 export async function buildTheme({ directory, install }: { directory: string; install: boolean }, installRoot = 'themes') {
-  await buildSiteTheme({ directory, modules: siteConfig.modules, outDir: 'dist', installRoot: install ? installRoot : undefined });
+  await buildSiteTheme({ directory, modules: (await sourceSite(siteConfig)).modules, outDir: sourceOutput(), installRoot: install ? installRoot : undefined });
 }
 
 if (import.meta.main) {

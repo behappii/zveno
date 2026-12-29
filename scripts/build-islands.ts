@@ -12,7 +12,7 @@ import { moduleIslandDeclarations } from '@zveno/module-kit/islands';
 import { ModuleRegistry } from '@zveno/module-kit/registry';
 import { islandsAssetBase, type IslandAssets, type IslandsManifest } from '@zveno/theme-kit/islands';
 
-const virtualPrefix = 'virtual:zveno-island:';
+export const virtualPrefix = 'virtual:zveno-island:';
 const resolvedPrefix = '\0' + virtualPrefix;
 const hydrateSource = normalizePath(fileURLToPath(import.meta.resolve('@zveno/theme-kit/hydrate-island')));
 
@@ -88,7 +88,7 @@ function collectGraph(graph: ReadonlyMap<string, ChunkDependencies>, entry: stri
   return { entry, css: [...css], files: [...files] };
 }
 
-function islandsPlugin(sources: ReadonlyMap<string, string>): Plugin {
+export function islandsPlugin(sources: ReadonlyMap<string, string>): Plugin {
   return {
     name: 'zveno-islands',
     resolveId(id) {
@@ -165,8 +165,9 @@ export async function buildIslands(
 }
 
 if (import.meta.main) {
-  const { siteConfig } = await import('../site.config.ts');
-  const output = resolve('dist/islands');
+  const { sourceOutput, sourceSite } = await import('./lib/site-source.ts');
+  const siteConfig = await sourceSite((await import('../site.config.ts')).siteConfig);
+  const output = resolve(sourceOutput(), 'islands');
   await assertBuildOutputs([output, join(output, 'manifest.json')]);
   await buildIslands(siteConfig.modules, output, siteConfig.locales);
 }
