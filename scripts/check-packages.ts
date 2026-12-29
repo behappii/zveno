@@ -5,7 +5,7 @@ import { basename, join, resolve, sep } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const packages = [
-  'packages/module-kit', 'packages/block-kit', 'packages/theme-kit', 'packages/db',
+  'packages/module-kit', 'packages/extension-kit', 'packages/block-kit', 'packages/theme-kit', 'packages/db',
   'packages/kernel', 'packages/admin', 'design', 'modules/cms', 'modules/builder', 'modules/site-users',
 ];
 

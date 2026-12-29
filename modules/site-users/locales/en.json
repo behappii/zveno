@@ -1,0 +1,23 @@
+{
+  "login": "Sign in",
+  "register": "Create an account",
+  "account": "Your account",
+  "email": "Email address",
+  "password": "Password",
+  "passwordHint": "Use {min} to {max} characters.",
+  "passwordInvalid": "Enter a password of up to {max} characters.",
+  "emailInvalid": "Enter a valid email address.",
+  "emailTaken": "An account already uses this email address.",
+  "invalidLogin": "Incorrect email address or password.",
+  "rateLimited": "Too many attempts. Try again later.",
+  "signIn": "Sign in",
+  "signUp": "Create account",
+  "signOut": "Sign out",
+  "session": "You are signed in as",
+  "boards": "Go to boards",
+  "errorTitle": "Unable to process the request",
+  "retry": "Open the form",
+  "rejected": "Open the form and try again.",
+  "tooLarge": "The submitted data exceeds the size limit.",
+  "unavailable": "Sign-in and registration are temporarily unavailable. Try again later."
+}

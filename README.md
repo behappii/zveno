@@ -223,13 +223,23 @@ Rebuild the admin and theme, run `bun run cms migrate` and restart the site.
 For existing publications see the
 [upgrade instructions](docs/DEPLOYMENT.md#upgrading-routes-for-additional-types).
 
+## Building a module
+
+To try the portable format with Site Users, set `ZVENO_EXTENSION_SIGNING_KEY_FILE`
+to the path of the publisher's Ed25519 private key. Run
+`bun run cms module build modules/site-users`. The command writes
+`dist/module-site-users-0.1.0.zip` and prints its SHA-256 digest.
+`site.config.ts` still determines which modules run on the site.
+
+See the [format, temporary key example and ZIP verification](docs/EXTENSIONS.md).
+
 ## Project checks
 
 `bun run check` checks types and source files, builds both themes, the admin
 panel and client components, then runs the tests.
 
 After changing package exports or dependencies, run `bun run packages:check`.
-It installs ten Zveno packages from local tarballs in a temporary project
+It installs Zveno packages from local tarballs in a temporary project
 outside the repository, checks types, builds the admin panel and tests server
 responses with CMS, Builder and Site Users enabled. Third-party dependencies
 may require npm access. The temporary project is removed after the check.
@@ -248,7 +258,8 @@ TEST_RESET_DB=1 bun test --isolate --timeout 30000 tests/db-safety.test.ts
 ```
 
 For `bun run test:site-users-db`, set `TEST_DATABASE_URL_SECOND` to a second
-test database. The suite checks visitor and editor sessions, isolation between
+test database. The suite checks the packaged Site Users migration and sign-in,
+visitor and editor sessions, isolation between
 two sites, permission revocation and WebSocket shutdown. Two schemas in the
 same database will fail this check.
 

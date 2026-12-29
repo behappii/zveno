@@ -17,7 +17,7 @@ const siteUsersDir = join(root, 'modules/site-users');
 const packageDirs = [
   'modules/cms', 'modules/builder', 'modules/site-users',
   'packages/db', 'packages/block-kit', 'packages/theme-kit', 'packages/admin',
-  'packages/module-kit', 'packages/kernel', 'design',
+  'packages/module-kit', 'packages/extension-kit', 'packages/kernel', 'design',
 ];
 
 type Manifest = {

@@ -1,34 +1,18 @@
 import { escapeHtml, type RenderResult, type TemplateProps } from '@zveno/theme-kit';
 import { EMAIL_MAX_LENGTH, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, SITE_AUTH_TEMPLATE, siteAuthStyles } from './auth-contract.ts';
+import en from '../locales/en.json' with { type: 'json' };
+import ru from '../locales/ru.json' with { type: 'json' };
 
 export type AccountAction = 'login' | 'register';
 type AccountFieldName = 'email' | 'password';
 export type AccountErrors = Partial<Record<AccountFieldName, string>>;
 
 export function accountCopy(locale: string) {
-  const ru = /^ru(?:-|$)/i.test(locale);
+  const copy = /^ru(?:-|$)/i.test(locale) ? ru : en;
   return {
-    login: ru ? 'Вход' : 'Sign in',
-    register: ru ? 'Регистрация' : 'Create an account',
-    account: ru ? 'Учётная запись' : 'Your account',
-    email: ru ? 'Электронная почта' : 'Email address',
-    password: ru ? 'Пароль' : 'Password',
-    passwordHint: ru ? `От ${PASSWORD_MIN_LENGTH} до ${PASSWORD_MAX_LENGTH} символов.` : `Use ${PASSWORD_MIN_LENGTH} to ${PASSWORD_MAX_LENGTH} characters.`,
-    passwordInvalid: ru ? `Введите пароль длиной до ${PASSWORD_MAX_LENGTH} символов.` : `Enter a password of up to ${PASSWORD_MAX_LENGTH} characters.`,
-    emailInvalid: ru ? 'Введите действительный адрес электронной почты.' : 'Enter a valid email address.',
-    emailTaken: ru ? 'Этот адрес уже зарегистрирован.' : 'An account already uses this email address.',
-    invalidLogin: ru ? 'Неверная почта или пароль.' : 'Incorrect email address or password.',
-    rateLimited: ru ? 'Слишком много попыток. Повторите позже.' : 'Too many attempts. Try again later.',
-    signIn: ru ? 'Войти' : 'Sign in',
-    signUp: ru ? 'Зарегистрироваться' : 'Create account',
-    signOut: ru ? 'Выйти' : 'Sign out',
-    session: ru ? 'Вы вошли как' : 'You are signed in as',
-    boards: ru ? 'Перейти к доскам' : 'Go to boards',
-    errorTitle: ru ? 'Не удалось обработать запрос' : 'Unable to process the request',
-    retry: ru ? 'Открыть форму' : 'Open the form',
-    rejected: ru ? 'Откройте форму и повторите попытку.' : 'Open the form and try again.',
-    tooLarge: ru ? 'Отправленные данные превышают допустимый размер.' : 'The submitted data exceeds the size limit.',
-    unavailable: ru ? 'Вход и регистрация временно недоступны. Повторите позже.' : 'Sign-in and registration are temporarily unavailable. Try again later.',
+    ...copy,
+    passwordHint: copy.passwordHint.replace('{min}', String(PASSWORD_MIN_LENGTH)).replace('{max}', String(PASSWORD_MAX_LENGTH)),
+    passwordInvalid: copy.passwordInvalid.replace('{max}', String(PASSWORD_MAX_LENGTH)),
   };
 }
 

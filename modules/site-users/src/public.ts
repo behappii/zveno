@@ -21,7 +21,7 @@ const assets = new Map([
   ['tokens.css', new URL(import.meta.resolve('@zveno/design/system/tokens.css'))],
   ['zveno.css', new URL(import.meta.resolve('@zveno/design/system/zveno.css'))],
   ['fonts.css', new URL(import.meta.resolve('@zveno/design/fonts.css'))],
-  ['auth.css', new URL('../templates/auth.css', import.meta.url)],
+  ['auth.css', new URL('../assets/auth.css', import.meta.url)],
 ]);
 for (const { file, url } of onestFonts) {
   assets.set(file, url);

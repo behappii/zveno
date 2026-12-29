@@ -3,6 +3,7 @@ const [command, ...args] = process.argv.slice(2);
 const usage = [
   'Usage:',
   '  cms create-site <path> [--profile empty]',
+  '  cms module build <directory>',
   '  cms migrate [--force-backfill <id>]',
   '  cms maintenance <module> <command> [args...]',
   '  cms theme build [<theme-dir>] [--install]',
@@ -19,6 +20,9 @@ try {
     }
     const { createSite } = await import('./create-site.ts');
     await createSite(args[0], args[2]);
+  } else if (command === 'module' && args.length === 2 && args[0] === 'build' && args[1] && !args[1].startsWith('-')) {
+    const { buildExtension } = await import('./build-extension.ts');
+    await buildExtension(args[1]);
   } else if (command === 'migrate') {
     const { migrateSite } = await import('./migrate.ts');
     await migrateSite(args);

@@ -6,9 +6,13 @@
   "type": "module",
   "files": [
     "src",
+    "extension.json",
+    "assets",
+    "locales",
     "templates",
     "migrations"
   ],
+  "zveno": { "extensionAssets": ["assets/auth.css"] },
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",

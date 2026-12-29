@@ -49,6 +49,7 @@
         "@types/ws": "8.18.2",
         "@types/yauzl": "^3.4.0",
         "@zveno/admin": "workspace:*",
+        "@zveno/extension-kit": "workspace:*",
         "@zveno/theme-default": "workspace:*",
         "bits-ui": "2.24.3",
         "drizzle-kit": "^0.31.4",
@@ -183,6 +184,14 @@
       },
       "devDependencies": {
         "drizzle-kit": "^0.31.4",
+      },
+    },
+    "packages/extension-kit": {
+      "name": "@zveno/extension-kit",
+      "version": "0.1.0",
+      "dependencies": {
+        "@zveno/theme-kit": "workspace:*",
+        "zod": "^4.1.5",
       },
     },
     "packages/kernel": {
@@ -571,6 +580,8 @@
     "@zveno/db": ["@zveno/db@workspace:packages/db"],
 
     "@zveno/design": ["@zveno/design@workspace:design"],
+
+    "@zveno/extension-kit": ["@zveno/extension-kit@workspace:packages/extension-kit"],
 
     "@zveno/kernel": ["@zveno/kernel@workspace:packages/kernel"],
 

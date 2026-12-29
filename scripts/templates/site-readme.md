@@ -88,6 +88,9 @@ and test the new version on a staging site first. Installing an update to
 the active theme switches the site immediately. See
 [upgrades and rollback](../../docs/THEME_AUTHORING.md#paginated-journal-archive).
 
+See the [extension package guide](../../docs/EXTENSIONS.md) to build a signed
+Site Users ZIP and verify it independently of the site.
+
 For Linux, Docker Compose, HTTPS and S3, see the [deployment guide](../../docs/DEPLOYMENT.md).
 For exports and restores on a clean installation, see [site transfer](../../docs/SITE_TRANSFER.md).
 

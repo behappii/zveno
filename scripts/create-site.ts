@@ -14,11 +14,11 @@ if ((await readdir(source)).includes('cms.config.ts')) templateFiles.push('cms.c
 const sourceDirectories = ['design', 'examples', 'scripts', 'tests', 'types'];
 const workspaceDirectories = ['modules', 'packages'];
 const templateDirectories = [...sourceDirectories, ...workspaceDirectories];
-const templateDocs = ['DEPLOYMENT', 'DESIGN', 'SITE_TRANSFER', 'THEME_AUTHORING']
+const templateDocs = ['DEPLOYMENT', 'DESIGN', 'EXTENSIONS', 'SITE_TRANSFER', 'THEME_AUTHORING']
   .flatMap(name => [name + '.md', name + '.ru.md'])
   .concat('page-builder.ru.md', 'page-builder-acceptance.ru.md');
 const generatedDirectories = new Set(['coverage', 'dist', 'node_modules', 'playwright-report', 'test-results']);
-const corePackages = ['admin', 'block-kit', 'db', 'kernel', 'module-kit', 'theme-kit'];
+const corePackages = ['admin', 'block-kit', 'db', 'extension-kit', 'kernel', 'module-kit', 'theme-kit'];
 const emptyDirectories = ['design', 'scripts', 'types'];
 
 async function prepareEmptyWorkspace(staged: string) {

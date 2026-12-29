@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "kind": "module",
+  "name": "site-users",
+  "version": "0.1.0",
+  "publisher": "zveno",
+  "requires": { "core": "^0.1.0", "moduleKit": "^0.1.0", "ssr": "^0.1.0" },
+  "dependencies": {},
+  "optionalDependencies": {},
+  "capabilities": ["credentials", "database", "public.routes"],
+  "locales": ["ru", "en"],
+  "entrypoints": { "server": "server/index.js" },
+  "migrations": [{ "id": "site-users-0000", "path": "migrations/0000_site_users.sql" }]
+}
