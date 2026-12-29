@@ -11,6 +11,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./auth/owner": "./src/auth/owner.ts",
+    "./auth/extension-actor": "./src/auth/extension-actor.ts",
     "./auth/passwords": "./src/auth/passwords.ts",
     "./env": "./src/env.ts",
     "./media/rekey": "./src/media/rekey.ts",

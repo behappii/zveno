@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import type { Database } from '@zveno/db';
 import { packageKey } from '@zveno/extension-kit';
+import { pendingUpdate } from './operation-log.ts';
 import { lockRelease, snapshot } from './registry.ts';
 import { retireReleaseDirectory } from './volume.ts';
 
@@ -10,6 +11,7 @@ export async function retireReleaseFiles(db: Database, root: string, generation:
   z.uuid().parse(generation);
   return db.transaction(async tx => {
     await lockRelease(tx, generation);
+    if (await pendingUpdate(tx)) throw new Error('Update already in progress');
     const active = await snapshot(tx);
     const previous = await snapshot(tx, undefined, generation);
     const removed = previous.packages.find(pkg => packageKey(pkg) === key);

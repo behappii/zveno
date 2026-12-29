@@ -356,6 +356,27 @@ update until the operator verifies ownership against the original source
 configuration and journal. Keep the markers intact. CMS 0.1.1 reuses
 `cms-localized-settings-v1` and `cms-search-index-v1`.
 
+### Confirmation and update journal
+
+The operator's `planUpdate` binds a decision to a generation, owner and
+specific administrator session. Plans expire after ten minutes and include
+an `expiresAt` date of type `Date`. The session must be less than fifteen
+minutes old during application. Sign-in
+or ownership changes require a new confirmation. `applyUpdate` accepts
+the plan ID and expected generation. Duplicate submissions of that plan
+before publication return one operation ID. Use the ID to follow progress.
+
+Core migration 0014 adds the plan and event history. Only one operation
+may be in progress. Publishing the pointer and the `published` event shares
+a transaction. The operator verifies the actual packages and approvals
+again before `ready`. An unresolved operation keeps the slot occupied.
+Keep the candidate files and journal intact. The journal uses the backup's
+digest as `backup_ref` and omits paths, SQL, passwords and tokens.
+
+A direct rollback requires an unchanged surrounding composition, the same
+publisher, an approved previous ZIP and a compatible migration history.
+Restore incompatible schemas to a separate destination.
+
 ### Disabling, removing and retaining data
 
 Installation saves verified files. Enabling separately activates code.

@@ -27,4 +27,5 @@ export const coreMigrations = [
   { id: 'core-0011-retained-data', path: fileURLToPath(new URL('../migrations/0011_retained_data.sql', import.meta.url)) },
   { id: 'core-0012-extension-adoption', path: fileURLToPath(new URL('../migrations/0012_extension_adoption.sql', import.meta.url)) },
   { id: 'core-0013-extension-task-owners', path: fileURLToPath(new URL('../migrations/0013_extension_task_owners.sql', import.meta.url)) },
+  { id: 'core-0014-extension-updates', path: fileURLToPath(new URL('../migrations/0014_extension_updates.sql', import.meta.url)) },
 ];

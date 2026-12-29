@@ -28,7 +28,7 @@ function deployConnection(databaseUrl: string) {
  * code: only the explicit grant for that exact signed archive can authorize it.
  */
 export async function runReleaseServices(
-  ctx: ChangeContext, approved: Prepared, options: { databaseUrl: string; deploy?: boolean },
+  ctx: ChangeContext, approved: Prepared, options: { databaseUrl: string; deploy?: boolean; operationId?: string },
 ) {
   const plan = await planReleaseChange(ctx, approved.request);
   if (plan.digest !== approved.digest) throw new Error('Release approval changed');
@@ -68,7 +68,7 @@ export async function runReleaseServices(
     child.send({
       url, deploy: options.deploy === true,
       site: { name, locales, defaultLocale }, dir: ctx.dir, root: ctx.root,
-      request: plan.request, digest: plan.digest,
+      request: plan.request, digest: plan.digest, operationId: options.operationId,
     });
   });
   // An early return, crash or stale service report cannot publish a release.

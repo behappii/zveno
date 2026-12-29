@@ -13,3 +13,11 @@ export { lockRelease, type ReleaseTransaction } from './registry.ts';
 export {
   parseDataPolicy, registerDataPolicy, requireDataPolicy, runDataRetention, previewDataPurge, purgeData, type DataPolicy,
 } from './retention.ts';
+
+export { snapshot as readReleaseSnapshot, verifyGeneration } from './registry.ts';
+export {
+  pendingUpdate, readUpdateOperation, releaseChange, type ReleaseChange, type UpdateActor,
+  type UpdateOperation, type OperationId, type OperationStage,
+} from './operation-log.ts';
+
+export { createUpdateService, type ReleasePlan } from './update.ts';

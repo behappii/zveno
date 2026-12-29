@@ -55,6 +55,11 @@ test('planning and SQL approval never import application code or an unapproved s
   await untouched();
   installed.approval.service = true;
   await f.save();
+  // A stale journal ID must never fall back to an unbound maintenance run.
+  await assert.rejects(runReleaseServices(f.ctx, plan, {
+    databaseUrl: f.url, operationId: '4a64e01c-e172-46b4-a612-d5a7c023d80f',
+  }), /service failed/);
+  await untouched();
   const previous = process.env.ZVENO_EXTENSION_SIGNING_KEY_FILE;
   process.env.ZVENO_EXTENSION_SIGNING_KEY_FILE = 'must-not-inherit';
   try {

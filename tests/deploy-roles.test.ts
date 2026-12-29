@@ -164,6 +164,7 @@ test('Empty runs approved release services with the deployed operator connection
     import { assignSiteOwner, readSiteOwner } from '@zveno/kernel/auth/owner';
     import { applyReleaseChange, planReleaseChange } from './scripts/lib/extension-lifecycle.ts';
     import { runReleaseServices } from './scripts/lib/extension-services.ts';
+    import { createOperatorUpdates } from './scripts/lib/extension-updates.ts';
 
     let phase = 'operator environment';
     try {
@@ -186,7 +187,10 @@ test('Empty runs approved release services with the deployed operator connection
         phase = 'site ownership';
         const { id: ownerId } = await createUser(db, { email: 'owner@example.test', role: 'admin', passwordHash: null });
         const { siteId, epoch: expectedEpoch } = await readSiteOwner(db);
-        await assignSiteOwner(db, { siteId, expectedEpoch, ownerId, actorId: 'test' });
+        const { epoch } = await assignSiteOwner(db, { siteId, expectedEpoch, ownerId, actorId: 'test' });
+        const [session] = await db.execute(sql.raw("INSERT INTO sessions " +
+          "(user_id, token_hash, role_at_login, owner_epoch, expires_at) " +
+          "SELECT owner_id, 'test', 'admin', epoch, now()+interval '1 hour' FROM extension_site RETURNING id"));
         const registry = createReleaseRegistry(db, root);
         await registry.acceptRelease([], { actorId: 'test', expectedGeneration: null });
         const ctx = { db, dir, root, site: { name: 'Empty', locales: ['ru'], defaultLocale: 'ru', modules: [], coreMigrations } };
@@ -209,13 +213,25 @@ test('Empty runs approved release services with the deployed operator connection
         assert.deepEqual(approved.pending.map(step => step.id), ['notes-0000-deploy']);
         assert.deepEqual(approved.tasks, [{ key, id: 'notes-deploy', version: 1 }]);
 
+        const service = createOperatorUpdates(ctx, { siteId, ownerId, epoch, sessionId: session.id });
+        const plan = await service.planUpdate(request);
+        const operationId = await service.applyUpdate(plan.id, installed);
+        const steps = async stages => {
+          for (let i = 1; i < stages.length; i++) {
+            await service.advance(operationId, stages[i - 1], stages[i], stages[i] === 'backed-up' ? 'b'.repeat(64) : undefined);
+          }
+        };
+        await steps(['queued', 'draining', 'drained', 'backing-up', 'backed-up', 'migrating']);
         phase = 'approved release service';
-        await runReleaseServices(ctx, approved, { databaseUrl: process.env.DATABASE_URL, deploy: true });
+        await runReleaseServices(ctx, approved, { databaseUrl: process.env.DATABASE_URL, deploy: true, operationId });
 
         phase = 'release activation';
         assert.ok(!existsSync(appMarker));
         assert.equal((await registry.readActiveRelease()).generation, installed);
-        await change(request);
+        await steps(['migrating', 'migrated', 'probing', 'verified', 'published', 'ready']);
+        const state = await service.readOperation(operationId);
+        assert.equal(state.stage, 'ready');
+        assert.equal((await registry.readActiveRelease()).generation, state.target);
         assert.ok(!existsSync(appMarker));
       } finally { await close(); }
     } catch {
@@ -230,7 +246,8 @@ test('Empty runs approved release services with the deployed operator connection
   const web = ['exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'zveno_app', '-d', 'zveno'];
   assert.equal(compose(web, 'SELECT title FROM notes_deploy_entries'), 'ready');
   for (const statement of ['SELECT * FROM _zveno_migrations', 'SELECT * FROM extension_operations',
-    'DELETE FROM extension_active WHERE false']) {
+    'SELECT * FROM extension_update_plans', 'SELECT * FROM extension_update_events',
+    'UPDATE extension_operations SET stage = \'ready\' WHERE false', 'DELETE FROM extension_active WHERE false']) {
     const denied = run(web, statement);
     assert.notEqual(denied.status, 0, statement);
     assert.ok(denied.stderr?.includes('permission denied'), statement);

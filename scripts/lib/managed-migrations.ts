@@ -81,9 +81,9 @@ type ManagedMigrations = {
 } & (
   | { tasks: readonly ModuleBackfill[] }
   | {
-    reauthorize(): Promise<void>;
+    reauthorize(tx: MigrationQueries): Promise<void>;
     loadService(directory: string): Promise<readonly ModuleBackfill[]>;
-    verifyCatalog(): Promise<void>;
+    verifyCatalog(tx: MigrationQueries): Promise<void>;
   }
 );
 
@@ -146,18 +146,21 @@ export async function runManagedMigrations(input: ManagedMigrations) {
         const { steps, pending } = await prepare(tx);
         // A waiting process can outlive a publisher grant or another
         // operator may have finished the work. Never import before this check.
-        await operator?.reauthorize();
+        await operator?.reauthorize(tx);
         const dir = await readReleaseDirectory(root, pkg);
         const tasks = operator && pending.length ? await operator.loadService(dir) : supplied;
         const handlers = serviceHandlers(pkg.manifest.backfills ?? [], tasks);
         if (pending.length && !handlers.size) throw new Error('Missing service tasks');
         const grants: MigrationDatabase = { transaction: action => action(tx) };
-        if (deployGrants) {
+        const setGrants = async (phase: 'before' | 'after') => {
+          if (!deployGrants) return;
           const [scope] = await tx.execute<{ path: string }>(sql`SELECT pg_catalog.current_setting('search_path') AS path`);
-          await deployGrants(grants, 'before');
-          // deployGrants restricts the local search path to pg_catalog.
+          await deployGrants(grants, phase);
+          // Both phases restrict the search path to pg_catalog. The operator
+          // still has to recheck the session on the site schema before COMMIT.
           await tx.execute(sql`SELECT pg_catalog.set_config('search_path', ${scope.path}, true)`);
-        }
+        };
+        await setGrants('before');
         for (const step of steps) {
           const bytes = await readFile(join(dir, step.path), {
             flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
@@ -176,8 +179,8 @@ export async function runManagedMigrations(input: ManagedMigrations) {
           await handlers.get(task.id)!(tx, { name, locales, defaultLocale });
           await tx.execute(sql`INSERT INTO _zveno_migrations (id) VALUES (${marker(task)})`);
         }
-        await deployGrants?.(grants, 'after');
-        await operator?.verifyCatalog();
+        await setGrants('after');
+        await operator?.verifyCatalog(tx);
       });
     },
   });

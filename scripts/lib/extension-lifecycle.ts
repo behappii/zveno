@@ -1,11 +1,11 @@
 import { isDeepStrictEqual } from 'node:util';
 import { sql } from 'drizzle-orm';
-import { z } from 'zod';
 import type { Database } from '@zveno/db';
 import { packageKey, resolveRelease, type ReleasePackage } from '@zveno/extension-kit';
 import {
   createReleaseRegistry, lockRelease, pendingReleaseMigrations, previewDataPurge, purgeData, readReleaseDirectory,
-  releaseHost, retireReleaseFiles, type ReleaseTransaction,
+  pendingUpdate, readReleaseSnapshot, releaseChange, releaseHost, retireReleaseFiles,
+  verifyGeneration, type ReleaseChange, type ReleaseTransaction, type UpdateOperation,
 } from '@zveno/extension-runtime';
 import { kernelPermissions } from '@zveno/kernel';
 import { assertSiteOwner, readSiteOwner } from '@zveno/kernel/auth/owner';
@@ -13,15 +13,9 @@ import { releaseMedia } from '@zveno/kernel/media/retained';
 import type { SiteConfig } from '@zveno/module-kit';
 import { pendingServiceTasks } from './managed-migrations.ts';
 import { preflightStorage, reactivateStorage, retainStorage } from './extension-storage.ts';
-import { checkSavedDependencies, digest, fingerprint, inspectCandidate, readOperatorCatalog, stageCandidate, type OperatorCandidate } from './operator-catalog.ts';
+import { checkSavedDependencies, digest, fingerprint, inspectCandidate, readOperatorCatalog, stageCandidate, type OperatorApproval, type OperatorCandidate } from './operator-catalog.ts';
 
-const packageId = z.string().regex(/^(?:module|theme|plugin)\/[a-z][a-z0-9-]{0,63}$/);
-export const releaseChange = z.union([
-  z.strictObject({ action: z.enum(['install', 'update']), key: packageId, sha256: digest }),
-  z.strictObject({ action: z.enum(['enable', 'disable', 'remove', 'purge']), key: packageId }),
-]);
-
-export type ReleaseChange = z.infer<typeof releaseChange>;
+export { releaseChange, type ReleaseChange };
 export type ChangeContext = { db: Database; site: SiteConfig; dir: string; root: string };
 
 function selectTarget(current: readonly ReleasePackage[], request: ReleaseChange, candidate?: OperatorCandidate) {
@@ -37,7 +31,7 @@ function selectTarget(current: readonly ReleasePackage[], request: ReleaseChange
     if (previous.enabled) throw new Error('Disable before removing files');
     return current.filter(pkg => pkg !== previous);
   }
-  if (action === 'update') {
+  if (action === 'update' || action === 'rollback') {
     if (previous.manifest.publisher !== candidate!.entry.manifest.publisher) throw new Error('Publisher change requires operator approval');
     if (previous.manifest.version === candidate!.entry.manifest.version) throw new Error('Expected a different version');
     if (!previous.enabled) throw new Error('Enable this release before requesting an update');
@@ -64,29 +58,67 @@ function summary(pkg: ReleasePackage) {
     sha256: pkg.sha256, source: pkg.source, enabled: pkg.enabled, grants: pkg.grants };
 }
 
+function siteContract(site: SiteConfig) {
+  return { name: site.name, defaultLocale: site.defaultLocale, host: releaseHost(site, kernelPermissions.map(p => p.name)) };
+}
+
+function targetDigest(site: SiteConfig, packages: readonly ReleasePackage[], approvals: OperatorApproval[]) {
+  return fingerprint({
+    site: siteContract(site), packages: packages.map(summary),
+    approvals: [...approvals].sort((a, b) => a.sha256.localeCompare(b.sha256)),
+  });
+}
+
+/** Verify the committed state, when replaying the old request would operate
+ * on a different source generation. Approval remains revocable until ready. */
+export async function verifyPublished(ctx: ChangeContext, tx: ReleaseTransaction, op: UpdateOperation) {
+  const { packages, generation } = await readReleaseSnapshot(tx);
+  if (generation !== op.target) throw new Error('Published release changed');
+  const catalog = await readOperatorCatalog(ctx.dir);
+  const approvals = [];
+  for (const pkg of packages) {
+    const installed = op.request.action === 'install' && op.request.key === packageKey(pkg);
+    if (!pkg.enabled && !installed) continue;
+    const verified = await inspectCandidate(catalog, pkg.sha256);
+    if (!isDeepStrictEqual(verified.entry.manifest, pkg.manifest)
+      || (pkg.enabled && !isDeepStrictEqual(verified.entry.grants, pkg.grants))) {
+      throw new Error('Published approval changed');
+    }
+    approvals.push(verified.policy);
+    if (pkg.enabled && ((await pendingReleaseMigrations(tx, pkg)).length || (await pendingServiceTasks(tx, pkg)).length)) {
+      throw new Error('Published work is incomplete');
+    }
+  }
+  if (targetDigest(ctx.site, packages, approvals) !== op.targetDigest) throw new Error('Published approval changed');
+  await verifyGeneration(tx, ctx.root, generation, packages);
+}
+
 /** Resolve one exact operator-approved action. This layer never executes a package. */
-export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange) {
-  const { db, site, dir, root } = ctx;
+export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange, transaction?: ReleaseTransaction) {
+  const { site, dir, root } = ctx;
+  const db = transaction ?? ctx.db;
   const request = releaseChange.parse(input);
   const { action, key } = request;
   const identity = await readSiteOwner(db);
   if (!identity.ownerId) throw new Error('Assign the site owner first');
   const owner = { ...identity, ownerId: identity.ownerId };
-  const { generation, packages: current } = await createReleaseRegistry(db, root).readActiveRelease();
+  const { generation, packages: current } = await readReleaseSnapshot(db);
   if (!generation) throw new Error('No accepted release');
   const previous = current.find(pkg => packageKey(pkg) === key);
   const dependents = dependentsOf(current, key, action !== 'disable');
   if (['remove', 'disable', 'purge'].includes(action) && dependents.length) {
     throw new Error('Required by ' + dependents.join(', '));
   }
-  const purge = action === 'purge' ? await db.transaction(tx => previewDataPurge(tx, key),
-    { isolationLevel: 'repeatable read', accessMode: 'read only' }) : undefined;
+  const purge = action === 'purge'
+    ? transaction ? await previewDataPurge(transaction, key)
+      : await ctx.db.transaction(tx => previewDataPurge(tx, key), { isolationLevel: 'repeatable read', accessMode: 'read only' })
+    : undefined;
   const candidates = new Map<string, OperatorCandidate>();
   const themeFiles = new Map<string, Uint8Array>();
   let packages = [...current];
   const pending = [];
   const tasks = [];
-  if (!purge) {
+  if (!purge || transaction) {
     const catalog = await readOperatorCatalog(dir);
     async function approve(sha256: string) {
       const match = candidates.get(sha256) ?? await inspectCandidate(catalog, sha256);
@@ -94,8 +126,21 @@ export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange
       if (match.theme) themeFiles.set(sha256, match.theme);
       return match;
     }
-    const selected = 'sha256' in request ? await approve(request.sha256)
-      : action === 'enable' && previous ? await approve(previous.sha256) : undefined;
+    let selected: OperatorCandidate | undefined;
+    if ('sha256' in request) selected = await approve(request.sha256);
+    if (action === 'enable' && previous) selected = await approve(previous.sha256);
+    if (action === 'rollback') {
+      const prior = await readReleaseSnapshot(db, undefined, generation);
+      const old = prior.packages.find(pkg => packageKey(pkg) === key);
+      const others = (items: readonly ReleasePackage[]) => items.filter(pkg => packageKey(pkg) !== key);
+      if (!old?.enabled || !previous?.enabled || previous.sha256 === old.sha256
+        || !isDeepStrictEqual(others(prior.packages), others(current))) {
+        throw new Error('No compatible previous version of this package');
+      }
+      selected = await approve(old.sha256);
+      if (!isDeepStrictEqual(selected.entry, old)) throw new Error('Previous release approval changed');
+      await readReleaseDirectory(root, old);
+    }
     if (selected && selected.key !== key) throw new Error('Unexpected package identity');
     if (selected) {
       await preflightStorage(db, selected);
@@ -107,7 +152,7 @@ export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange
       const [known] = await db.execute(sql`SELECT publisher FROM extension_publishers WHERE package_key = ${key}`);
       if (known && known.publisher !== selected.entry.manifest.publisher) throw new Error('Publisher change requires operator approval');
     }
-    const target = selectTarget(current, request, selected);
+    const target = purge ? [...current] : selectTarget(current, request, selected);
     checkSavedDependencies(target);
     if (target.some(pkg => pkg.enabled && pkg.manifest.kind === 'module' && pkg.manifest.capabilities.includes('public.routes'))
       && !target.some(pkg => pkg.enabled && pkg.manifest.kind === 'theme')) {
@@ -142,19 +187,25 @@ export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange
     const resolved = resolveRelease({
       current: target, candidates: [], changes: [], themeFiles, host: releaseHost(site, kernelPermissions.map(p => p.name)),
     });
-    packages = action === 'remove' ? target : resolved.packages;
+    packages = purge || action === 'remove' ? target : resolved.packages;
     for (const item of current) await readReleaseDirectory(root, item);
+  }
+  if (action === 'rollback' && (pending.length || tasks.length)) {
+    throw new Error('The previous release requires a verified restore');
   }
   const details = {
     request, generation, owner, dependents, purge, packages: packages.map(summary),
-    site: { name: site.name, defaultLocale: site.defaultLocale, host: releaseHost(site, kernelPermissions.map(p => p.name)) },
+    site: siteContract(site),
     approvals: [...candidates.values()].map(item => item.policy),
   };
   // Finishing a migration changes the outstanding work but must not change
   // the approved code, dependencies, grants, application context or owner.
   const compositionDigest = fingerprint(details);
   const digest = fingerprint({ compositionDigest, pending, tasks });
-  return { ...details, pending, tasks, digest, compositionDigest, packages, candidates, current };
+  return {
+    ...details, pending, tasks, digest, compositionDigest, packages, candidates, current,
+    targetDigest: targetDigest(site, packages, details.approvals),
+  };
 }
 
 export type Prepared = Awaited<ReturnType<typeof planReleaseChange>>;
@@ -167,17 +218,37 @@ async function audit(tx: ReleaseTransaction, plan: Prepared, backupRef: string, 
       ${target}, ${plan.digest}, ${backupRef}, ${JSON.stringify({ key, action, tables: plan.purge?.tables })}::jsonb)`);
 }
 
-async function commitPurge(ctx: ChangeContext, plan: Prepared, backupRef: string) {
-  const { generation, owner, request: { key } } = plan;
-  await ctx.db.transaction(async tx => {
-    await lockRelease(tx, generation);
-    await assertSiteOwner(tx, owner);
-    // Deleting rows with document guards still in place is forbidden. A failed
-    // inventory or a live nonce rolls this operation back, including every guard.
+/** The guards, approved data changes and pointer always share a transaction. */
+export async function commitReleaseEffects(tx: ReleaseTransaction, plan: Prepared, backupRef: string) {
+  const { current, packages, owner, request: { key }, purge } = plan;
+  await assertSiteOwner(tx, owner);
+  if (purge) {
     await releaseMedia(tx, key);
     await purgeData(tx, key, {
-      ownerId: owner.ownerId, expectedEpoch: owner.epoch, confirmation: plan.purge!.confirmation, backupRef,
+      ownerId: owner.ownerId, expectedEpoch: owner.epoch, confirmation: purge.confirmation, backupRef,
     });
+    return;
+  }
+  for (const pkg of current) {
+    if (pkg.enabled && !packages.some(next => next.enabled && packageKey(next) === packageKey(pkg))) {
+      await retainStorage(tx, pkg);
+    }
+  }
+  for (const pkg of packages) {
+    if (!pkg.enabled) continue;
+    if ((await pendingReleaseMigrations(tx, pkg)).length || (await pendingServiceTasks(tx, pkg)).length) {
+      throw new Error('Schema is not ready');
+    }
+    if (packageKey(pkg) === key) await reactivateStorage(tx, plan.candidates.get(pkg.sha256)!);
+  }
+}
+
+async function commitPurge(ctx: ChangeContext, plan: Prepared, backupRef: string) {
+  const { generation } = plan;
+  await ctx.db.transaction(async tx => {
+    await lockRelease(tx, generation);
+    if (await pendingUpdate(tx)) throw new Error('Update already in progress');
+    await commitReleaseEffects(tx, plan, backupRef);
     await audit(tx, plan, backupRef, generation);
   }, { isolationLevel: 'read committed' });
   return generation;
@@ -194,24 +265,12 @@ export async function applyReleaseChange(ctx: ChangeContext, input: ReleaseChang
   const plan = await planReleaseChange(ctx, input);
   if (plan.digest !== first.digest) throw new Error('Release confirmation changed during backup');
   if (plan.purge) return commitPurge(ctx, plan, backupRef);
-  const { request, generation, owner, packages, current } = plan;
+  const { request, generation, owner, packages } = plan;
   if ('sha256' in request) await stageCandidate(await readOperatorCatalog(ctx.dir), request.sha256, ctx.root);
   const registry = createReleaseRegistry(ctx.db, ctx.root);
   const accepted = await registry.acceptRelease(packages, { actorId: String(owner.ownerId), expectedGeneration: generation },
     async (tx, target) => {
-      await assertSiteOwner(tx, owner);
-      for (const pkg of current) {
-        if (pkg.enabled && !packages.some(next => next.enabled && packageKey(next) === packageKey(pkg))) {
-          await retainStorage(tx, pkg);
-        }
-      }
-      for (const pkg of packages) {
-        if (!pkg.enabled) continue;
-        if ((await pendingReleaseMigrations(tx, pkg)).length || (await pendingServiceTasks(tx, pkg)).length) {
-          throw new Error('Schema is not ready');
-        }
-        if (packageKey(pkg) === request.key) await reactivateStorage(tx, plan.candidates.get(pkg.sha256)!);
-      }
+      await commitReleaseEffects(tx, plan, backupRef);
       await audit(tx, plan, backupRef, target);
     });
   if (request.action === 'remove') await retireReleaseFiles(ctx.db, ctx.root, accepted, request.key);
