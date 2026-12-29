@@ -9,7 +9,7 @@ import type { ModuleDefinition } from '@zveno/module-kit';
 import { themeManifestSchema } from '@zveno/theme-kit/manifest';
 import { moduleBlocks, moduleTemplates, rendererApiVersion } from '@zveno/theme-kit/registry';
 import { sourceNotice } from '@zveno/theme-kit/source-notice';
-import { extensionInputs } from './extension-inputs.ts';
+import { extensionInputs, type ExtensionSource } from './extension-inputs.ts';
 
 type Source = {
   name: string;
@@ -37,7 +37,7 @@ export const blocks = { ${table(blocks)} };`;
   return imports.join('\n') + '\n' + declarations;
 }
 
-async function compile(source: Source, outDir: string, root?: string) {
+async function compile(source: Source, outDir: string, root?: ExtensionSource) {
   const entry = 'virtual:zveno-prepared';
   const project = resolve(import.meta.dirname, '../..');
   const inputs = [
@@ -101,7 +101,7 @@ return prepared;
 `);
 }
 
-export async function buildExtensionSsr(module: ModuleDefinition, outDir: string, root?: string): Promise<void> {
+export async function buildExtensionSsr(module: ModuleDefinition, outDir: string, root?: ExtensionSource): Promise<void> {
   const { name, version } = module;
   await compile({ name, version, templates: moduleTemplates([module]), blocks: moduleBlocks([module], []).sources }, outDir, root);
 }

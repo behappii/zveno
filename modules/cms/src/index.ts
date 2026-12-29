@@ -100,7 +100,7 @@ export function createCmsModule(options: CmsModuleOptions = {}) {
   });
   const cms = defineModule({
     name: 'cms',
-    version: '0.1.0',
+    version: '0.1.1',
     publicPrefixes,
     maintenance: createCmsMaintenance(profileFor, extraTypes.length > 0),
     transferConfig: {

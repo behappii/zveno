@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, notExists, notInArray, type SQL } from 'drizzle-orm';
 import type { MigrationQueries } from '@zveno/db/migrate';
-import { lockEntryWrites } from '../entries/store-postgres.ts';
+import { lockEntryWrites } from '../locks.ts';
 import { entries, entrySearch } from '../schema.ts';
 import { syncSearchEntry } from './indexing.ts';
 

@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "kind": "module",
   "name": "cms",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "zveno",
   "requires": { "core": "^0.1.0", "moduleKit": "^0.1.0", "admin": "^0.1.0", "ssr": "^0.1.0" },
   "dependencies": {},
@@ -20,7 +20,13 @@
     "hero": "hero", "rich-text": "rich-text", "image": "image", "cta": "cta", "cards": "cards", "code": "code"
   },
   "locales": ["ru", "en"],
-  "entrypoints": { "server": "server/index.js", "admin": "admin/index.js", "ssr": "ssr/index.js" },
+  "entrypoints": {
+    "server": "server/index.js", "service": "service/index.js", "admin": "admin/index.js", "ssr": "ssr/index.js"
+  },
+  "backfills": [
+    { "id": "cms-localized-settings", "version": 1 },
+    { "id": "cms-search-index", "version": 1 }
+  ],
   "migrations": [
     { "id": "cms-0000-content", "path": "migrations/0000_content.sql" },
     { "id": "cms-0001-entry-versions", "path": "migrations/0001_entry_versions.sql" },

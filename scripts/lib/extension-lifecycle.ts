@@ -11,16 +11,17 @@ import { kernelPermissions } from '@zveno/kernel';
 import { assertSiteOwner, readSiteOwner } from '@zveno/kernel/auth/owner';
 import { releaseMedia } from '@zveno/kernel/media/retained';
 import type { SiteConfig } from '@zveno/module-kit';
-import { reactivateStorage, retainStorage } from './extension-storage.ts';
+import { pendingServiceTasks } from './managed-migrations.ts';
+import { preflightStorage, reactivateStorage, retainStorage } from './extension-storage.ts';
 import { checkSavedDependencies, digest, fingerprint, inspectCandidate, readOperatorCatalog, stageCandidate, type OperatorCandidate } from './operator-catalog.ts';
 
 const packageId = z.string().regex(/^(?:module|theme|plugin)\/[a-z][a-z0-9-]{0,63}$/);
-const change = z.union([
+export const releaseChange = z.union([
   z.strictObject({ action: z.enum(['install', 'update']), key: packageId, sha256: digest }),
   z.strictObject({ action: z.enum(['enable', 'disable', 'remove', 'purge']), key: packageId }),
 ]);
 
-export type ReleaseChange = z.infer<typeof change>;
+export type ReleaseChange = z.infer<typeof releaseChange>;
 export type ChangeContext = { db: Database; site: SiteConfig; dir: string; root: string };
 
 function selectTarget(current: readonly ReleasePackage[], request: ReleaseChange, candidate?: OperatorCandidate) {
@@ -66,7 +67,7 @@ function summary(pkg: ReleasePackage) {
 /** Resolve one exact operator-approved action. This layer never executes a package. */
 export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange) {
   const { db, site, dir, root } = ctx;
-  const request = change.parse(input);
+  const request = releaseChange.parse(input);
   const { action, key } = request;
   const identity = await readSiteOwner(db);
   if (!identity.ownerId) throw new Error('Assign the site owner first');
@@ -84,6 +85,7 @@ export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange
   const themeFiles = new Map<string, Uint8Array>();
   let packages = [...current];
   const pending = [];
+  const tasks = [];
   if (!purge) {
     const catalog = await readOperatorCatalog(dir);
     async function approve(sha256: string) {
@@ -96,6 +98,7 @@ export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange
       : action === 'enable' && previous ? await approve(previous.sha256) : undefined;
     if (selected && selected.key !== key) throw new Error('Unexpected package identity');
     if (selected) {
+      await preflightStorage(db, selected);
       // A removed version still owns its identity. Refuse collisions before
       // staging can occupy the immutable directory needed by the genuine ZIP.
       const [used] = await db.execute(sql`SELECT sha256 FROM extension_versions
@@ -125,9 +128,17 @@ export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange
         if (pkg !== selected?.entry || !verified.policy.sql) throw new Error('Missing SQL approval for ' + packageKey(pkg));
         pending.push(...steps.map(step => ({ ...step, key: verified.key })));
       }
+      const jobs = await pendingServiceTasks(db, pkg);
+      if (jobs.length) {
+        if (pkg !== selected?.entry || !verified.policy.service) throw new Error('Missing service approval for ' + packageKey(pkg));
+        tasks.push(...jobs.map(job => ({ ...job, key: verified.key })));
+      }
     }
     // Reject incompatible retained migrations even on a disabled reinstallation.
-    if (action === 'install') await pendingReleaseMigrations(db, selected!.entry);
+    if (action === 'install') {
+      await pendingReleaseMigrations(db, selected!.entry);
+      await pendingServiceTasks(db, selected!.entry);
+    }
     const resolved = resolveRelease({
       current: target, candidates: [], changes: [], themeFiles, host: releaseHost(site, kernelPermissions.map(p => p.name)),
     });
@@ -135,13 +146,18 @@ export async function planReleaseChange(ctx: ChangeContext, input: ReleaseChange
     for (const item of current) await readReleaseDirectory(root, item);
   }
   const details = {
-    request, generation, owner, dependents, purge, pending, packages: packages.map(summary),
+    request, generation, owner, dependents, purge, packages: packages.map(summary),
+    site: { name: site.name, defaultLocale: site.defaultLocale, host: releaseHost(site, kernelPermissions.map(p => p.name)) },
     approvals: [...candidates.values()].map(item => item.policy),
   };
-  return { ...details, digest: fingerprint(details), packages, candidates, current };
+  // Finishing a migration changes the outstanding work but must not change
+  // the approved code, dependencies, grants, application context or owner.
+  const compositionDigest = fingerprint(details);
+  const digest = fingerprint({ compositionDigest, pending, tasks });
+  return { ...details, pending, tasks, digest, compositionDigest, packages, candidates, current };
 }
 
-type Prepared = Awaited<ReturnType<typeof planReleaseChange>>;
+export type Prepared = Awaited<ReturnType<typeof planReleaseChange>>;
 
 async function audit(tx: ReleaseTransaction, plan: Prepared, backupRef: string, target: string) {
   const { key, action } = plan.request;
@@ -173,7 +189,7 @@ export async function applyReleaseChange(ctx: ChangeContext, input: ReleaseChang
 }) {
   const first = await planReleaseChange(ctx, input);
   if (first.digest !== options.confirm) throw new Error('Release confirmation no longer matches');
-  if (first.pending.length) throw new Error('Pending migrations require a managed update');
+  if (first.pending.length || first.tasks.length) throw new Error('Pending migrations require a managed update');
   const backupRef = digest.parse(await options.backup());
   const plan = await planReleaseChange(ctx, input);
   if (plan.digest !== first.digest) throw new Error('Release confirmation changed during backup');
@@ -191,7 +207,9 @@ export async function applyReleaseChange(ctx: ChangeContext, input: ReleaseChang
       }
       for (const pkg of packages) {
         if (!pkg.enabled) continue;
-        if ((await pendingReleaseMigrations(tx, pkg)).length) throw new Error('Schema is not ready');
+        if ((await pendingReleaseMigrations(tx, pkg)).length || (await pendingServiceTasks(tx, pkg)).length) {
+          throw new Error('Schema is not ready');
+        }
         if (packageKey(pkg) === request.key) await reactivateStorage(tx, plan.candidates.get(pkg.sha256)!);
       }
       await audit(tx, plan, backupRef, target);

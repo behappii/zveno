@@ -7,3 +7,5 @@ export {
 export {
   packageKey, parseReleasePackage, resolveRelease, type ReleasePackage, type ResolutionInput, type ReleasePlan,
 } from './resolve.ts';
+
+export { checkTaskNamespaces } from './release-contracts.ts';

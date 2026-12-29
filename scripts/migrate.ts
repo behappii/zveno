@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { runMigrations, type MigrationBackfill, type MigrationDatabase } from '@zveno/db/migrate';
+import { assertMigrationPlan, runMigrations, type MigrationBackfill, type MigrationDatabase } from '@zveno/db/migrate';
 import { readRuntimeEnv } from '@zveno/kernel/env';
 import type { SiteConfig } from '@zveno/module-kit';
 import { ModuleRegistry } from '@zveno/module-kit/registry';
@@ -20,6 +20,7 @@ export function siteMigrationPlan(config: SiteConfig) {
       });
     }
   }
+  assertMigrationPlan(migrations, backfills);
   return { migrations, backfills };
 }
 
@@ -27,7 +28,7 @@ export function siteMigrationPlan(config: SiteConfig) {
 // Remove old grants before the first CREATE, including on a failed upgrade.
 // Repeat after restore/migration under the same schema lock. Only ordinary
 // owner tables and sequences get automatic grants, never updatable views.
-async function deployGrants(db: MigrationDatabase, phase: 'before' | 'after') {
+export async function deployGrants(db: MigrationDatabase, phase: 'before' | 'after') {
   await db.transaction(async (tx) => {
     await tx.execute(sql`
       DO $$ BEGIN

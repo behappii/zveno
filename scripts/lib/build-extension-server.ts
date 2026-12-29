@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import ts from 'typescript';
+import { platform } from './extension-platform.ts';
 import { z } from 'zod';
 import { defaultArchiveLimits, type ExtensionDescriptor } from '@zveno/extension-kit';
 
@@ -15,13 +16,6 @@ const buildInfo = z.object({
   outputs: z.record(z.string(), z.object({ exports: z.array(z.string()) })),
 });
 
-// Shared instances are supplied by the production host, including the SDK's ApiError.
-const platform = new Set([
-  '@zveno/block-kit/catalog', '@zveno/block-kit/define', '@zveno/block-kit/document', '@zveno/block-kit/images',
-  '@zveno/block-kit/registry', '@zveno/block-kit/rich-text', '@zveno/block-kit/rich-text-tree',
-  '@zveno/db', '@zveno/db/schema', '@zveno/design', '@zveno/module-kit', '@zveno/module-kit/logging', '@zveno/theme-kit',
-  'drizzle-orm', 'drizzle-orm/pg-core', 'parse5', 'zod',
-]);
 const designResources = new Set([
   '@zveno/block-kit/canvas.css', '@zveno/design/fonts.css', '@zveno/design/system/tokens.css', '@zveno/design/system/zveno.css',
 ]);
@@ -125,25 +119,35 @@ async function prepareReferences(
   return parts.join('');
 }
 
-export async function bundleServer(root: string, payload: ReadonlyMap<string, Buffer>, descriptor: ExtensionDescriptor) {
+export async function bundleServer(
+  root: string, payload: ReadonlyMap<string, Buffer>, descriptor: ExtensionDescriptor, role: 'server' | 'service' = 'server',
+) {
   const temp = await mkdtemp(join(tmpdir(), 'zveno-module-'));
   try {
     // Bun synthesizes a default export even for an empty CommonJS input.
-    const entry = await sourceFile(root, 'src/extension.ts');
+    const input = role === 'service' ? 'src/service.ts' : 'src/extension.ts';
+    const entry = await sourceFile(root, input);
     const source = ts.createSourceFile(entry, await readFile(entry, 'utf8'), ts.ScriptTarget.Latest);
-    if (!ts.isExternalModule(source)) throw new Error('Expected an ESM entry point in src/extension.ts');
+    if (!ts.isExternalModule(source)) throw new Error('Expected an ESM entry point in ' + input);
     const js = join(temp, 'index.js');
     const metadata = join(temp, 'build.json');
     await promisify(execFile)(process.execPath, [
-      '--no-env-file', '--no-install', 'build', 'src/extension.ts', '--target=bun', '--format=esm',
+      '--no-env-file', '--no-install', 'build', input, '--target=bun', '--format=esm',
       '--packages=external', '--external=../locales/*.json', '--env=disable', '--outfile=' + js, '--metafile=' + metadata,
     ], { cwd: root, env: { PATH: process.env.PATH }, timeout: 30_000 });
     const { inputs, outputs } = buildInfo.parse(JSON.parse(await readFile(metadata, 'utf8')));
     const built = Object.values(outputs);
     if (built.length !== 1 || !built[0].exports.includes('default')) {
-      throw new Error('Expected one ESM server bundle with a default export');
+      throw new Error(`Expected one ESM ${role} bundle with a default export`);
     }
     for (const [path, { imports }] of Object.entries(inputs)) {
+      // Check the whole graph, including transitive re-exports, without evaluating either entry.
+      if (role === 'service' && /^src\/(?:extension|index)\.ts$/i.test(path)) {
+        throw new Error('Service cannot import an application entry: ' + path);
+      }
+      if (role === 'server' && descriptor.entrypoints.service && path.toLowerCase() === 'src/service.ts') {
+        throw new Error('Application cannot import the service entry');
+      }
       if (!/^src\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.ts$/.test(path) || developmentInput.test(path)) {
         throw new Error('Unsupported module input: ' + path);
       }

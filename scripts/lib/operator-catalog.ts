@@ -85,7 +85,7 @@ export async function inspectCandidate(catalog: OperatorCatalog, sha256: string)
   checkReleaseApproval(entry);
   const storage = policy.data !== undefined || policy.media !== undefined
     ? { data: parseDataPolicy(policy.data), media: parseMediaPolicy(policy.media) } : undefined;
-  if (manifest.migrations.length && !storage) throw new Error('Missing storage policy for ' + key);
+  if ((manifest.migrations.length || manifest.capabilities.includes('database')) && !storage) throw new Error('Missing storage policy for ' + key);
   if (storage && (storage.data.key !== key || storage.media.packageKey !== key)) {
     throw new Error('Wrong storage policy for ' + key);
   }

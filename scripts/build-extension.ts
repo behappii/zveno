@@ -78,8 +78,12 @@ export async function buildExtension(directory: string, moduleOnly = false) {
     add('assets/builder-canvas.css', await readFile(new URL(import.meta.resolve('@zveno/block-kit/canvas.css'))));
     add('assets/tokens.css', await readFile(new URL(import.meta.resolve('@zveno/design/system/tokens.css'))));
   }
-  if (descriptor.kind === 'module') add('server/index.js', await bundleServer(root, payload, descriptor));
-  const { admin, ssr, islands } = descriptor.entrypoints;
+  const { service, admin, ssr, islands } = descriptor.entrypoints;
+  if (descriptor.kind === 'module') {
+    const server = await bundleServer(root, payload, descriptor);
+    if (service) add(service, await bundleServer(root, payload, descriptor, 'service'));
+    add('server/index.js', server);
+  }
   if (descriptor.kind === 'theme' || admin || ssr || islands) {
     const stage = await mkdtemp(join(tmpdir(), 'zveno-ui-'));
     try {

@@ -16,7 +16,8 @@ export async function testCatalog(
     await copyFile(join(directory, 'archive.zip'), join(dir, sha256 + '.zip'));
     const policy = async (name: string) => JSON.parse(await readFile(join('modules', manifest.name, name + '-policy.json'), 'utf8'));
     packages.push({
-      sha256, grants, ...(manifest.migrations.length ? { sql: true, data: await policy('data'), media: await policy('media') } : {}),
+      sha256, grants, ...(manifest.entrypoints.service ? { service: true } : {}),
+      ...(manifest.migrations.length ? { sql: true, data: await policy('data'), media: await policy('media') } : {}),
     });
   }
   const catalog = { formatVersion: 1, publishers, packages };

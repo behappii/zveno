@@ -1,4 +1,4 @@
-import { lockCmsWrites } from '../locks.ts';
+import { lockCmsWrites, lockEntryWrites } from '../locks.ts';
 import { syncSearchEntry } from '../search/indexing.ts';
 import type { NewRevision } from '../revisions/types.ts';
 import { and, count, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
@@ -42,9 +42,7 @@ export function isUniqueViolation(error: unknown): boolean {
   return candidate.code === '23505' || isUniqueViolation(candidate.cause);
 }
 
-export async function lockEntryWrites(db: Pick<Database, 'execute'>) {
-  await lockCmsWrites(db, sql`hashtextextended('cms-entry-addresses', 0)`);
-}
+export { lockEntryWrites };
 
 export class PostgresEntryStore implements EntryStore {
   constructor(readonly db: Database) {}

@@ -1,6 +1,6 @@
 import { lockCmsWrites } from '../locks.ts';
 import { sql } from 'drizzle-orm';
-import { settings } from '@zveno/db';
+import { settings } from '@zveno/db/schema';
 import type { MigrationQueries } from '@zveno/db/migrate';
 import { scalar } from './types.ts';
 

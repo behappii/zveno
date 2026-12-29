@@ -478,3 +478,22 @@ test('an older parent can drop the probed dependency unless another required pat
     candidates: [...candidates, parent, alternative, bridge, alice, bob],
   }), /module\/z.*издателей/);
 });
+
+test('keeps task IDs and every previous version marker unique even for disabled packages', () => {
+  function jobs(key: string, id: string, version: number) {
+    const pkg = release(key, '1.0.0', {
+      capabilities: ['database'], entrypoints: { server: 'server/index.js', service: 'service/index.js' },
+      backfills: [{ id, version }], files: [file('server/index.js'), file('service/index.js')],
+    });
+    return { ...pkg, grants: ['database'] };
+  }
+  const task = 'notes-a-0000-index';
+  const base = jobs('module/notes', task, 3);
+  assert.throws(() => resolve([base, { ...jobs('module/notes-a', task, 1), enabled: false }]), /Конфликт/);
+  const old = release('module/notes-a', '1.1.0', {
+    migrations: [{ id: task + '-v1', path: 'migrations/0000_notes.sql' }],
+  });
+  assert.throws(() => resolve([base, old]), /Конфликт/);
+  assert.throws(() => resolve([base], { host: { ...host, migrationIds: [task + '-v2'] } }), /Конфликт/);
+  assert.doesNotThrow(() => resolve([base, jobs('module/notes-a', task + '-extra', 1)]));
+});

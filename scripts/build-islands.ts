@@ -2,7 +2,7 @@ import { sourceNotice } from '@zveno/theme-kit/source-notice';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { assertBuildOutputs } from './lib/build-paths.ts';
-import { extensionInputs } from './lib/extension-inputs.ts';
+import { extensionInputs, type ExtensionSource } from './lib/extension-inputs.ts';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { build, normalizePath, type Plugin, type Rollup } from 'vite';
@@ -107,7 +107,7 @@ hydrateIsland(${JSON.stringify(name)}, Component);`;
 }
 
 export async function buildIslands(
-  modules: readonly ModuleDefinition[], outDir: string, locales?: readonly string[], prepared?: string,
+  modules: readonly ModuleDefinition[], outDir: string, locales?: readonly string[], prepared?: ExtensionSource,
 ): Promise<void> {
   const enabled = prepared ? modules : new ModuleRegistry(modules, locales).modules;
   const sources = new Map(enabled.flatMap(moduleIslandDeclarations));

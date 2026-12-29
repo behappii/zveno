@@ -26,4 +26,5 @@ export const coreMigrations = [
   { id: 'core-0010-retained-media', path: fileURLToPath(new URL('../migrations/0010_retained_media.sql', import.meta.url)) },
   { id: 'core-0011-retained-data', path: fileURLToPath(new URL('../migrations/0011_retained_data.sql', import.meta.url)) },
   { id: 'core-0012-extension-adoption', path: fileURLToPath(new URL('../migrations/0012_extension_adoption.sql', import.meta.url)) },
+  { id: 'core-0013-extension-task-owners', path: fileURLToPath(new URL('../migrations/0013_extension_task_owners.sql', import.meta.url)) },
 ];

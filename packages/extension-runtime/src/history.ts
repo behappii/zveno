@@ -60,7 +60,9 @@ export async function pendingReleaseMigrations(db: Reader, pkg: ReleasePackage) 
 }
 
 /** Only after verifying an original source build or completing approved SQL. */
-export async function recordReleaseMigrations(tx: ReleaseTransaction, pkg: ReleasePackage, mode: 'legacy' | 'managed') {
+export async function recordReleaseMigrations(
+  tx: Pick<ReleaseTransaction, 'execute'>, pkg: ReleasePackage, mode: 'legacy' | 'managed',
+) {
   const { key, remaining, journal } = await history(tx, pkg, mode);
   for (const step of remaining) {
     const journalId = mode === 'legacy' ? step.id : step.journalId;
@@ -68,5 +70,15 @@ export async function recordReleaseMigrations(tx: ReleaseTransaction, pkg: Relea
     if (!journal.has(journalId)) throw new Error('Missing migration journal entry for ' + key);
     await tx.execute(sql`INSERT INTO extension_migrations (package_key, position, migration_id, journal_id, sha256)
       VALUES (${key}, ${step.position}, ${step.id}, ${journalId}, ${step.sha256})`);
+  }
+}
+
+/** Only for verified source adoption or an approved service inside the release transaction. */
+export async function claimServiceTasks(tx: Reader, key: string, tasks: readonly { id: string }[]) {
+  for (const { id } of tasks) {
+    await tx.execute(sql`INSERT INTO extension_task_owners (task_id, package_key) VALUES (${id}, ${key})
+      ON CONFLICT (task_id) DO NOTHING`);
+    const [existing] = await tx.execute(sql`SELECT package_key FROM extension_task_owners WHERE task_id = ${id}`);
+    if (existing?.package_key !== key) throw new Error('Conflicting task owner for ' + id);
   }
 }

@@ -59,7 +59,7 @@ entry exists, also pass its SHA-256 digest of the entire ZIP as
 - [src/extension.ts](../modules/site-users/src/extension.ts) provides the
   server module as its default export. Bun bundles local TypeScript files
   from `src/`. The host supplies shared dependencies. Supported imports
-  include built-ins, SDK entry points listed in the [builder](../scripts/lib/build-extension-server.ts),
+  include built-ins, SDK entry points listed in the [host dependency list](../scripts/lib/extension-platform.ts),
   `drizzle-orm`, `drizzle-orm/pg-core`, `parse5` and `zod`. The builder
   rejects native addons and dynamic dependencies.
 - List SQL files in `migrations` in ascending numeric order. Supply a JSON
@@ -325,6 +325,36 @@ bun run cms extension adopt --apply /catalog --confirm <digest> --backup /backup
   digests for all matching module and theme archives. Exactly one entry
   must match. Old theme code gains no trust through adoption. The site
   retains `theme.active`, `theme.settings.*`, `$pinned` and custom SVGs.
+
+### Module backfills during updates
+
+For post-SQL data work, declare `entrypoints.service` as `service/index.js`,
+request `database` and sign the `backfills` array. Use a unique
+`<module-name>-` prefixed `id` and a positive integer `version` per task.
+[The source file](../modules/cms/src/service.ts) default-exports a matching
+array of `ModuleBackfill` objects in the same order. Keep the application
+entry, admin and demo fixtures out of this build. Archives without a
+service declaration remain supported.
+
+The operator verifies the exact ZIP and the storage policy for every package
+with database access. It checks approvals again under the migration lock.
+Planning never runs package code. A release that only needs new SQL can
+proceed with an explicit `sql` grant for that digest. Completed tasks need
+no new JS grant. Service handlers receive the transaction, site name,
+locales and default locale. Service bundles run privileged code. Review
+both code and dependencies before granting `service` or `sql`. Migration
+files cannot control the transaction. The operator verifies catalog files
+again before commit. File changes and PostgreSQL cannot commit atomically.
+Keep backfill work inside the database transaction. A rollback cannot undo
+filesystem writes or calls to external systems.
+
+Run `bun run cms migrate` on the source build before adoption. The
+confirmation binds each task owner, ID and version. Adoption preserves the
+existing `<id>-v<version>` markers. Core migration 0013 maps old markers
+from the adopted release and adoption time. An ambiguous match blocks an
+update until the operator verifies ownership against the original source
+configuration and journal. Keep the markers intact. CMS 0.1.1 reuses
+`cms-localized-settings-v1` and `cms-search-index-v1`.
 
 ### Disabling, removing and retaining data
 

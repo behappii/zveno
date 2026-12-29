@@ -5,7 +5,7 @@ import { adminSources } from '@zveno/admin/build';
 import type { ModuleDefinition } from '@zveno/module-kit';
 import { sourceNotice } from '@zveno/theme-kit/source-notice';
 import { build, normalizePath, type Plugin } from 'vite';
-import { extensionInputs } from './extension-inputs.ts';
+import { extensionInputs, type ExtensionSource } from './extension-inputs.ts';
 
 const apiPath = fileURLToPath(import.meta.resolve('@zveno/admin/api'));
 const kitPath = normalizePath(fileURLToPath(import.meta.resolve('@zveno/admin')));
@@ -59,7 +59,7 @@ function pagePlugin(module: ModuleDefinition): Plugin {
   };
 }
 
-export async function buildExtensionAdmin(module: ModuleDefinition, outDir: string, root?: string) {
+export async function buildExtensionAdmin(module: ModuleDefinition, outDir: string, root?: ExtensionSource) {
   let pageIndex = 0;
   return build({
     configFile: false,

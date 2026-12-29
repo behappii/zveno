@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { testPublisher } from './helpers/extension.ts';
 
 const available = spawnSync('docker', ['compose', 'version'], { stdio: 'ignore' }).status === 0;
 const secret = () => randomBytes(32).toString('hex');
@@ -24,7 +25,11 @@ function fixture(appImage = image) {
   }
   function compose(args: string[], input?: string) {
     const result = run(args, input);
-    assert.equal(result.status, 0, result.stderr);
+    let diagnostic = result.stderr ?? '';
+    for (const value of [env.POSTGRES_PASSWORD, env.ZVENO_OWNER_PASSWORD, env.ZVENO_APP_PASSWORD, env.REQUEST_TOKEN_SECRET]) {
+      if (value) diagnostic = diagnostic.replaceAll(value, '[redacted]').replaceAll(encodeURIComponent(value), '[redacted]');
+    }
+    assert.equal(result.status, 0, diagnostic);
     return result.stdout.trim();
   }
   return { env, run, compose };
@@ -101,6 +106,135 @@ test('Empty runs without modules and regains readiness after a PostgreSQL restar
   }
   assert.equal(started(), startTime, 'The app must recover without restarting');
   await health();
+});
+
+test('Empty runs approved release services with the deployed operator connection', { skip: !emptyImage }, t => {
+  const { compose, run } = fixture(emptyImage);
+  t.after(() => { compose(['--profile', 'ops', 'down', '-v']); });
+  compose(['up', '-d', '--wait', 'postgres']);
+  compose(['run', '--rm', '-T', 'bootstrap']);
+  const operator = ['run', '--rm', '--no-deps', '-T'];
+  const bun = ['operator', 'bun', '--no-env-file', '--no-install'];
+  compose([...operator, ...bun, 'run', 'cms', 'migrate']);
+
+  const { build, trust } = testPublisher();
+  const archive = build({
+    name: 'notes', version: '1.0.0', capabilities: ['database'],
+    entrypoints: { server: 'server/index.js', service: 'service/index.js' },
+    migrations: [{ id: 'notes-0000-deploy', path: 'migrations/0000_deploy.sql' }],
+    backfills: [{ id: 'notes-deploy', version: 1 }],
+  }, {
+    'migrations/0000_deploy.sql': 'CREATE TABLE notes_deploy_entries (title text PRIMARY KEY);',
+    'server/index.js': `import { writeFileSync } from 'node:fs';
+      writeFileSync('/data/staging/deployed-notes-server-ran', 'unexpected');
+      throw new Error('The application entry point must not run');`,
+    'service/index.js': `import { sql } from 'drizzle-orm';
+      for (const key of ['POSTGRES_PASSWORD', 'PGPASSWORD', 'DATABASE_URL', 'ZVENO_OWNER_PASSWORD',
+        'ZVENO_APP_PASSWORD', 'REQUEST_TOKEN_SECRET', 'ZVENO_EXTENSION_SIGNING_KEY_FILE']) {
+        if (Object.hasOwn(process.env, key)) throw new Error('Unexpected service environment');
+      }
+      export default [{ id: 'notes-deploy', version: 1, async run(tx) {
+        const [access] = await tx.execute(sql.raw("SELECT current_user AS role, " +
+          "has_table_privilege('zveno_app', 'notes_deploy_entries', 'SELECT') AS web_read"));
+        if (access.role !== 'zveno_owner' || access.web_read) throw new Error('Unexpected migration grants');
+        await tx.execute(sql.raw("INSERT INTO notes_deploy_entries VALUES ('ready')"));
+      }}];`,
+  });
+  const sha256 = createHash('sha256').update(archive).digest('hex');
+  const publicKey = trust.publishers.get('example')!.publicKey.export({ type: 'spki', format: 'pem' });
+  const key = 'module/notes';
+  const catalog = {
+    formatVersion: 1, publishers: [{ name: 'example', publicKey }],
+    packages: [{
+      sha256, grants: ['database'], sql: true, service: true,
+      data: { key, tables: ['notes_deploy_entries'], retention: [] },
+      media: { formatVersion: 1, packageKey: key, sources: [] },
+    }],
+  };
+  const result = run([...operator, '-e', 'REQUEST_TOKEN_SECRET=fixture-operator-only',
+    '-e', 'ZVENO_EXTENSION_SIGNING_KEY_FILE=fixture-operator-only', ...bun, '-e', `
+    import assert from 'node:assert/strict';
+    import { existsSync } from 'node:fs';
+    import { mkdtemp, writeFile } from 'node:fs/promises';
+    import { join } from 'node:path';
+    import { sql } from 'drizzle-orm';
+    import { createDb, createUser } from '@zveno/db';
+    import { coreMigrations } from '@zveno/db/core-migrations';
+    import { createReleaseRegistry } from '@zveno/extension-runtime';
+    import { assignSiteOwner, readSiteOwner } from '@zveno/kernel/auth/owner';
+    import { applyReleaseChange, planReleaseChange } from './scripts/lib/extension-lifecycle.ts';
+    import { runReleaseServices } from './scripts/lib/extension-services.ts';
+
+    let phase = 'operator environment';
+    try {
+      assert.equal(process.env.DATABASE_URL === 'postgres://zveno_owner@postgres:5432/zveno', true);
+      assert.ok(process.env.PGPASSWORD);
+      assert.ok(!Object.hasOwn(process.env, 'POSTGRES_PASSWORD'));
+      assert.equal(process.env.ZVENO_DEPLOY_GRANTS, '1');
+      assert.equal(process.env.REQUEST_TOKEN_SECRET === 'fixture-operator-only', true);
+      assert.equal(process.env.ZVENO_EXTENSION_SIGNING_KEY_FILE === 'fixture-operator-only', true);
+      const { db, close } = createDb(process.env.DATABASE_URL);
+      try {
+        phase = 'catalog setup';
+        const { archive, catalog } = await Bun.stdin.json();
+        const { sha256 } = catalog.packages[0];
+        const dir = await mkdtemp('/data/staging/catalog-');
+        const root = '/data/extensions';
+        await writeFile(join(dir, sha256 + '.zip'), Buffer.from(archive, 'base64'));
+        await writeFile(join(dir, 'catalog.json'), JSON.stringify(catalog));
+
+        phase = 'site ownership';
+        const { id: ownerId } = await createUser(db, { email: 'owner@example.test', role: 'admin', passwordHash: null });
+        const { siteId, epoch: expectedEpoch } = await readSiteOwner(db);
+        await assignSiteOwner(db, { siteId, expectedEpoch, ownerId, actorId: 'test' });
+        const registry = createReleaseRegistry(db, root);
+        await registry.acceptRelease([], { actorId: 'test', expectedGeneration: null });
+        const ctx = { db, dir, root, site: { name: 'Empty', locales: ['ru'], defaultLocale: 'ru', modules: [], coreMigrations } };
+        const change = async request => applyReleaseChange(ctx, request, {
+          confirm: (await planReleaseChange(ctx, request)).digest, backup: async () => '0'.repeat(64),
+        });
+
+        phase = 'disabled installation';
+        const key = 'module/notes';
+        const installed = await change({ key, sha256, action: 'install' });
+        const appMarker = '/data/staging/deployed-notes-server-ran';
+        assert.ok(!existsSync(appMarker));
+        const [before] = await db.execute(sql.raw("SELECT to_regclass('notes_deploy_entries') AS rel"));
+        assert.equal(before.rel, null);
+        await db.execute(sql.raw('ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO zveno_app'));
+
+        phase = 'release approval';
+        const request = { key, action: 'enable' };
+        const approved = await planReleaseChange(ctx, request);
+        assert.deepEqual(approved.pending.map(step => step.id), ['notes-0000-deploy']);
+        assert.deepEqual(approved.tasks, [{ key, id: 'notes-deploy', version: 1 }]);
+
+        phase = 'approved release service';
+        await runReleaseServices(ctx, approved, { databaseUrl: process.env.DATABASE_URL, deploy: true });
+
+        phase = 'release activation';
+        assert.ok(!existsSync(appMarker));
+        assert.equal((await registry.readActiveRelease()).generation, installed);
+        await change(request);
+        assert.ok(!existsSync(appMarker));
+      } finally { await close(); }
+    } catch {
+      console.error('release fixture: ' + phase);
+      process.exitCode = 1;
+    }
+  `], JSON.stringify({ archive: archive.toString('base64'), catalog }));
+  const phase = ['operator environment', 'catalog setup', 'site ownership', 'disabled installation', 'release approval',
+    'approved release service', 'release activation'].find(stage => result.stderr?.includes('release fixture: ' + stage));
+  assert.equal(result.status, 0, 'Empty operator failed during ' + (phase ?? 'container startup'));
+
+  const web = ['exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'zveno_app', '-d', 'zveno'];
+  assert.equal(compose(web, 'SELECT title FROM notes_deploy_entries'), 'ready');
+  for (const statement of ['SELECT * FROM _zveno_migrations', 'SELECT * FROM extension_operations',
+    'DELETE FROM extension_active WHERE false']) {
+    const denied = run(web, statement);
+    assert.notEqual(denied.status, 0, statement);
+    assert.ok(denied.stderr?.includes('permission denied'), statement);
+  }
 });
 
 for (const legacy of [false, true]) {
@@ -213,7 +347,7 @@ for (const legacy of [false, true]) {
       'SET ROLE zveno', 'DELETE FROM _zveno_migrations', 'TRUNCATE users CASCADE',
       'SELECT * FROM _zveno_migrations', 'SELECT * FROM extension_operations', 'SELECT * FROM extension_publishers',
       'SELECT * FROM extension_owner_log', 'SELECT * FROM extension_data_policies', 'SELECT * FROM extension_media_policies',
-      'SELECT * FROM extension_adoptions', 'SELECT * FROM extension_migrations', 'UPDATE extension_site SET owner_id = NULL',
+      'SELECT * FROM extension_task_owners', 'SELECT * FROM extension_adoptions', 'SELECT * FROM extension_migrations', 'UPDATE extension_site SET owner_id = NULL',
       'SELECT package_key FROM extension_retained_media', 'DELETE FROM extension_retained_media',
       'DELETE FROM users', 'UPDATE users SET role = role', 'UPDATE users SET password_hash = NULL',
       "INSERT INTO users (email) VALUES ('invalid@example.test')",

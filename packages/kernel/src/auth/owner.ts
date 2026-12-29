@@ -54,7 +54,7 @@ export async function assignSiteOwner(
 }
 
 /** Recheck the approved identity inside the transaction performing the operation. */
-export async function assertSiteOwner(tx: Transaction, expected: SiteOwner & { ownerId: number }): Promise<void> {
+export async function assertSiteOwner(tx: Pick<Transaction, 'execute'>, expected: SiteOwner & { ownerId: number }): Promise<void> {
   const { siteId, ownerId, epoch } = expected;
   const [admin] = await tx.execute(sql`
     SELECT id FROM users WHERE id = ${adminId.parse(ownerId)} AND role = 'admin' FOR SHARE

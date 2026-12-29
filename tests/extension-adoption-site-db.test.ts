@@ -3,6 +3,8 @@ import { spawnSync } from 'node:child_process';
 import { copyFile, cp, readFile, readdir, realpath, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import test from 'node:test';
+import { runMigrations } from '@zveno/db/migrate';
+import { siteMigrationPlan } from '../scripts/migrate.ts';
 import { createReleaseRegistry, loadRelease } from '@zveno/extension-runtime';
 import { createApp, kernelPermissions } from '@zveno/kernel';
 import { loadReleaseTheme } from '@zveno/kernel/themes/release';
@@ -35,7 +37,7 @@ test('N1 site adoption is read-only until confirmed, binds source and SQL, prese
     }
     return rows;
   }
-  const before = await snapshot();
+  const legacyRows = await snapshot();
   const inventory = await inspectSource(source);
   assert.equal(inventory.activeTheme, 'plain');
   assert.equal(inventory.pinnedBuiltin, false);
@@ -65,6 +67,11 @@ test('N1 site adoption is read-only until confirmed, binds source and SQL, prese
   }));
   await approval(pinned.sourceHash);
   const pinnedSource = { ...source, pinnedDir: builtin };
+  await assert.rejects(previewAdoption(pinnedSource, dir), /Run source migrations/);
+  assert.deepEqual(await snapshot(), legacyRows);
+  const sourcePlan = siteMigrationPlan(legacySite);
+  await runMigrations(sourcePlan.migrations, url, { backfills: sourcePlan.backfills });
+  const before = await snapshot();
   const pinnedPlan = await previewAdoption(pinnedSource, dir);
   assert.deepEqual(pinnedPlan.packages.filter(p => p.enabled).map(p => p.key).sort(), ['module/cms', 'theme/default']);
   const custom = join(legacy, 'pinned');
@@ -78,6 +85,10 @@ test('N1 site adoption is read-only until confirmed, binds source and SQL, prese
   await assert.rejects(previewAdoption(source, dir), /unrecognized source/i);
   await approval(inventory.sourceHash);
   const plan = await previewAdoption(source, dir);
+  assert.deepEqual(plan.serviceTasks, [
+    { key: 'module/cms', id: 'cms-localized-settings', version: 1 },
+    { key: 'module/cms', id: 'cms-search-index', version: 1 },
+  ]);
   assert.deepEqual(plan.packages.filter(p => p.enabled).map(p => p.key).sort(), ['module/cms', 'theme/plain']);
   assert.deepEqual(await snapshot(), before);
   assert.equal((await registry.readActiveRelease()).generation, null);
@@ -111,6 +122,9 @@ test('N1 site adoption is read-only until confirmed, binds source and SQL, prese
   assert.equal(backups, 1);
   assert.equal((await client`SELECT 1 FROM extension_generations`).length, 1);
   assert.equal((await client`SELECT 1 FROM extension_migrations`).length, migrations.length);
+  assert.deepEqual((await client`SELECT task_id FROM extension_task_owners
+    WHERE package_key = 'module/cms' ORDER BY task_id`).map(row => row.task_id),
+  ['cms-localized-settings', 'cms-search-index']);
   assert.deepEqual(await snapshot(), before);
   const active = await registry.readActiveRelease();
   const loaded = await loadRelease({ ...legacySite, modules: [] }, active, root, kernelPermissions.map(p => p.name));
@@ -226,4 +240,41 @@ test('N1 site adoption is read-only until confirmed, binds source and SQL, prese
   assert.equal((await client`SELECT 1 FROM extension_operations WHERE stage='purged' AND backup_ref IS NOT NULL`).length, 1);
   assert.equal((await client`SELECT 1 FROM media WHERE id=${content.imageId}`).length, 1);
   assert.deepEqual((await snapshot())[2], reference[2]);
+});
+
+test('a change of task ownership invalidates a legacy adoption confirmation even with identical ZIPs', postgresOnly, async t => {
+  const { mkdir } = await import('node:fs/promises');
+  const { updateFixture } = await import('./helpers/extension-update.ts');
+  const f = await updateFixture(t);
+  const names = ['notes', 'notes-search'];
+  const project = join(f.temp, 'project');
+  await mkdir(project);
+  for (const filename of ['site.config.ts', 'bun.lock']) await writeFile(join(project, filename), 'source');
+  const archives = [];
+  for (const name of names) {
+    await mkdir(join(project, 'modules', name), { recursive: true });
+    await writeFile(join(project, 'modules', name, 'package.json'), '{}');
+    const { sha256 } = await f.add({ name, version: '1.0.0' }, { 'server/index.js': 'throw Error()' });
+    archives.push(sha256);
+  }
+  await f.client`INSERT INTO _zveno_migrations (id) VALUES ('notes-search-index-v1')`;
+  const source = (owner: string) => ({
+    project, db: f.db, themes: join(f.temp, 'themes'),
+    site: { ...f.site, modules: names.map(name => ({
+      name, version: '1.0.0',
+      maintenance: { backfills: owner === name ? [{ id: 'notes-search-index', version: 1, async run() {} }] : [] },
+    })) },
+  });
+  const { sourceHash } = await inspectSource(source('notes'));
+  await writeFile(join(f.dir, 'adoption.json'), JSON.stringify({
+    formatVersion: 1, sources: [{ sourceHash, packages: archives }],
+  }));
+  const first = await previewAdoption(source('notes'), f.dir);
+  const second = await previewAdoption(source('notes-search'), f.dir);
+  assert.deepEqual(first.packages, second.packages);
+  assert.equal(first.sourceHash, second.sourceHash);
+  assert.notEqual(first.digest, second.digest);
+  await assert.rejects(adoptSite(source('notes-search'), {
+    root: f.root, dir: f.dir, confirm: first.digest, backup: async () => assert.fail('stale backup'),
+  }), /confirmation/);
 });

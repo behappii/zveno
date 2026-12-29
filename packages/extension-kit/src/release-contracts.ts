@@ -43,6 +43,30 @@ function namespace(label: string, reserved: readonly string[] = []) {
   };
 }
 
+// Backfills use legacy <id>-v<N> markers shared with the source installer.
+// Module names may themselves contain hyphens, so a prefix is not an owner.
+export function checkTaskNamespaces(
+  manifests: readonly Pick<ExtensionManifest, 'kind' | 'name' | 'migrations' | 'backfills'>[],
+  reserved: readonly string[] = [],
+) {
+  const owners = new Map<string, string>();
+  for (const manifest of manifests) {
+    for (const { id } of manifest.backfills ?? []) {
+      const key = manifest.kind + '/' + manifest.name;
+      const previous = owners.get(id);
+      if (previous && previous !== key) throw new Error('Конфликт задания ' + id);
+      owners.set(id, key);
+    }
+  }
+  const check = (id: string) => {
+    if (owners.has(id) || owners.has(id.replace(/-v[1-9]\d*$/, ''))) {
+      throw new Error('Конфликт журнала миграций ' + id);
+    }
+  };
+  for (const id of reserved) check(id);
+  for (const { migrations } of manifests) for (const { id } of migrations) check(id);
+}
+
 export function checkComposition(
   selected: ReadonlyMap<string, ReleasePackage>, { current, host, themeFiles }: ResolutionInput,
 ) {
@@ -50,6 +74,7 @@ export function checkComposition(
   const alias = namespace('псевдонима блока');
   const permission = namespace('права', host.permissions);
   const migration = namespace('миграции', host.migrationIds);
+  checkTaskNamespaces([...current, ...selected.values()].map(item => item.manifest), host.migrationIds);
   const required: string[] = [];
   const fallbacks = new Set<string>();
   const themes = new Map<string, ReturnType<typeof themeContract>>();

@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { runMigrations } from '@zveno/db/migrate';
+import { siteMigrationPlan } from '../scripts/migrate.ts';
 import { inspectSource, type previewAdoption } from '../scripts/adopt-site.ts';
 import { localDockerEnv } from '../scripts/lib/compose-project.ts';
 import { assertEmptyDatabase, openTransferDatabase } from '../scripts/lib/site-transfer/database.ts';
@@ -133,6 +135,8 @@ test('operator adopts an N1 site and restores the v1 backup on an empty installa
   }
   const legacy = join(root, 'legacy');
   const fixture = await createLegacySite({ db: originalDb.db, url: url('original', port), root: legacy });
+  const sourcePlan = siteMigrationPlan(siteConfig);
+  await runMigrations(sourcePlan.migrations, url('original', port), { backfills: sourcePlan.backfills });
   await originalDb.client`UPDATE settings SET value = value || '{"$pinned":["logo"]}'::jsonb WHERE key = 'theme.settings.default'`;
   for (const directory of ['uploads', 'themes']) copyTo(join(legacy, directory) + '/.', source, '/data/' + directory);
 

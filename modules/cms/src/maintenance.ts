@@ -1,25 +1,8 @@
 import type { Database } from '@zveno/db';
 import type { MigrationQueries } from '@zveno/db/migrate';
 import type { ModuleBackfill, ModuleMaintenance, SiteContext } from '@zveno/module-kit';
+import { backfills } from './backfills.ts';
 import type { CmsContentProfile } from './entry-extension.ts';
-
-const backfills: readonly ModuleBackfill[] = [
-  {
-    // Retain the journal key used by installations predating module backfills.
-    id: 'cms-localized-settings', version: 1,
-    async run(tx, site) {
-      const { backfillLocalizedSettings } = await import('./site/backfill.ts');
-      await backfillLocalizedSettings(tx as MigrationQueries, site.locales);
-    },
-  },
-  {
-    id: 'cms-search-index', version: 1, allowForce: true,
-    async run(tx) {
-      const { backfillSearchIndex } = await import('./search/backfill.ts');
-      await backfillSearchIndex(tx as MigrationQueries);
-    },
-  },
-];
 
 const extraSearch: ModuleBackfill = {
   id: 'cms-search-extra-types', version: 1,

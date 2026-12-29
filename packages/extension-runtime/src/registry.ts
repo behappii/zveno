@@ -61,7 +61,7 @@ export async function snapshot(db: Reader, id?: string, previousOf?: string): Pr
   return freeze({ generation: rows[0]?.generation ?? null, packages });
 }
 
-export async function lockRelease(tx: ReleaseTransaction, expected: string | null) {
+export async function lockRelease(tx: Pick<ReleaseTransaction, 'execute' | 'select'>, expected: string | null) {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('zveno:extensions:' || current_schema(), 0))`);
   const [active] = await tx.select().from(extensionActive);
   if ((active?.generationId ?? null) !== expected) throw new Error('The active generation changed');

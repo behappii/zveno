@@ -12,3 +12,7 @@ export async function lockCmsWrites(tx: Pick<Database, 'execute'>, publicKey: SQ
     )`);
   if (row.namespace == null) throw new Error('CMS writes require a current PostgreSQL schema');
 }
+
+export async function lockEntryWrites(db: Pick<Database, 'execute'>) {
+  await lockCmsWrites(db, sql`hashtextextended('cms-entry-addresses', 0)`);
+}

@@ -53,6 +53,11 @@ function planBackfills(migrations: readonly Migration[], { backfills, forceBackf
   return { steps, versions };
 }
 
+/** Run the same preflight for source inventory, adoption and execution without opening a connection. */
+export function assertMigrationPlan(migrations: readonly Migration[], backfills: readonly MigrationBackfill[]) {
+  planBackfills(migrations, { backfills });
+}
+
 function assertBackfillVersions(appliedIds: ReadonlySet<string>, versions: ReadonlyMap<string, number>) {
   if (!versions.size) return;
   for (const marker of appliedIds) {

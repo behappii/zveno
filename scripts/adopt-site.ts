@@ -5,11 +5,12 @@ import { z } from 'zod';
 import { createDb, type Database } from '@zveno/db';
 import { packageKey, resolveRelease } from '@zveno/extension-kit';
 import {
-  createReleaseRegistry, recordReleaseMigrations, releaseHost, readReleaseDirectory,
+  claimServiceTasks, createReleaseRegistry, recordReleaseMigrations, releaseHost, readReleaseDirectory,
 } from '@zveno/extension-runtime';
 import { kernelPermissions } from '@zveno/kernel';
 import { readRuntimeEnv } from '@zveno/kernel/env';
 import { themeManifestSchema } from '@zveno/theme-kit/manifest';
+import { siteMigrationPlan } from './migrate.ts';
 import { inspectSource, type SourceInstallation } from './lib/adoption-source.ts';
 import { registerStorage } from './lib/extension-storage.ts';
 import {
@@ -48,6 +49,11 @@ async function prepare(source: SourceInstallation, dir: string) {
     if (!isDeepStrictEqual(steps, entry.manifest.migrations.map(({ id, path }) => ({ id, sha256: sqlFiles.get(path) })))) {
       throw new AdoptionError('SQL history differs from the approved release.');
     }
+    const tasks = source.site.modules.find(mod => mod.name === name)?.maintenance?.backfills ?? [];
+    const signed = entry.manifest.backfills;
+    if (signed && !isDeepStrictEqual(signed, tasks.map(({ id, version }) => ({ id, version })))) {
+      throw new AdoptionError('Source service tasks differ from the approved release.');
+    }
     packages.push(entry);
   }
   for (const { name, version, contract } of inventory.themes) {
@@ -62,9 +68,11 @@ async function prepare(source: SourceInstallation, dir: string) {
     packages.push({ ...candidate.entry, enabled: inventory.activeTheme === name });
   }
   if (packages.length !== candidates.size) throw new AdoptionError('The adoption plan contains unrelated packages.');
-  const ids = new Set(source.site.coreMigrations.map(m => m.id));
-  for (const mod of inventory.modules) for (const step of mod.steps) ids.add(step.id);
-  const backfills = source.site.modules.flatMap(m => m.maintenance?.backfills ?? []);
+  const { migrations, backfills } = siteMigrationPlan(source.site);
+  const ids = new Set(migrations.map(m => m.id));
+  if (backfills.some(task => !inventory.journal.includes(task.id + '-v' + task.version))) {
+    throw new AdoptionError('Missing or ambiguous source backfills. Run source migrations before adoption.');
+  }
   for (const id of inventory.journal) {
     if (ids.has(id)) continue;
     const marker = /^(.*)-v([1-9]\d*)$/.exec(id);
@@ -80,9 +88,11 @@ async function prepare(source: SourceInstallation, dir: string) {
     sha256: pkg.sha256, grants: pkg.grants, enabled: pkg.enabled,
   }));
   const { siteId, sourceHash, stateHash, pinnedBuiltin, activeTheme } = inventory;
+  const serviceTasks = source.site.modules.flatMap(mod => (mod.maintenance?.backfills ?? [])
+    .map(({ id, version }) => ({ key: 'module/' + mod.name, id, version })));
   const report = {
-    digest: fingerprint({ siteId, sourceHash, stateHash, targets, policies: [...candidates.values()].map(c => c.policy) }),
-    siteId, sourceHash, pinnedBuiltin, activeTheme, packages: targets,
+    digest: fingerprint({ siteId, sourceHash, stateHash, targets, serviceTasks, policies: [...candidates.values()].map(c => c.policy) }),
+    siteId, sourceHash, pinnedBuiltin, activeTheme, packages: targets, serviceTasks,
   };
   return { inventory, catalog, candidates, packages: plan.packages, report };
 }
@@ -123,6 +133,7 @@ export async function adoptSite(source: SourceInstallation, options: {
         await recordReleaseMigrations(tx, pkg, 'legacy');
         await registerStorage(tx, first.candidates.get(packageKey(pkg))!);
       }
+      for (const task of again.report.serviceTasks) await claimServiceTasks(tx, task.key, [task]);
       await tx.execute(sql`INSERT INTO extension_adoptions (generation_id, source_hash, plan_digest, backup_ref, pinned_builtin)
         VALUES (${generationId}, ${sourceHash}, ${confirm}, ${backupRef}, ${pinnedBuiltin})`);
     });

@@ -109,3 +109,14 @@ test('CMS keeps the localized settings marker and only opts search into explicit
     ['cms-search-index', 1, true],
   ]);
 });
+
+test('source planning rejects task markers that alias SQL even for pre-service packages', () => {
+  const module = { name: 'notes', version: '1', maintenance: {
+    backfills: [{ id: 'notes-0000-init', version: 1, async run() { throw Error('unexpected task'); } }],
+  } };
+  for (const id of ['notes-0000-init', 'notes-0000-init-v1', 'notes-0000-init-v2']) {
+    assert.throws(() => siteMigrationPlan({
+      ...empty, modules: [{ ...module, migrations: [{ id, path: 'old.sql' }] }],
+    }), /conflicts with SQL/);
+  }
+});

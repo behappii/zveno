@@ -7,7 +7,7 @@ export { retireReleaseFiles } from './retire.ts';
 export { loadRelease, releaseHost, checkReleaseApproval, ReleaseSdkError, type LoadedRelease } from './load.ts';
 export { previousReleaseAssets } from './previous-assets.ts';
 
-export { pendingReleaseMigrations, recordReleaseMigrations } from './history.ts';
+export { claimServiceTasks, pendingReleaseMigrations, recordReleaseMigrations } from './history.ts';
 export { lockRelease, type ReleaseTransaction } from './registry.ts';
 
 export {

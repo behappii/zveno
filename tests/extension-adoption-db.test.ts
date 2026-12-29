@@ -112,3 +112,30 @@ test('adoption pins legacy SQL once and names new steps by owner, even after rem
   await client`DELETE FROM _zveno_migrations WHERE id = ${steps[0].id}`;
   await assert.rejects(pendingReleaseMigrations(db, b), /journal/i);
 });
+
+test('upgrade recovers a sole adopted task owner without guessing across packages, SQL or later writes', postgresOnly, async t => {
+  for (const ambiguous of [false, true]) {
+    const { client, url } = await testSchema(t);
+    await runMigrations(coreMigrations.filter(step => step.id < 'core-0013'), url);
+    const hash = '0'.repeat(64);
+    const [active] = await client`INSERT INTO extension_generations DEFAULT VALUES RETURNING id`;
+    const keys = ['module/notes', 'module/notes-search-index', 'module/core-tools'];
+    if (ambiguous) keys.push('module/notes-search');
+    for (const [pos, key] of keys.entries()) {
+      await client`INSERT INTO extension_publishers VALUES (${key}, 'example')`;
+      await client`INSERT INTO extension_versions VALUES (${key}, '1.0.0', 'example', ${hash}, '{}')`;
+      await client`INSERT INTO extension_packages VALUES (${active.id}, ${key}, '1.0.0', 'offline', true, '[]', ${pos})`;
+    }
+    await client`INSERT INTO _zveno_migrations (id) VALUES
+      ('notes-search-index-v1'), ('notes-search-index-v2'), ('notes-ddl-v1'), ('core-tools-index-v1')`;
+    await client`INSERT INTO extension_migrations VALUES ('module/notes', 0, 'notes-ddl-v1', 'notes-ddl-v1', ${hash})`;
+    await client`INSERT INTO extension_adoptions (generation_id, source_hash, plan_digest, backup_ref, pinned_builtin)
+      VALUES (${active.id}, ${hash}, ${hash}, ${hash}, false)`;
+    await client`INSERT INTO _zveno_migrations (id, applied_at) VALUES ('notes-later-v1', now() + interval '1 minute')`;
+    await runMigrations(coreMigrations, url);
+    const expected = [['core-tools-index', 'module/core-tools']];
+    if (!ambiguous) expected.push(['notes-search-index', 'module/notes']);
+    assert.deepEqual((await client`SELECT * FROM extension_task_owners ORDER BY task_id`)
+      .map(row => [row.task_id, row.package_key]), expected);
+  }
+});

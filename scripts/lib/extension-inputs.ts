@@ -7,13 +7,18 @@ const project = resolve(import.meta.dirname, '../..');
 const platform = ['node_modules', 'design', 'packages/admin', 'packages/block-kit', 'packages/module-kit', 'packages/theme-kit']
   .map(dir => normalizePath(resolve(project, dir)) + '/');
 
+export type ExtensionSource = string | { directory: string; hasService: boolean };
+
 /** Check the inputs Vite actually resolves, including transitive components and workers. */
-export function extensionInputs(directory?: string): Plugin | false {
-  if (!directory) return false;
+export function extensionInputs(source?: ExtensionSource): Plugin | false {
+  if (!source) return false;
+  const { directory, hasService } = typeof source === 'string' ? { directory: source, hasService: false } : source;
   const root = normalizePath(realpathSync(directory)) + '/';
+  const service = hasService && root.toLowerCase() + 'src/service.ts';
   function check(id: string) {
     if (!isAbsolute(id)) return;
     const path = normalizePath(id.split(/[?#]/, 1)[0]);
+    if (service && path.toLowerCase() === service) throw new Error('Components cannot import the service entry');
     if (platform.some(prefix => path.startsWith(prefix))) return;
     if (path.startsWith(root)) {
       const part = path.slice(root.length);

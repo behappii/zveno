@@ -22,6 +22,7 @@ const locale = /^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/;
 const sql = /^migrations\/(\d{4})_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$/;
 const entrypoints = z.strictObject({
   server: z.literal('server/index.js').optional(),
+  service: z.literal('service/index.js').optional(),
   admin: z.literal('admin/index.js').optional(),
   ssr: z.literal('ssr/index.js').optional(),
   islands: z.literal('islands/manifest.json').optional(),
@@ -36,7 +37,7 @@ function isPayloadPath(path: string): boolean {
   if (parts.length > 16 || parts.some(part => part.length > 255 || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(part)
     || part.endsWith('.') || reservedDevice.test(part) || developmentFile.test(part))) return false;
   return path === 'LICENSE' || path === 'THIRD_PARTY_NOTICES' || path === 'theme.json'
-    || path === 'server/index.js' || path === 'ssr/index.js' || path === 'islands/manifest.json'
+    || path === 'server/index.js' || path === 'service/index.js' || path === 'ssr/index.js' || path === 'islands/manifest.json'
     || ((path.startsWith('admin/') || path.startsWith('islands/')) && (path.endsWith('.js') || asset.test(path)))
     || sql.test(path) || (path.startsWith('assets/') && asset.test(path))
     || (path.startsWith('locales/') && path.endsWith('.json') && locale.test(path.slice(8, -5)));
@@ -68,11 +69,18 @@ const descriptor = z.strictObject({
   migrations: z.array(z.strictObject({
     id: z.string().regex(/^[a-z][a-z0-9-]*[a-z0-9]$/), path: z.string().regex(sql).refine(isPayloadPath),
   })),
+  backfills: z.array(z.strictObject({
+    id: z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)+$/), version: z.number().int().positive(),
+  })).min(1).optional(),
 }).superRefine((data, ctx) => {
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (data.kind !== 'plugin' && !data.entrypoints.server) issue('entrypoints', 'Требуется server/index.js');
   if (data.entrypoints.admin && !data.requires.admin) issue('requires', 'Требуется версия admin');
   if (data.entrypoints.islands && data.kind !== 'module') issue('entrypoints', 'Islands объявляет модуль');
+  if (!!data.entrypoints.service !== !!data.backfills) issue('backfills', 'Служебная точка входа и задания объявляются вместе');
+  if (data.entrypoints.service && (data.kind !== 'module' || !data.capabilities.includes('database'))) {
+    issue('entrypoints', 'Служебные задания объявляет модуль с доступом к базе данных');
+  }
   if ((data.kind === 'theme' || data.entrypoints.ssr) && !data.requires.ssr) issue('requires', 'Требуется версия ssr');
   for (const key of ['locales', 'capabilities', 'publicPrefixes', 'blocks', 'builderBlocks', 'permissions', 'templates'] as const) {
     const items = data[key] ?? [];
@@ -102,8 +110,17 @@ const descriptor = z.strictObject({
   for (const key of Object.keys(data.dependencies)) {
     if (Object.hasOwn(data.optionalDependencies, key)) issue('optionalDependencies', `Повтор зависимости ${key}`);
   }
+  const tasks = new Set<string>();
+  for (const { id } of data.backfills ?? []) {
+    if (!id.startsWith(data.name + '-') || tasks.has(id)) issue('backfills', `Чужой или повторный идентификатор задания ${id}`);
+    tasks.add(id);
+  }
   let previous = '';
   for (const { id, path } of data.migrations) {
+    // runMigrations retains every previous <id>-v<N> marker in the SQL journal.
+    if (tasks.has(id) || tasks.has(id.replace(/-v[1-9]\d*$/, ''))) {
+      issue('backfills', `Конфликт задания с SQL-миграцией ${id}`);
+    }
     const sequence = sql.exec(path)?.[1];
     if (!sequence) continue;
     const prefix = `${data.name}-${sequence}`;
