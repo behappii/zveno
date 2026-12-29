@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -147,6 +148,7 @@ export const extensionActive = pgTable('extension_active', {
 
 export const extensionOperations = pgTable('extension_operations', {
   id: uuid('id').defaultRandom().primaryKey(),
+  planId: uuid('plan_id').unique(),
   stage: text('stage').notNull(),
   actorId: text('actor_id').notNull(),
   previousGeneration: uuid('previous_generation').references(() => extensionGenerations.id),
@@ -155,6 +157,7 @@ export const extensionOperations = pgTable('extension_operations', {
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   backupRef: text('backup_ref'),
+  confirmedGrants: boolean('confirmed_grants'),
   result: jsonb('result'),
 }, (table) => [
   check('extension_operations_plan_digest_check', sql`${table.planDigest} ~ '^[a-f0-9]{64}$'`),
@@ -162,12 +165,19 @@ export const extensionOperations = pgTable('extension_operations', {
 
 export const extensionRequests = pgTable('extension_requests', {
   id: uuid('id').defaultRandom().primaryKey(),
-  planId: uuid('plan_id').notNull(),
-  actorId: text('actor_id').notNull(),
-  packageKey: text('package_key').notNull(),
-  version: text('version').notNull(),
-  action: text('action').notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  planId: uuid('plan_id'),
+  actorId: text('actor_id'),
+  packageKey: text('package_key'),
+  version: text('version'),
+  action: text('action'),
+  siteId: uuid('site_id'),
+  ownerId: integer('owner_id'),
+  ownerEpoch: uuid('owner_epoch'),
+  sessionId: uuid('session_id'),
+  command: jsonb('command'),
+  queueNumber: bigint('queue_number', { mode: 'bigint' }).generatedAlwaysAsIdentity(),
+  createdAt: timestamp('created_at', { withTimezone: true }).default(sql`clock_timestamp()`).notNull(),
+  processedAt: timestamp('processed_at', { withTimezone: true }),
 }, (table) => [
   check('extension_requests_package_key_check', sql`${table.packageKey} ~ '^(module|plugin|theme)/[a-z][a-z0-9-]{0,63}$'`),
   check('extension_requests_action_check', sql`${table.action} IN ('install', 'update', 'enable', 'disable', 'remove', 'purge', 'rollback')`),

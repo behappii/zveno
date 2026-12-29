@@ -79,3 +79,5 @@ export async function moveStage(tx: ReleaseTransaction, op: UpdateOperation, nex
   await logStage(tx, op.id, next);
   return readUpdateOperation(tx, op.id);
 }
+
+export { key as packageKeySchema, stage as operationStageSchema };

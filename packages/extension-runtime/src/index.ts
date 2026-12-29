@@ -8,7 +8,7 @@ export { loadRelease, releaseHost, checkReleaseApproval, ReleaseSdkError, type L
 export { previousReleaseAssets } from './previous-assets.ts';
 
 export { claimServiceTasks, pendingReleaseMigrations, recordReleaseMigrations } from './history.ts';
-export { lockRelease, type ReleaseTransaction } from './registry.ts';
+export { lockActiveRelease, lockRelease, type ReleaseTransaction } from './registry.ts';
 
 export {
   parseDataPolicy, registerDataPolicy, requireDataPolicy, runDataRetention, previewDataPurge, purgeData, type DataPolicy,
@@ -21,3 +21,8 @@ export {
 } from './operation-log.ts';
 
 export { createUpdateService, type ReleasePlan } from './update.ts';
+
+export {
+  extensionCommand, extensionReply, extensionReplyBinding, postExtensionCommand,
+  readExtensionReply, readExtensionStatus, type ExtensionCommand, type ExtensionReply,
+} from './requests.ts';

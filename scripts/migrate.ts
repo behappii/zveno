@@ -75,8 +75,10 @@ export async function deployGrants(db: MigrationDatabase, phase: 'before' | 'aft
           public.extension_packages, public.extension_active TO zveno_app;
         GRANT SELECT (site_id, owner_id, epoch) ON public.extension_site TO zveno_app;
         GRANT SELECT (media_id) ON public.extension_retained_media TO zveno_app;
-        GRANT SELECT (id), INSERT (plan_id, actor_id, package_key, version, action)
-          ON public.extension_requests TO zveno_app;
+        GRANT SELECT (id), INSERT (plan_id, actor_id, package_key, version, action,
+          site_id, owner_id, owner_epoch, session_id, command) ON public.extension_requests TO zveno_app;
+        GRANT SELECT (request_id, binding, reply) ON public.extension_request_results TO zveno_app;
+        GRANT SELECT (id, stage, generation, target, action, key) ON public.extension_operation_status TO zveno_app;
       `);
     }
   });

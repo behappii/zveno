@@ -19,7 +19,7 @@ export type ReleasePlan = {
   id: string; generation: string; digest: string; expiresAt: Date; request: ReleaseChange;
 };
 type UpdateOptions<P extends Composition> = {
-  db: Database; root: string; actor: UpdateActor;
+  db: Pick<Database, 'transaction' | 'execute'>; root: string; actor: UpdateActor;
   authorize(tx: ReleaseTransaction, actor: UpdateActor): Promise<void>;
   resolve(tx: ReleaseTransaction, request: ReleaseChange): Promise<P>;
   stage(plan: P): Promise<void>;

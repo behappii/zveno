@@ -80,6 +80,10 @@ test('db:reset preserves external dependencies and permits a fresh site migratio
   assert.equal(reset().status, 1);
   assert.deepEqual(await tables(), initial);
   await neighbor.client`DROP VIEW dependent`;
+  await neighbor.client`CREATE VIEW update_status AS SELECT id FROM ${neighbor.client(schema)}.extension_operation_status`;
+  assert.equal(reset().status, 1);
+  assert.deepEqual(await tables(), initial);
+  await neighbor.client`DROP VIEW update_status`;
 
   await client`CREATE TABLE events (id integer) PARTITION BY LIST (id)`;
   await neighbor.client`CREATE TABLE events_local PARTITION OF ${neighbor.client(schema)}.events FOR VALUES IN (42)`;

@@ -377,6 +377,29 @@ A direct rollback requires an unchanged surrounding composition, the same
 publisher, an approved previous ZIP and a compatible migration history.
 Restore incompatible schemas to a separate destination.
 
+### Requests from the application
+
+After migration 0015, `postExtensionCommand` submits an action, extension
+key, generation and, for version selection, the ZIP digest. Applying a
+plan takes its ID and digest, the original generation and explicit consent
+to any new grants. The server resolves the owner from the login session.
+The protocol accepts no shell commands, SQL, paths or publisher keys.
+
+The operator handles up to 128 outstanding requests with
+`processExtensionCommand`. Each expires in two minutes. `readExtensionReply`
+matches a reply to the request and original session. Cleanup keeps up to
+256 replies for 15 minutes. An exact retry from the same fresh
+session returns the existing operation ID even after the reply expires. Use `readExtensionStatus`
+to follow progress. The web role cannot modify replies, generations or
+the operation journal. Migrate the site before enabling the operator.
+Legacy submissions without a session remain inert.
+
+Owner verification relies on the application's login and session service.
+Compromising the web process or its database role invalidates that trust.
+Treat all server code in a release as trusted. Catalog approval and the
+separate SQL and backfill grants remain under operator control. Keep the
+operator's credentials, configuration and keys outside the application.
+
 ### Disabling, removing and retaining data
 
 Installation saves verified files. Enabling separately activates code.

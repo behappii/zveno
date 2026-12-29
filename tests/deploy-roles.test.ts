@@ -233,6 +233,7 @@ test('Empty runs approved release services with the deployed operator connection
         assert.equal(state.stage, 'ready');
         assert.equal((await registry.readActiveRelease()).generation, state.target);
         assert.ok(!existsSync(appMarker));
+        console.log(JSON.stringify({ operationId, ownerId, dir }));
       } finally { await close(); }
     } catch {
       console.error('release fixture: ' + phase);
@@ -243,10 +244,53 @@ test('Empty runs approved release services with the deployed operator connection
     'approved release service', 'release activation'].find(stage => result.stderr?.includes('release fixture: ' + stage));
   assert.equal(result.status, 0, 'Empty operator failed during ' + (phase ?? 'container startup'));
 
+  const { operationId, ownerId, dir } = JSON.parse(result.stdout.trim().split('\n').at(-1)!);
+  const app = [...operator, 'app', 'bun', '--no-env-file', '--no-install', '-e'];
+  const webContext = `
+    import { createDb } from '@zveno/db';
+    import { resolveExtensionActor } from '@zveno/kernel/auth/extension-actor';
+    import { readExtensionStatus, postExtensionCommand, readExtensionReply } from '@zveno/extension-runtime';
+    const { ownerId, operationId, id } = await Bun.stdin.json();
+    const { db, close } = createDb(process.env.DATABASE_URL);
+    const actor = await resolveExtensionActor(db, ownerId, 'test');
+  `;
+  const id = compose([...app, webContext + `
+    try {
+      const current = await readExtensionStatus(db, operationId);
+      if (current?.stage !== 'ready') throw new Error('Public status unavailable');
+      console.log(await postExtensionCommand(db, actor, {
+        kind: 'plan', generation: current.target, request: { key: current.key, action: 'disable' },
+      }));
+    } finally { await close(); }
+  `], JSON.stringify({ ownerId, operationId }));
+  assert.match(id, /^[0-9a-f-]{36}$/);
+  compose([...operator, ...bun, '-e', `
+    import { createDb } from '@zveno/db';
+    import { coreMigrations } from '@zveno/db/core-migrations';
+    import { processExtensionCommand } from './scripts/lib/extension-inbox.ts';
+    const { db, close } = createDb(process.env.DATABASE_URL);
+    try {
+      const { dir } = await Bun.stdin.json();
+      const site = { name: 'Empty', locales: ['ru'], defaultLocale: 'ru', modules: [], coreMigrations };
+      if (!await processExtensionCommand({ db, dir, site, root: '/data/extensions' }, { enabled: true })) {
+        throw new Error('Missing web request');
+      }
+    } finally { await close(); }
+  `], JSON.stringify({ dir }));
+  assert.equal(compose([...app, webContext + `
+    try {
+      const reply = await readExtensionReply(db, actor, id);
+      console.log(reply.status === 'planned' ? reply.plan.request.action : reply.code);
+    } finally { await close(); }
+  `], JSON.stringify({ ownerId, id })), 'disable');
+
   const web = ['exec', '-T', 'postgres', 'psql', '-XAtq', '-v', 'ON_ERROR_STOP=1', '-U', 'zveno_app', '-d', 'zveno'];
   assert.equal(compose(web, 'SELECT title FROM notes_deploy_entries'), 'ready');
   for (const statement of ['SELECT * FROM _zveno_migrations', 'SELECT * FROM extension_operations',
     'SELECT * FROM extension_update_plans', 'SELECT * FROM extension_update_events',
+    'SELECT session_id FROM extension_requests', 'SELECT command FROM extension_requests',
+    'SELECT plan_id FROM extension_request_results', 'DELETE FROM extension_request_results WHERE false',
+    'UPDATE extension_requests SET processed_at = now() WHERE false',
     'UPDATE extension_operations SET stage = \'ready\' WHERE false', 'DELETE FROM extension_active WHERE false']) {
     const denied = run(web, statement);
     assert.notEqual(denied.status, 0, statement);

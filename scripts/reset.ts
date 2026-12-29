@@ -35,6 +35,11 @@ try {
     // Postgres.js interprets dots as separators between parts of a qualified identifier.
     if (tables.some(({ tablename }) => tablename.includes('.'))) throw new Error('Unsupported table name in development schema.');
     const names = tables.map(({ tablename }) => `${schema}.${tablename}`);
+    // The operator owns this projection. Drop it first, without cascading
+    // into any view that another schema has built on it.
+    if (names.includes(`${schema}.extension_request_results`)) {
+      await tx`DROP VIEW IF EXISTS ${tx(`${schema}.extension_operation_status`)} RESTRICT`;
+    }
     // Drop related tables together. Dependencies outside this set must abort the reset.
     if (names.length) await tx`DROP TABLE ${tx(names)} RESTRICT`;
     // Dropping tables also removes their triggers but leaves the functions.
