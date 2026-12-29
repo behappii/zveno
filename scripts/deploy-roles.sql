@@ -13,6 +13,7 @@ SET LOCAL debug_print_rewritten = off;
 SET LOCAL debug_print_plan = off;
 SET LOCAL log_min_error_statement = 'panic';
 SELECT pg_advisory_xact_lock(hashtextextended('zveno:deploy-roles', 0));
+SELECT pg_advisory_xact_lock(hashtextextended('zveno:migrations:public', 0));
 
 \getenv admin_password PGPASSWORD
 \getenv owner_password ZVENO_OWNER_PASSWORD
@@ -72,4 +73,14 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC, zveno_app;
 GRANT USAGE, CREATE ON SCHEMA public TO zveno_owner;
 GRANT CONNECT ON DATABASE zveno TO zveno_app;
 GRANT USAGE ON SCHEMA public TO zveno_app;
+
+-- A dump restored with --no-acl still inherits the restoring owner's
+-- defaults. Remove legacy defaults before import, without installing any
+-- objects in an empty target. The operator reapplies grants after migration.
+ALTER DEFAULT PRIVILEGES FOR ROLE zveno_owner REVOKE ALL ON TABLES FROM PUBLIC, zveno_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE zveno_owner REVOKE ALL ON SEQUENCES FROM PUBLIC, zveno_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE zveno_owner IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC, zveno_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE zveno_owner IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC, zveno_app;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, zveno_app;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, zveno_app;
 COMMIT;

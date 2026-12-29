@@ -1,0 +1,19 @@
+{
+  "name": "@zveno/extension-runtime",
+  "version": "0.1.0",
+  "license": "MPL-2.0",
+  "private": true,
+  "type": "module",
+  "files": ["src"],
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@zveno/db": "workspace:*",
+    "@zveno/extension-kit": "workspace:*",
+    "@zveno/module-kit": "workspace:*",
+    "drizzle-orm": "^0.44.5",
+    "zod": "^4.1.5"
+  }
+}

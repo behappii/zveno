@@ -2,7 +2,7 @@
 
 **English** · [Русский](EXTENSIONS.ru.md)
 
-X1 supports building a server module and verifying its ZIP offline. The
+You can build a server module, verify its ZIP offline and compare versions. The
 server still reads `site.config.ts`. Building a ZIP does not install code,
 run SQL or change a running site. The admin panel continues to use the
 [existing theme format](THEME_AUTHORING.md).
@@ -28,7 +28,7 @@ bun --no-env-file -e '
 ZVENO_EXTENSION_SIGNING_KEY_FILE="$KEY_DIR/sign.pem" bun run cms module build modules/site-users
 ```
 
-The command creates `dist/module-site-users-0.1.0.zip` and prints its SHA-256
+The command creates `dist/module-site-users-0.1.1.zip` and prints its SHA-256
 digest. Verify it with the public key in the same terminal.
 
 ```bash
@@ -37,7 +37,7 @@ bun --no-env-file -e '
   import { createPublicKey } from "node:crypto";
   import { verifyExtensionArchive } from "@zveno/extension-kit";
   const publicKey = createPublicKey(readFileSync(process.env.KEY_DIR + "/verify.pem"));
-  const bytes = readFileSync("dist/module-site-users-0.1.0.zip");
+  const bytes = readFileSync("dist/module-site-users-0.1.1.zip");
   const { manifest, sha256 } = await verifyExtensionArchive(bytes, {
     publishers: new Map([["zveno", { publicKey }]]),
   });
@@ -86,7 +86,6 @@ metadata files are excluded from this inventory.
 Specify `core` and `moduleKit` in `requires` and use separate `admin`
 and `ssr` requirements for those interfaces. Dependency keys have the
 form `kind/name`. Versions support exact SemVer, caret and tilde ranges.
-Version resolution is planned for X2.
 
 Modules and themes require `server/index.js`. For themes, verification also
 checks the name, version and logo references in `theme.json`. Declarative
@@ -100,3 +99,50 @@ links, encryption, comments, extra fields or data descriptors. Default
 limits are 50 MiB compressed, 200 MiB unpacked, 2,000 entries including
 metadata and 1 MiB per manifest. Paths allow up to 512 ASCII characters
 and 16 segments.
+
+## How versions are selected
+
+After migration `core-0007-extension-registry`, set the site's `DATABASE_URL`
+and run `bun run cms extension compare`. It reports the accepted generation
+ID and differences between enabled modules and `site.config.ts` by name
+and version. A `null` generation means that the site has no recorded
+release yet. An accepted empty release has its own ID. The command leaves
+both the database and files unchanged.
+The server performs the same comparison once at startup. When a generation
+exists it logs `release_configuration_match` or `release_configuration_mismatch`.
+After a failed migration, rerun it successfully to restore read access to
+the registry before restarting the app.
+
+`resolveRelease` from `@zveno/extension-kit` takes the current packages,
+explicit changes, verified candidates and host API versions. It keeps
+pinned versions and selects the highest compatible version of each new
+required dependency. Conflicts report the dependency chain. The result
+lists skipped integrations and reasons in `skippedOptional`. Resolution
+needs no network and never imports extension code. If the search exceeds
+4,096 attempts, supply exact versions for the reported chain.
+
+Optional manifest fields include `requires.platforms` (such as
+`["linux-arm64"]`), `publicPrefixes`, `permissions`, `blocks`, `builderBlocks`, `blockAliases`
+and `templates`. These declarations allow early checks of platform support,
+reserved paths, permissions and block names. Themes use the signed
+`theme.json` file. Requested `capabilities` and approved `grants` are separate.
+
+## Release storage
+
+The operator verifies the ZIP and prepares it in `/data/staging`. It moves
+the complete directory to `/data/extensions/<kind>/<name>/<version>/<sha256>/`.
+The directory contains the payload, a normalized manifest and the original
+signed `archive.zip`. The app sees only the finished packages, read-only.
+Reusing a version requires an identical SHA-256 digest. Publisher changes
+need explicit operator approval, including after removal. The source is
+a local identifier without an address or credentials.
+
+Each generation records exact versions, order, sources, grants and enabled
+state. `readActiveRelease()` reads this snapshot with one query.
+`readReleaseDirectory` checks the files. The active pointer and operation
+history change in one transaction. A request using an obsolete generation
+ID fails.
+
+To test the registry, configure two test databases as for Site Users and run
+`bun run test:extensions-db`. See the [deployment guide](DEPLOYMENT.md)
+for database roles.

@@ -9,7 +9,7 @@ import test, { type TestContext } from 'node:test';
 const root = resolve(import.meta.dirname, '..');
 const launcher = join(root, 'scripts/cms.mjs');
 const source = join(root, 'modules/site-users');
-const archive = 'dist/module-site-users-0.1.0.zip';
+const archive = 'dist/module-site-users-0.1.1.zip';
 const cleanEnv = { PATH: process.env.PATH, HOME: process.env.HOME, BUN_INSTALL_CACHE_DIR: process.env.BUN_INSTALL_CACHE_DIR };
 
 async function fixture(t: TestContext) {
@@ -45,7 +45,8 @@ test('the publisher builds a portable, verifiable Site Users ZIP from an indepen
   const { manifest, files, sha256 } = await verifyExtensionArchive(bytes, trust);
   assert.equal(sha256, createHash('sha256').update(bytes).digest('hex'));
   assert.equal(manifest.name, 'site-users');
-  assert.equal(manifest.version, '0.1.0');
+  assert.equal(manifest.version, '0.1.1');
+  assert.deepEqual(manifest.publicPrefixes, ['account', 'site-users-assets']);
   assert.deepEqual(manifest.migrations, [{ id: 'site-users-0000', path: 'migrations/0000_site_users.sql' }]);
   assert.deepEqual([...files.keys()].sort(), [
     'LICENSE', 'THIRD_PARTY_NOTICES', 'assets/auth.css', 'locales/en.json', 'locales/ru.json',

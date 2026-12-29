@@ -3,9 +3,6 @@ x-site: &site
   depends_on:
     postgres:
       condition: service_healthy
-  volumes:
-    - themes:/data/themes
-    - uploads:/data/uploads
 
 x-runtime: &runtime
   NODE_ENV: production
@@ -55,6 +52,10 @@ services:
   operator:
     <<: *site
     profiles: [ops]
+    volumes:
+      - releases:/data
+      - themes:/data/themes
+      - uploads:/data/uploads
     environment:
       <<: *runtime
       DATABASE_URL: postgres://zveno_owner@postgres:5432/zveno
@@ -64,6 +65,16 @@ services:
 
   app:
     <<: *site
+    volumes:
+      - themes:/data/themes
+      - uploads:/data/uploads
+      - type: volume
+        source: releases
+        target: /data/extensions
+        read_only: true
+        volume:
+          nocopy: true
+          subpath: extensions
     environment:
       <<: *runtime
       HOST: 0.0.0.0
@@ -87,5 +98,6 @@ services:
 
 volumes:
   postgres-data:
+  releases:
   themes:
   uploads:

@@ -252,7 +252,7 @@ const cms = createCmsModule({
 Для проверки переносимого формата на примере Site Users укажите путь к
 закрытому ключу издателя Ed25519 в `ZVENO_EXTENSION_SIGNING_KEY_FILE`.
 Выполните `bun run cms module build modules/site-users`. Команда создаст
-`dist/module-site-users-0.1.0.zip` и выведет SHA-256. Состав работающего
+`dist/module-site-users-0.1.1.zip` и выведет SHA-256. Состав работающего
 сайта по-прежнему задаётся в `site.config.ts`.
 
 См. [формат, пример с временным ключом и проверку ZIP](docs/EXTENSIONS.ru.md).

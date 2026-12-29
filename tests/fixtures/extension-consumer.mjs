@@ -13,7 +13,7 @@ for (const name of ['vite', 'svelte', '@zveno/site-users', '@zveno/admin']) {
 const dir = join(import.meta.dirname, 'release');
 const { default: visitors } = await import('./release/server/index.js');
 assert.equal(visitors.name, 'site-users');
-assert.equal(visitors.version, '0.1.0');
+assert.equal(visitors.version, '0.1.1');
 assert.equal(visitors.optionalTemplates, undefined);
 const migration = join(dir, 'migrations/0000_site_users.sql');
 assert.deepEqual(visitors.migrations, [{ id: 'site-users-0000', path: migration }]);
@@ -40,7 +40,7 @@ const { app } = await createApp({
   env: { production: false, publicOrigin: origin, trustProxy: false, requestTokenSecret: 'a'.repeat(64) },
 });
 try {
-  assert.deepEqual((await app.inject('/api/health')).json().modules, ['site-users@0.1.0']);
+  assert.deepEqual((await app.inject('/api/health')).json().modules, ['site-users@0.1.1']);
   for (const [path, title] of [['/account/login', 'Вход'], ['/en/account/register', 'Create an account']]) {
     const page = await app.inject(path);
     assert.equal(page.statusCode, 200);

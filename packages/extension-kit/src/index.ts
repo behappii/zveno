@@ -4,3 +4,6 @@ export {
 export {
   defaultArchiveLimits, verifyExtensionArchive, type ArchiveLimits, type ArchiveTrust, type VerifiedExtensionArchive,
 } from './archive.ts';
+export {
+  packageKey, parseReleasePackage, resolveRelease, type ReleasePackage, type ResolutionInput, type ReleasePlan,
+} from './resolve.ts';

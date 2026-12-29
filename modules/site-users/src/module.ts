@@ -19,7 +19,7 @@ export function createSiteUsers(context: ModuleContext): SiteUsers {
 export function createSiteUsersModule(options: SiteUsersPublicOptions = {}) {
   return defineModule({
     name: 'site-users',
-    version: '0.1.0',
+    version: '0.1.1',
     publicPrefixes: ['account', 'site-users-assets'],
     schema: { siteUsers, siteUserSessions },
     migrations: [{

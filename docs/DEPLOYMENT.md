@@ -148,10 +148,19 @@ On the dedicated Compose cluster, `bootstrap` transfers tables and sequences
 owned by `zveno` in `public` to the new owner. If role names are already
 in use outside this deployment, stop and investigate ownership. Use a
 separate DBA procedure for shared databases. Rerunning the command sets
-both role passwords from the environment. After each migration `operator`
-grants access to existing objects and sets [default privileges](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html)
-for future tables and sequences created by the owner. The web role cannot
+both role passwords from the environment. Run `cms migrate` as `operator`
+after every bootstrap and restore, before starting the application. This
+removes the previous [default privileges](https://www.postgresql.org/docs/17/sql-alterdefaultprivileges.html).
+New tables and sequences receive grants during migration reconciliation.
+The `extension_` prefix is reserved for operator data. The web role can
+read release membership and submit requests. It cannot change trusted
+versions, grants, the active generation or operation history. It cannot
 access migration history, create tables or administer roles.
+
+[Extension packages](EXTENSIONS.md) require Compose support for
+`volume.subpath`. Run `operator` first to initialize the `releases` volume.
+The application mounts only its `extensions` directory, read-only. Keep
+accepted packages with the corresponding database backup.
 
 1. Keep the previous Compose file, image and environment. Stop writes
    and take a consistent backup as shown below using the old role
@@ -340,8 +349,9 @@ should start with `MEDIA_PUBLIC_URL`.
 
 | Location | Contents |
 | --- | --- |
-| `postgres-data` volume | Users, content, settings, theme registry and active theme selection |
+| `postgres-data` volume | Users, content, settings, theme and extension registries, active theme and accepted generation |
 | `themes` volume | Installed themes under `/data/themes/<name>/<version>` |
+| `releases` volume | Installed extension archives and extracted files under `/data/extensions` |
 | S3 bucket | Images, variants and SVG theme logos |
 | `uploads` volume | Test media with `STORAGE=disk` |
 
@@ -352,9 +362,10 @@ Recreating the container preserves installed versions and the active theme.
 
 To move to a clean installation, stop the app and follow the export, check
 and import steps in [Site transfer](SITE_TRANSFER.md). The guide covers the
-operator image and switching storage adapters.
+operator image and switching storage adapters. Export v1 omits extension files.
+Keep a full backup to restore the accepted generation.
 
-Build a separately tagged image before upgrading. Stop the app for the
+Build a separately tagged image before upgrading. Stop the app and pause extension installations for the
 consistent backup and migrations. Use an absolute path to a private backup
 directory outside the repository.
 
@@ -365,10 +376,19 @@ backup_dir=$(mktemp -d "$backup_root/zveno-backup.XXXXXXXX")
 zveno_compose stop app
 zveno_compose exec -T postgres pg_dump -U zveno_owner -d zveno -Fc --no-acl > "$backup_dir/database.dump"
 zveno_compose run --rm --no-deps -T app tar -C /data --exclude=themes/.runtime -cf - themes > "$backup_dir/themes.tar"
+zveno_compose run --rm --no-deps -T operator tar -C /data -cf - extensions > "$backup_dir/extensions.tar"
 ```
 
+Only `extensions` belongs in the archive. Keep `staging` temporary.
+Test recovery in a separate project with an empty `releases` volume and
+the app stopped. Restore the database, themes and media from the same
+backup. Before starting the app, extract the trusted archive with
+`zveno_compose run --rm --no-deps -T operator tar -C /data -xf - < "$backup_dir/extensions.tar"`.
+Check the generation with `zveno_compose run --rm operator bun run cms extension compare`
+and verify that each accepted version has a matching hash directory in the volume.
+
 Back up S3 objects or archive the `uploads` volume the same way for disk
-storage. Keep the dump, themes, media backup, image version and deployment
+storage. Keep the dump, themes, extensions, media backup, image version and deployment
 settings together in secure storage. Test restoration in a separate Compose
 project. Set `ZVENO_IMAGE` to the new tag, run
 `zveno_compose run --rm operator bun run cms migrate` followed by

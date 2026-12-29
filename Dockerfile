@@ -40,6 +40,8 @@ COPY --from=production-deps /app/node_modules/ ./node_modules/
 COPY package.json bun.lock *.config.ts site.locales.ts ./
 COPY LICENSE TRADEMARKS.md TRADEMARKS.ru.md THIRD_PARTY_NOTICES ./
 COPY --from=production-deps /app/packages/db/ ./packages/db/
+COPY --from=production-deps /app/packages/extension-kit/ ./packages/extension-kit/
+COPY --from=production-deps /app/packages/extension-runtime/ ./packages/extension-runtime/
 COPY --from=production-deps /app/packages/block-kit/ ./packages/block-kit/
 COPY --from=production-deps /app/packages/kernel/ ./packages/kernel/
 COPY --from=production-deps /app/packages/module-kit/ ./packages/module-kit/
@@ -58,7 +60,7 @@ COPY --from=build /app/dist/islands/ ./dist/islands/
 COPY --from=build /app/builtin/ ./builtin/
 
 RUN rmdir --ignore-fail-on-non-empty modules examples/real-estate examples \
-    && mkdir -p /data/themes /data/uploads && chown bun:bun /data/themes /data/uploads
+    && install -d -o bun -g bun /data/themes /data/uploads /data/extensions /data/staging
 USER bun
 EXPOSE 3000
 ENTRYPOINT []
@@ -77,7 +79,7 @@ COPY --from=runtime /usr/local/bin/bun /usr/local/bin/bun
 COPY --from=runtime /app/ /app/
 RUN groupadd --gid 1000 bun \
     && useradd --uid 1000 --gid bun --create-home bun \
-    && install -d -o bun -g bun /data/themes /data/uploads
+    && install -d -o bun -g bun /data/themes /data/uploads /data/extensions /data/staging
 USER bun
 ENTRYPOINT []
 CMD ["bun", "scripts/cms.mjs"]

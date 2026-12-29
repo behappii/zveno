@@ -23,27 +23,56 @@ export function siteMigrationPlan(config: SiteConfig) {
   return { migrations, backfills };
 }
 
-async function deployGrants(db: MigrationDatabase) {
-  // Keep an empty import target free of default ACLs until after restoration.
-  // Reconcile restored and newly created objects while still holding the migration lock.
-  if (process.env.ZVENO_DEPLOY_GRANTS === '1') {
-    await db.transaction(async (tx) => {
-      await tx.execute(sql`
-        DO $$ BEGIN
-          IF current_user <> 'zveno_owner' OR current_database() <> 'zveno'
-            OR current_schema() IS DISTINCT FROM 'public' THEN
-            RAISE EXCEPTION 'Deployment grants require zveno_owner on zveno.public';
+// Upgrades can go directly through migrate without running bootstrap again.
+// Remove old grants before the first CREATE, including on a failed upgrade.
+// Repeat after restore/migration under the same schema lock. Only ordinary
+// owner tables and sequences get automatic grants, never updatable views.
+async function deployGrants(db: MigrationDatabase, phase: 'before' | 'after') {
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`
+      DO $$ BEGIN
+        IF current_user <> 'zveno_owner' OR current_database() <> 'zveno'
+          OR current_schema() IS DISTINCT FROM 'public' THEN
+          RAISE EXCEPTION 'Deployment grants require zveno_owner on zveno.public';
+        END IF;
+      END $$;
+      SET LOCAL search_path = pg_catalog;
+      ALTER DEFAULT PRIVILEGES REVOKE ALL ON TABLES FROM PUBLIC, zveno_app;
+      ALTER DEFAULT PRIVILEGES REVOKE ALL ON SEQUENCES FROM PUBLIC, zveno_app;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM PUBLIC, zveno_app;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM PUBLIC, zveno_app;
+      REVOKE ALL ON ALL TABLES IN SCHEMA public FROM PUBLIC, zveno_app;
+      REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC, zveno_app;
+      DO $$
+      DECLARE relation record;
+      BEGIN
+        FOR relation IN
+          SELECT relname, relkind, relowner FROM pg_class
+          WHERE relnamespace = 'public'::regnamespace AND relkind IN ('r', 'p', 'S')
+        LOOP
+          IF starts_with(relation.relname, 'extension_') OR relation.relname = '_zveno_migrations' THEN
+            IF relation.relowner <> 'zveno_owner'::regrole THEN
+              RAISE EXCEPTION 'Unexpected owner of public.%', relation.relname;
+            END IF;
+          ELSIF relation.relowner = 'zveno_owner'::regrole THEN
+            IF relation.relkind = 'S' THEN
+              EXECUTE format('GRANT USAGE ON SEQUENCE public.%I TO zveno_app', relation.relname);
+            ELSE
+              EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO zveno_app', relation.relname);
+            END IF;
           END IF;
-        END $$;
-        GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO zveno_app;
-        REVOKE ALL ON TABLE public._zveno_migrations FROM zveno_app;
-        GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO zveno_app;
-        ALTER DEFAULT PRIVILEGES IN SCHEMA public
-          GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO zveno_app;
-        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON SEQUENCES TO zveno_app;
+        END LOOP;
+      END $$;
+    `);
+    if (phase === 'after') {
+      await tx.execute(sql`
+        GRANT SELECT ON public.extension_versions, public.extension_generations,
+          public.extension_packages, public.extension_active TO zveno_app;
+        GRANT SELECT (id), INSERT (plan_id, actor_id, package_key, version, action)
+          ON public.extension_requests TO zveno_app;
       `);
-    });
-  }
+    }
+  });
 }
 
 export async function migrateSite(args: readonly string[] = []) {
@@ -52,8 +81,11 @@ export async function migrateSite(args: readonly string[] = []) {
   }
   const { siteConfig } = await import('../site.config.ts');
   const { migrations, backfills } = siteMigrationPlan(siteConfig);
+  const deployment = process.env.ZVENO_DEPLOY_GRANTS === '1';
   await runMigrations(migrations, readRuntimeEnv().databaseUrl, {
-    backfills, forceBackfill: args[1], after: deployGrants,
+    backfills, forceBackfill: args[1],
+    before: deployment ? db => deployGrants(db, 'before') : undefined,
+    after: deployment ? db => deployGrants(db, 'after') : undefined,
   });
   console.log(`Applied migrations for ${siteConfig.name}.`);
 }

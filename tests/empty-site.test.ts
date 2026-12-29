@@ -176,7 +176,11 @@ test('a fresh Empty site installs, builds, migrates, seeds and serves the core A
   assert.deepEqual(migrations.map(({ id }) => id), coreMigrations.map(({ id }) => id).sort());
   runSiteStep(target, ['run', 'db:seed'], env);
 
-  const server = spawn(process.execPath, ['--no-env-file', 'scripts/server.ts'], { cwd: target, env, stdio: 'ignore' });
+  const [accepted] = await client`INSERT INTO extension_generations DEFAULT VALUES RETURNING id`;
+  await client`INSERT INTO extension_active (generation_id) VALUES (${accepted.id})`;
+  const server = spawn(process.execPath, ['--no-env-file', 'scripts/server.ts'], { cwd: target, env, stdio: ['ignore', 'pipe', 'ignore'] });
+  let logs = '';
+  server.stdout.on('data', chunk => { logs += chunk; });
   const exited = new Promise<number | null>((resolve) => {
     server.once('error', () => resolve(null));
     server.once('close', resolve);
@@ -195,6 +199,8 @@ test('a fresh Empty site installs, builds, migrates, seeds and serves the core A
     assert.ok(health, 'Empty server did not accept HTTP requests');
     assert.equal(health.status, 200);
     assert.deepEqual((await health.json()).modules, []);
+    assert.match(logs, /"event":"release_configuration_match"/);
+    await client`ALTER TABLE extension_active RENAME TO inaccessible_after_startup`;
     assert.equal((await request('/api/ready')).status, 200);
     await client`ALTER TABLE settings RENAME TO unavailable_settings`;
     try {
@@ -265,6 +271,7 @@ test('a fresh Empty site installs, builds, migrates, seeds and serves the core A
     const updated = await request(path, { headers });
     assert.equal(updated.status, 200);
     assert.deepEqual((await updated.json()).values, edited);
+    assert.equal(logs.split('"event":"release_configuration_match"').length, 2);
   } finally {
     server.kill('SIGTERM');
     const force = setTimeout(() => server.kill('SIGKILL'), 3_000);

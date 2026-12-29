@@ -19,11 +19,12 @@ export type MigrationBackfill = {
   allowForce?: boolean;
 };
 
-type AfterMigrations = (db: MigrationDatabase) => Promise<void>;
+type MigrationHook = (db: MigrationDatabase) => Promise<void>;
 type MigrationOptions = {
   backfills: readonly MigrationBackfill[];
   forceBackfill?: string;
-  after?: AfterMigrations;
+  before?: MigrationHook;
+  after?: MigrationHook;
 };
 
 const versionSuffix = /-v([1-9]\d*)$/;
@@ -68,7 +69,7 @@ function assertBackfillVersions(appliedIds: ReadonlySet<string>, versions: Reado
 export async function runMigrations(
   migrations: readonly Migration[],
   url = process.env.DATABASE_URL ?? 'postgres://zveno@127.0.0.1:5432/zveno',
-  options: MigrationOptions | AfterMigrations = { backfills: [] },
+  options: MigrationOptions | MigrationHook = { backfills: [] },
 ) {
   const config = typeof options === 'function' ? { backfills: [], after: options } : options;
   const { steps, versions } = planBackfills(migrations, config);
@@ -120,6 +121,8 @@ export async function runMigrations(
     `;
     if (locked.length === 0) throw new Error('No target schema in the PostgreSQL search path.');
 
+    // Deployment removes old default grants before creating even the journal.
+    await config.before?.({ transaction });
     const applied = await transaction(async (tx) => {
       await tx.execute(sql`
         CREATE TABLE IF NOT EXISTS _zveno_migrations (

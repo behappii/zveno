@@ -4,6 +4,7 @@ const usage = [
   'Usage:',
   '  cms create-site <path> [--profile empty]',
   '  cms module build <directory>',
+  '  cms extension compare',
   '  cms migrate [--force-backfill <id>]',
   '  cms maintenance <module> <command> [args...]',
   '  cms theme build [<theme-dir>] [--install]',
@@ -23,6 +24,18 @@ try {
   } else if (command === 'module' && args.length === 2 && args[0] === 'build' && args[1] && !args[1].startsWith('-')) {
     const { buildExtension } = await import('./build-extension.ts');
     await buildExtension(args[1]);
+  } else if (command === 'extension' && args.length === 1 && args[0] === 'compare') {
+    if (!process.env.DATABASE_URL) throw new Error('Specify DATABASE_URL to compare the accepted release.');
+    const { createDb } = await import('@zveno/db');
+    const { createReleaseRegistry, compareModules } = await import('@zveno/extension-runtime');
+    const { siteConfig } = await import('../site.config.ts');
+    const connection = createDb(process.env.DATABASE_URL);
+    try {
+      const release = await createReleaseRegistry(connection.db).readActiveRelease();
+      console.log(JSON.stringify({ generation: release.generation, differences: compareModules(release, siteConfig.modules) }, null, 2));
+    } finally {
+      await connection.close();
+    }
   } else if (command === 'migrate') {
     const { migrateSite } = await import('./migrate.ts');
     await migrateSite(args);

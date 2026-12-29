@@ -3,11 +3,13 @@ import {
   bigserial,
   boolean,
   check,
+  foreignKey,
   unique,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   serial,
   text,
   timestamp,
@@ -88,7 +90,95 @@ export const requestRateLimits = pgTable('request_rate_limits', {
   check('request_rate_limits_hits_check', sql`${table.hits} > 0`),
 ]);
 
+export const extensionPublishers = pgTable('extension_publishers', {
+  packageKey: text('package_key').primaryKey(),
+  publisher: text('publisher').notNull(),
+}, (table) => [
+  check('extension_publishers_package_key_check', sql`${table.packageKey} ~ '^(module|plugin|theme)/[a-z][a-z0-9-]{0,63}$'`),
+  check('extension_publishers_publisher_check', sql`${table.publisher} ~ '^[a-z][a-z0-9-]{0,63}$'`),
+]);
+
+export const extensionVersions = pgTable('extension_versions', {
+  packageKey: text('package_key').notNull(),
+  version: text('version').notNull(),
+  publisher: text('publisher').notNull(),
+  sha256: text('sha256').notNull(),
+  manifest: jsonb('manifest').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.packageKey, table.version] }),
+  check('extension_versions_package_key_check', sql`${table.packageKey} ~ '^(module|plugin|theme)/[a-z][a-z0-9-]{0,63}$'`),
+  check('extension_versions_publisher_check', sql`${table.publisher} ~ '^[a-z][a-z0-9-]{0,63}$'`),
+  check('extension_versions_sha256_check', sql`${table.sha256} ~ '^[a-f0-9]{64}$'`),
+  check('extension_versions_manifest_check', sql`jsonb_typeof(${table.manifest}) = 'object'`),
+]);
+
+export const extensionGenerations = pgTable('extension_generations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const extensionPackages = pgTable('extension_packages', {
+  generationId: uuid('generation_id').notNull().references(() => extensionGenerations.id),
+  packageKey: text('package_key').notNull(),
+  version: text('version').notNull(),
+  source: text('source').notNull(),
+  enabled: boolean('enabled').notNull(),
+  grants: jsonb('grants').$type<readonly string[]>().notNull(),
+  position: integer('position').notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.generationId, table.packageKey] }),
+  unique().on(table.generationId, table.position),
+  foreignKey({
+    columns: [table.packageKey, table.version],
+    foreignColumns: [extensionVersions.packageKey, extensionVersions.version],
+  }),
+  check('extension_packages_grants_check', sql`jsonb_typeof(${table.grants}) = 'array'`),
+  check('extension_packages_position_check', sql`${table.position} >= 0`),
+]);
+
+export const extensionActive = pgTable('extension_active', {
+  singleton: boolean('singleton').default(true).primaryKey(),
+  generationId: uuid('generation_id').notNull().references(() => extensionGenerations.id),
+}, (table) => [
+  check('extension_active_singleton_check', sql`${table.singleton}`),
+]);
+
+export const extensionOperations = pgTable('extension_operations', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  stage: text('stage').notNull(),
+  actorId: text('actor_id').notNull(),
+  previousGeneration: uuid('previous_generation').references(() => extensionGenerations.id),
+  targetGeneration: uuid('target_generation').references(() => extensionGenerations.id),
+  planDigest: text('plan_digest').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  backupRef: text('backup_ref'),
+  result: jsonb('result'),
+}, (table) => [
+  check('extension_operations_plan_digest_check', sql`${table.planDigest} ~ '^[a-f0-9]{64}$'`),
+]);
+
+export const extensionRequests = pgTable('extension_requests', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  planId: uuid('plan_id').notNull(),
+  actorId: text('actor_id').notNull(),
+  packageKey: text('package_key').notNull(),
+  version: text('version').notNull(),
+  action: text('action').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+}, (table) => [
+  check('extension_requests_package_key_check', sql`${table.packageKey} ~ '^(module|plugin|theme)/[a-z][a-z0-9-]{0,63}$'`),
+  check('extension_requests_action_check', sql`${table.action} IN ('install', 'update', 'enable', 'disable', 'remove', 'purge', 'rollback')`),
+]);
+
 export const schema = {
+  extensionPublishers,
+  extensionVersions,
+  extensionGenerations,
+  extensionPackages,
+  extensionActive,
+  extensionOperations,
+  extensionRequests,
   requestRateLimits,
   themes,
   users,

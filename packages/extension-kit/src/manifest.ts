@@ -1,17 +1,22 @@
 import { z } from 'zod';
 
 const kind = z.enum(['module', 'plugin', 'theme']);
-const name = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
+export const name = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 const number = /(?:0|[1-9]\d*)/.source;
 const prerelease = /(?:0|[1-9]\d*|\d*[A-Za-z-][A-Za-z0-9-]*)/.source;
 const semver = `${number}\\.${number}\\.${number}(?:-${prerelease}(?:\\.${prerelease})*)?(?:\\+[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*)?`;
-const version = z.string().max(255).regex(new RegExp(`^${semver}$`));
+export const version = z.string().max(255).regex(new RegExp(`^${semver}$`));
 const range = z.string().max(256).regex(new RegExp(`^[~^]?${semver}$`));
-const dependencyKey = z.templateLiteral([kind, '/', name]);
+export const dependencyKey = z.templateLiteral([kind, '/', name]);
 // z.record silently skips an own "__proto__" property in parsed JSON.
-const dependencies = z.unknown().refine(value =>
+const recordInput = z.unknown().refine(value =>
   value === null || typeof value !== 'object' || !Object.hasOwn(value, '__proto__'),
-).pipe(z.record(dependencyKey, range));
+);
+const dependencies = recordInput.pipe(z.record(dependencyKey, range));
+const permission = z.string().regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$/);
+const localName = z.string().regex(/^[a-z][a-z0-9-]*$/);
+const platforms = z.array(z.string().regex(/^[a-z0-9_]+-[a-z0-9_]+$/)).min(1)
+  .refine(items => new Set(items).size === items.length, 'Повтор платформы');
 
 const locale = /^[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/;
 const sql = /^migrations\/(\d{4})_[a-z0-9]+(?:_[a-z0-9]+)*\.sql$/;
@@ -41,9 +46,17 @@ export function assertPayloadPath(path: string): void {
 
 const descriptor = z.strictObject({
   formatVersion: z.literal(1), kind, name, version, publisher: name,
-  requires: z.strictObject({ core: range, moduleKit: range, admin: range.optional(), ssr: range.optional() }),
+  requires: z.strictObject({
+    core: range, moduleKit: range, admin: range.optional(), ssr: range.optional(), platforms: platforms.optional(),
+  }),
   dependencies, optionalDependencies: dependencies,
-  capabilities: z.array(z.string().regex(/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)*$/)),
+  capabilities: z.array(permission),
+  publicPrefixes: z.array(localName).optional(),
+  blocks: z.array(localName).optional(),
+  builderBlocks: z.array(localName).optional(),
+  blockAliases: recordInput.pipe(z.record(localName, localName)).optional(),
+  permissions: z.array(permission).optional(),
+  templates: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/)).optional(),
   locales: z.array(z.string().regex(locale).refine(code => isPayloadPath(`locales/${code}.json`))),
   entrypoints,
   migrations: z.array(z.strictObject({
@@ -54,8 +67,19 @@ const descriptor = z.strictObject({
   if (data.kind !== 'plugin' && !data.entrypoints.server) issue('entrypoints', 'Требуется server/index.js');
   if (data.entrypoints.admin && !data.requires.admin) issue('requires', 'Требуется версия admin');
   if ((data.kind === 'theme' || data.entrypoints.ssr) && !data.requires.ssr) issue('requires', 'Требуется версия ssr');
-  for (const key of ['locales', 'capabilities'] as const) {
-    if (new Set(data[key].map(item => item.toLowerCase())).size !== data[key].length) issue(key, 'Повтор значения');
+  for (const key of ['locales', 'capabilities', 'publicPrefixes', 'blocks', 'builderBlocks', 'permissions', 'templates'] as const) {
+    const items = data[key] ?? [];
+    if (new Set(items.map(item => item.toLowerCase())).size !== items.length) issue(key, 'Повтор значения');
+  }
+  if (data.kind !== 'module' && (data.blocks || data.builderBlocks || data.blockAliases || data.templates)) {
+    issue('kind', 'Шаблоны и блоки объявляет модуль');
+  }
+  const blocks = new Set(data.blocks);
+  for (const local of data.builderBlocks ?? []) {
+    if (!blocks.has(local)) issue('builderBlocks', `Неизвестный блок ${local}`);
+  }
+  for (const [alias, local] of Object.entries(data.blockAliases ?? {})) {
+    if (!blocks.has(local)) issue('blockAliases', `Неизвестный блок ${alias} -> ${local}`);
   }
   const self = `${data.kind}/${data.name}`;
   if (Object.hasOwn(data.dependencies, self) || Object.hasOwn(data.optionalDependencies, self)) {
@@ -76,7 +100,7 @@ const descriptor = z.strictObject({
   }
 });
 
-const manifest = descriptor.safeExtend({
+export const manifest = descriptor.safeExtend({
   files: z.array(z.strictObject({
     path: z.string().refine(isPayloadPath, { abort: true, message: 'Недопустимый путь файла расширения' }),
     size: z.number().int().nonnegative(),

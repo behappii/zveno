@@ -1,3 +1,5 @@
+import { createDb } from '@zveno/db';
+import { compareModules, createReleaseRegistry } from '@zveno/extension-runtime';
 import { createApp } from '@zveno/kernel';
 import { readRuntimeEnv } from '@zveno/kernel/env';
 import { startupThemes } from '@zveno/kernel/themes/bootstrap';
@@ -10,17 +12,26 @@ const devLauncher = process.env.NODE_ENV === 'development' && process.connected;
 
 async function start() {
   const runtimeEnv = readRuntimeEnv();
+  failureEvent = 'server_registry_failed';
+  const database = createDb(runtimeEnv.databaseUrl);
+  const release = await createReleaseRegistry(database.db).readActiveRelease();
+  const differences = compareModules(release, siteConfig.modules);
   failureEvent = 'server_theme_bootstrap_failed';
   const themes = needsTheme(siteConfig)
     ? await startupThemes(runtimeEnv, process.env.NODE_ENV === 'development' && process.argv[2] === '--dev-default')
     : undefined;
   failureEvent = 'server_initialization_failed';
   const { app } = await createApp(siteConfig, {
+    database,
     themes,
     env: runtimeEnv,
     storageEnv: runtimeEnv.storage,
     mediaMaxBytes: runtimeEnv.mediaMaxBytes,
   });
+  if (release.generation !== null) {
+    if (differences.length) app.log.warn(logFields('release_configuration_mismatch'));
+    else app.log.info(logFields('release_configuration_match'));
+  }
 
   async function shutdown() {
     app.log.info(logFields('server_stopping'));

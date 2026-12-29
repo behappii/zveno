@@ -69,7 +69,11 @@ test('Empty runs without modules and regains readiness after a PostgreSQL restar
   compose(['up', '-d', '--wait', 'postgres']);
   compose(['run', '--rm', '-T', 'bootstrap']);
   compose(['run', '--rm', '-T', 'operator', 'bun', 'run', 'cms', 'migrate']);
+  compose(['run', '--rm', '-T', 'operator', 'sh', '-ec',
+    'echo installed > /data/extensions/marker && echo pending > /data/staging/marker']);
   compose(['up', '-d', '--wait', '--wait-timeout', '45', 'app']);
+  compose(['exec', '-T', 'app', 'sh', '-ec',
+    'test "$(cat /data/extensions/marker)" = installed && test ! -e /data/staging/marker && ! (echo changed > /data/extensions/marker)']);
   compose(['exec', '-T', 'app', 'sh', '-ec',
     'test ! -e modules && test ! -e packages/theme-default && test ! -e builtin/default && test ! -e cms.config.ts']);
   const origin = 'http://' + compose(['port', 'app', '3000']);
@@ -124,6 +128,20 @@ for (const legacy of [false, true]) {
     }
     compose(bootstrap);
     if (!legacy) assert.equal(query('zveno_owner', 'SELECT count(*) FROM pg_default_acl'), '0');
+    // Older operators granted DML to future objects. Upgrading must also work
+    // directly via migrate, without running bootstrap or reaching the last step.
+    if (legacy) {
+      query('zveno_owner', `
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO zveno_app;
+        ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON SEQUENCES TO zveno_app;
+        CREATE TABLE entries (id int);
+      `);
+      assert.notEqual(run(migrate).status, 0);
+      assert.equal(query('zveno_owner', `
+        SELECT has_table_privilege('zveno_app', '_zveno_migrations', 'INSERT')
+            OR has_table_privilege('zveno_app', 'extension_active', 'UPDATE')`), 'f');
+      query('zveno_owner', 'DROP TABLE entries');
+    }
     compose(migrate);
     compose(migrate);
     if (legacy) {
@@ -131,12 +149,60 @@ for (const legacy of [false, true]) {
       query('zveno_owner', 'ALTER TABLE previous ADD COLUMN migrated boolean DEFAULT true');
       assert.equal(query('zveno_app', 'INSERT INTO previous DEFAULT VALUES RETURNING id'), '2');
     }
-    query('zveno_owner', 'CREATE TABLE next_module (id serial PRIMARY KEY)');
+    if (!legacy) {
+      // Re-create the installed objects with the same restore flags as import.
+      compose(['exec', '-T', 'postgres', 'sh', '-ec', `
+        pg_dump -U zveno_owner -d zveno -Fc --no-owner --no-acl -f /tmp/zveno.dump
+        pg_restore -U zveno_owner -d zveno --clean --if-exists --no-owner --no-acl --single-transaction --exit-on-error /tmp/zveno.dump
+      `]);
+      compose(migrate);
+    }
+    query('zveno_owner', `
+      CREATE TABLE next_module (id serial PRIMARY KEY);
+      CREATE TABLE extension_future (id serial PRIMARY KEY);
+    `);
+    const elevated = () => query('zveno_owner', `
+      SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace
+        AND (starts_with(relname, 'extension_') OR relname = '_zveno_migrations')
+        AND relkind IN ('r', 'p') AND (
+          has_table_privilege('zveno_app', oid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          OR has_any_column_privilege('zveno_app', oid, 'UPDATE,REFERENCES')
+          OR (relname <> 'extension_requests' AND has_any_column_privilege('zveno_app', oid, 'INSERT'))
+        ) ORDER BY relname`);
+    assert.equal(elevated(), '');
+    assert.notEqual(run(sql('zveno_app'), 'INSERT INTO next_module DEFAULT VALUES').status, 0);
+    // Repair a prior ACL on a restored table, including PUBLIC and column grants.
+    query('zveno_owner', `
+      GRANT INSERT (id), UPDATE (id) ON extension_future TO PUBLIC;
+      GRANT ALL ON extension_publishers, extension_operations, _zveno_migrations TO zveno_app;
+      ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO zveno_app;
+    `);
+    assert.ok(elevated().includes('extension_future'));
+    compose(bootstrap);
+    assert.equal(elevated(), '');
+    query('zveno_owner', 'CREATE TABLE extension_after_bootstrap (id int)');
+    assert.equal(elevated(), '');
+    query('zveno_owner', 'GRANT ALL ON extension_versions, extension_active, extension_requests TO PUBLIC, zveno_app');
+    compose(migrate);
+    compose(migrate);
+    assert.equal(elevated(), '');
     assert.equal(query('zveno_app', 'INSERT INTO next_module DEFAULT VALUES RETURNING id'), '1');
+    query('zveno_app', 'SELECT * FROM extension_versions, extension_packages, extension_generations, extension_active LIMIT 0');
+    const request = `INSERT INTO extension_requests (plan_id, actor_id, package_key, version, action)
+      VALUES (gen_random_uuid(), '5', 'module/cms', '1.0.0', 'install') RETURNING id`;
+    const requestId = query('zveno_app', request);
+    assert.equal(query('zveno_owner', 'SELECT id FROM extension_requests'), requestId);
     for (const statement of [
       'CREATE TABLE accidental (id int)', 'CREATE TEMP TABLE accidental (id int)', 'CREATE SCHEMA accidental',
       'ALTER TABLE users ADD COLUMN accidental int', 'CREATE ROLE accidental', 'SET ROLE zveno_owner',
       'SET ROLE zveno', 'DELETE FROM _zveno_migrations', 'TRUNCATE users CASCADE',
+      'SELECT * FROM _zveno_migrations', 'SELECT * FROM extension_operations', 'SELECT * FROM extension_publishers',
+      'SELECT actor_id FROM extension_requests', 'INSERT INTO extension_requests (id) VALUES (gen_random_uuid())',
+      'INSERT INTO extension_requests (created_at) VALUES (now())', 'DELETE FROM extension_requests',
+      'UPDATE extension_requests SET action = \'approve\'', 'INSERT INTO extension_operations DEFAULT VALUES',
+      'UPDATE extension_packages SET grants = \'[]\'', 'DELETE FROM extension_versions',
+      'UPDATE extension_active SET generation_id = gen_random_uuid()', 'DELETE FROM extension_after_bootstrap',
+      "SELECT nextval('extension_future_id_seq')",
     ]) {
       const result = run(sql('zveno_app'), statement);
       assert.notEqual(result.status, 0, statement);

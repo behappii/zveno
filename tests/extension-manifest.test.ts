@@ -157,3 +157,24 @@ test('validates sizes and lowercase SHA-256 digests without accepting additional
     assert.throws(() => parseExtensionManifest({ ...manifest, files: [...files, extra] }), /files/);
   }
 });
+
+test('checks signed host and module contracts before comparing packages', () => {
+  const fields = {
+    requires: { ...requires, platforms: ['linux-arm64', 'darwin-x64'] },
+    publicPrefixes: ['account', 'site-users-assets'], templates: ['page', '404'], permissions: ['entries.edit'],
+    blocks: ['image'], builderBlocks: ['image'], blockAliases: { hero: 'image' },
+  };
+  const source = { ...descriptor, ...fields };
+  assert.deepEqual(parseExtensionDescriptor(source), source);
+  assert.deepEqual(parseExtensionManifest({ ...source, files }), { ...source, files });
+  for (const patch of [
+    { requires: { ...requires, platforms: [] } }, { requires: { ...requires, platforms: ['linux/../../x64'] } },
+    { requires: { ...requires, platforms: ['linux-x64', 'linux-x64'] } },
+    { publicPrefixes: ['products', 'products'] }, { publicPrefixes: ['products/:slug'] },
+    { blocks: ['image', 'image'] }, { blocks: ['other/image'] }, { blockAliases: { hero: 'absent' } },
+    { builderBlocks: ['other'] }, { builderBlocks: ['image', 'image'] }, { builderBlocks: ['news/image'] },
+    { blockAliases: { ['__proto__']: 'image' } }, { blockAliases: { 'bad/alias': 'image' } },
+    { templates: ['cms/page'] }, { templates: ['404', '404'] }, { permissions: ['*'] },
+    { permissions: ['entries.edit', 'entries.edit'] },
+  ]) assert.throws(() => parseExtensionDescriptor({ ...source, ...patch }), JSON.stringify(patch));
+});

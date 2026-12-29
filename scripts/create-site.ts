@@ -18,7 +18,7 @@ const templateDocs = ['DEPLOYMENT', 'DESIGN', 'EXTENSIONS', 'SITE_TRANSFER', 'TH
   .flatMap(name => [name + '.md', name + '.ru.md'])
   .concat('page-builder.ru.md', 'page-builder-acceptance.ru.md');
 const generatedDirectories = new Set(['coverage', 'dist', 'node_modules', 'playwright-report', 'test-results']);
-const corePackages = ['admin', 'block-kit', 'db', 'extension-kit', 'kernel', 'module-kit', 'theme-kit'];
+const corePackages = ['admin', 'block-kit', 'db', 'extension-kit', 'extension-runtime', 'kernel', 'module-kit', 'theme-kit'];
 const emptyDirectories = ['design', 'scripts', 'types'];
 
 async function prepareEmptyWorkspace(staged: string) {
@@ -171,7 +171,7 @@ export async function createSite(path: string, profile?: 'empty') {
       if (empty && file.startsWith('DEPLOYMENT.')) {
         // The CMS README sections and the theme authoring guide belong to the full template.
         const guide = await readFile(destination, 'utf8');
-        await writeFile(destination, guide.replace(/\[([^\]]+)\]\((?:THEME_AUTHORING|\.\.\/README)[^)]*\)/g, '$1'));
+        await writeFile(destination, guide.replace(/\[([^\]]+)\]\((?:THEME_AUTHORING|EXTENSIONS|\.\.\/README)[^)]*\)/g, '$1'));
       }
     }
     for (const dir of ['themes', 'uploads']) {
