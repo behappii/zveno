@@ -30,7 +30,7 @@ export function releaseHost(site: SiteConfig, permissions: readonly string[]): R
   };
 }
 
-function checkApproval(pkg: ReleasePackage) {
+export function checkReleaseApproval(pkg: ReleasePackage) {
   const { kind, entrypoints, capabilities } = pkg.manifest;
   if (kind === 'plugin') throw new Error('Plugins need an isolated runtime');
   if (capabilities.some(cap => !pkg.grants.includes(cap))) throw new Error('Missing grants for ' + packageKey(pkg));
@@ -109,7 +109,7 @@ export async function loadRelease(
   // Verify every active artifact before the first import, including the last dependency.
   for (const item of current) {
     if (!item.enabled) continue;
-    checkApproval(item);
+    checkReleaseApproval(item);
     // The ESM loader canonicalizes the path (e.g. /var -> /private/var on macOS).
     // Check the original volume first, then compare SQL paths in that same form.
     const dir = await realpath(await readReleaseDirectory(root, item));

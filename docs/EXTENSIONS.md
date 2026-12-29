@@ -255,3 +255,106 @@ Registry mode disallows that setting.
 In Compose, use the `operator` service after
 [preparing database roles](DEPLOYMENT.md). For example, run
 `zveno_compose run --rm operator bun run cms extension owner show`.
+
+## Adopting an existing site
+
+Rehearse on a copy first. Keep the original sources, image, environment
+and a [v1 backup](SITE_TRANSFER.md). Stop writes and background workers.
+Run migrations from the current source checkout with the original module
+selection. Check the owner with `extension owner show`. Adoption preserves
+ownership. If the site has no owner, assign an existing administrator
+separately. Installing code in the panel requires this assignment.
+
+Use the operator's `DATABASE_URL` and the original source build. Set the
+actual theme directory, media storage and, when applicable, `THEME_PIN=builtin`
+and `BUILTIN_THEME_DIR`. Compose passes `THEME_PIN` to both services.
+Applying requires PostgreSQL 17 with `public` as its current schema and
+`pg_dump` 17. With Docker, use the original build's `transfer` target with
+the site volumes, a read-only catalog mount and a separate protected
+backup directory.
+
+```sh
+bun run cms extension adopt --inspect
+bun run cms extension adopt --check /catalog
+bun run cms extension adopt --apply /catalog --confirm <digest> --backup /backups/before-registry
+```
+
+1. Compare `siteId` and `sourceHash` from the first command with a reviewed
+   installation and build. The fingerprint covers the v1 build configuration,
+   module sources, migrations, theme files and pin. The report hashes state
+   without printing setting values. The first two commands make no database
+   changes. Review local edits, extra migrations and old ZIPs separately.
+   A customized CMS needs a release supporting the same types, forms and rules.
+   Check external imports and environment flags separately. Contact form
+   options, for example, might depend on the environment and be absent
+   from `transferConfig`. The hash covers declared build files, sources
+   under `modules/<name>` and exported configuration. Check actual behavior
+   on a copy.
+2. Place the operator-approved files in `/catalog`. Only the operator may
+   write this directory. Verify the source build and the new artifacts
+   independently. Never automatically approve hashes from an unverified site.
+3. Review the packages, versions, publishers, grants and active theme in
+   `--check`. Supply the returned `digest`. Use a new backup destination
+   outside the extension volume, uploads and themes. Applying creates and
+   verifies the backup, stages packages and accepts the initial generation.
+   The original SQL IDs stay in the journal. Repeating the same confirmation
+   with unchanged inputs returns the same generation and `changed: false`.
+4. If checks disagree, keep running in `source` mode and investigate the
+   report. Test v1 restore on another empty installation with the original
+   build. After adoption start Empty with the same locales and
+   `ZVENO_RELEASE_MODE=registry`. Preserve the `EXTENSIONS_DIR` volume.
+   Clear `THEME_PIN` and `THEME_CODE_INSTALL` in that process. The accepted
+   generation carries the pinned theme selection. Check `/api/ready`, login,
+   public pages, translations and logos before opening writes.
+
+### Offline operator catalog
+
+- `catalog.json` declares `formatVersion: 1`, a `publishers` array with
+  `name`, `publicKey` (Ed25519, PEM SPKI) and optional `revoked`, and a
+  `packages` array. Each package entry gives the full archive `sha256` and
+  the list of `grants` for a single `<sha256>.zip` file. The publisher keeps
+  the private signing key.
+- For modules with storage, include `data` and `media` objects in that entry.
+  See `modules/cms/data-policy.json` and `modules/cms/media-policy.json`
+  for examples. These define the ordered list of tables to clear, retention
+  periods and columns to inspect for media references. Review these rules
+  independently of the ZIP supplier. Grant `sql: true` for new migrations
+  and `service: true` for a service entry point separately per digest.
+- `adoption.json` declares `formatVersion: 1` and a `sources` array. Each
+  item maps a reviewed `sourceHash` to `packages`, an array of SHA-256
+  digests for all matching module and theme archives. Exactly one entry
+  must match. Old theme code gains no trust through adoption. The site
+  retains `theme.active`, `theme.settings.*`, `$pinned` and custom SVGs.
+
+### Disabling, removing and retaining data
+
+Installation saves verified files. Enabling separately activates code.
+Stop the serving process and jobs before changing the composition.
+Disabling preserves tables, revisions, unknown blocks, media references
+and SQL history. Incomplete reference coverage aborts the change.
+Write guards can prevent physical deletion of a document's author. Role
+demotion remains available.
+
+Only a disabled package with no mandatory dependents can have its files
+removed. Data and publisher history remain. If an interruption leaves
+`<EXTENSIONS_DIR>/<kind>/<name>/.retiring`, acceptance of this package is
+blocked. Stop all operator processes, compare the journal, current and
+previous generations, volume and backup. Confirm that the current generation
+excludes the package and the previous one had it disabled. Only then use
+`rmdir` on that exact empty marker directory and finish retirement for the
+same generation. Never follow links or expire markers on a timer. If
+uncertain keep the site in maintenance.
+
+A separate data purge requires
+a table and row count inventory, owner confirmation, a verified backup and
+no live form reservations. It preserves tables and files in the media library.
+
+Keep the existing form cleanup schedule. On an adopted site, use the
+operator command even after removing CMS. Check the row counts first.
+The command removes submissions older than 90 days and expired replay
+reservations without loading CMS code.
+
+```sh
+bun run cms extension retention --dry-run
+bun run cms extension retention --apply
+```

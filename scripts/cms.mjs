@@ -6,6 +6,8 @@ const usage = [
   '  cms module build <directory>',
   '  cms extension build <directory>',
   '  cms extension compare',
+  '  cms extension retention --dry-run | --apply',
+  '  cms extension adopt --inspect | --check <catalog> | --apply <catalog> --confirm <digest> --backup <directory>',
   '  cms extension owner show | assign <site-id> <epoch> <admin-id> | revoke <site-id> <epoch>',
   '  cms migrate [--force-backfill <id>]',
   '  cms maintenance <module> <command> [args...]',
@@ -26,6 +28,21 @@ try {
   } else if ((command === 'module' || command === 'extension') && args.length === 2 && args[0] === 'build' && args[1] && !args[1].startsWith('-')) {
     const { buildExtension } = await import('./build-extension.ts');
     await buildExtension(args[1], command === 'module');
+  } else if (command === 'extension' && args[0] === 'adopt') {
+    const { adoptionCommand } = await import('./adopt-site.ts');
+    console.log(JSON.stringify(await adoptionCommand(args.slice(1)), null, 2));
+  } else if (command === 'extension' && args.length === 2 && args[0] === 'retention' && ['--dry-run', '--apply'].includes(args[1])) {
+    if (!process.env.DATABASE_URL) throw new Error('Specify DATABASE_URL for an operator connection.');
+    const { createDb } = await import('@zveno/db');
+    const { runDataRetention } = await import('@zveno/extension-runtime');
+    const connection = createDb(process.env.DATABASE_URL);
+    try {
+      const results = await connection.db.transaction(tx => runDataRetention(tx, { apply: args[1] === '--apply' }),
+        { isolationLevel: 'read committed', accessMode: args[1] === '--apply' ? 'read write' : 'read only' });
+      console.log(JSON.stringify(results, null, 2));
+    } catch {
+      throw new Error('Retention failed. Check the operator connection and approved data policies.');
+    } finally { await connection.close(); }
   } else if (command === 'extension' && args[0] === 'owner') {
     const { ownerCommand } = await import('./extension-owner.ts');
     console.log(JSON.stringify(await ownerCommand(args.slice(1))));

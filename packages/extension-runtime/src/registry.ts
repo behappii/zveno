@@ -8,7 +8,7 @@ import {
 } from '@zveno/db';
 import { packageKey, parseReleasePackage, type ReleasePackage } from '@zveno/extension-kit';
 import type { ModuleDefinition } from '@zveno/module-kit';
-import { readReleaseDirectory } from './volume.ts';
+import { checkReleaseBarrier, readReleaseDirectory } from './volume.ts';
 
 export type SiteRelease = {
   /** null identifies a legacy site. An accepted Empty site has its own generation. */
@@ -36,7 +36,7 @@ function freeze<T>(value: T): T {
 
 // A single SELECT also pins the position of each package during a concurrent switch.
 // The caller keeps this snapshot for the lifetime of the serving process.
-async function snapshot(db: Reader, id?: string, previousOf?: string): Promise<SiteRelease> {
+export async function snapshot(db: Reader, id?: string, previousOf?: string): Promise<SiteRelease> {
   const selected = previousOf
     ? db.select({ id: extensionActive.previousGeneration }).from(extensionActive).where(eq(extensionActive.generationId, previousOf))
     : db.select({ id: extensionActive.generationId }).from(extensionActive);
@@ -101,12 +101,17 @@ export function createReleaseRegistry(db: Database, root = '/data/extensions') {
       const keys = new Set(packages.map(packageKey));
       if (keys.size !== packages.length) throw new Error('Duplicate package');
       if (Object.keys(publisherChanges).some(key => !keys.has(key))) throw new Error('Unknown publisher change');
-      for (const pkg of packages) await readReleaseDirectory(root, pkg);
       const planDigest = createHash('sha256').update(JSON.stringify(packages.map(pkg => ({
         key: packageKey(pkg), sha256: pkg.sha256, source: pkg.source, enabled: pkg.enabled, grants: [...pkg.grants].sort(),
       })))).digest('hex');
       return db.transaction(async tx => {
         await lockRelease(tx, expectedGeneration);
+        // A retired package can still be on disk if another operator lost
+        // its connection mid-removal. Check the marker before reading files.
+        for (const pkg of packages) {
+          await checkReleaseBarrier(root, pkg);
+          await readReleaseDirectory(root, pkg);
+        }
         const [generation] = await tx.insert(extensionGenerations).values({}).returning();
         const generationId = generation.id;
         for (const [position, pkg] of packages.entries()) {
@@ -128,7 +133,7 @@ export function createReleaseRegistry(db: Database, root = '/data/extensions') {
           targetGeneration: generationId, planDigest, result: { publisherChanges },
         });
         return generationId;
-      });
+      }, { isolationLevel: 'read committed' });
     },
   };
 }

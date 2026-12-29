@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { coreMigrations } from '@zveno/db/core-migrations';
 import { runMigrations } from '@zveno/db/migrate';
 import {
@@ -12,6 +13,35 @@ import { testSchema } from './helpers/database.ts';
 import { testPublisher } from './helpers/extension.ts';
 
 const postgresOnly = { skip: process.env.TEST_EXTENSION_DB !== '1' };
+
+test('acceptance rechecks physical files after waiting for a competing retirement', postgresOnly, async t => {
+  const { url, client, connect } = await testSchema(t);
+  await runMigrations(coreMigrations, url);
+  const temp = await mkdtemp(join(tmpdir(), 'zveno-retire-race-'));
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const root = join(temp, 'extensions');
+  const registry = createReleaseRegistry(connect(), root);
+  const { build, trust } = testPublisher();
+  const staged = await stageReleasePackage(root, build({ name: 'notes', version: '1.0.0' }), trust);
+  const pkg = { ...staged, source: 'offline', enabled: false, grants: [] };
+  let result!: Promise<string>;
+  await client.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(hashtextextended('zveno:extensions:' || current_schema(), 0))`;
+    result = registry.acceptRelease([pkg], { expectedGeneration: null, actorId: 'owner' });
+    result.catch(() => {});
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const [blocked] = await tx`SELECT 1 FROM pg_locks a JOIN pg_locks b USING (locktype, database, classid, objid, objsubid)
+        WHERE a.pid = pg_backend_pid() AND a.locktype = 'advisory' AND NOT b.granted`;
+      if (blocked) break;
+      assert.ok(Date.now() < deadline, 'the second operator must wait on the release lock');
+      await delay(10);
+    }
+    await rename(staged.directory, join(temp, 'retired'));
+  });
+  await assert.rejects(result, /SHA-256|ENOENT/);
+  assert.equal((await registry.readActiveRelease()).generation, null);
+});
 
 test('adoption pins legacy SQL once and names new steps by owner, even after removal', postgresOnly, async t => {
   const { url, client, connect } = await testSchema(t);

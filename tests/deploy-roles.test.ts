@@ -41,6 +41,7 @@ test('deployment keeps database administration out of the web container', { skip
   assert.equal(app.environment.THEME_PIN, '');
   Object.assign(env, { THEME_PIN: 'builtin' });
   assert.equal(config().app.environment.THEME_PIN, 'builtin');
+  assert.equal(config().operator.environment.THEME_PIN, 'builtin');
   Object.assign(env, { THEME_PIN: '', THEME_CODE_INSTALL: '1' });
   assert.equal(config().app.environment.THEME_CODE_INSTALL, '1');
   assert.equal(operator.environment.DATABASE_URL, 'postgres://zveno_owner@postgres:5432/zveno');

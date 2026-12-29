@@ -54,7 +54,8 @@ COPY design/package.json design/fonts.css ./design/
 COPY design/fonts.ts ./design/
 COPY design/fonts/ ./design/fonts/
 COPY scripts/server.ts scripts/migrate.ts scripts/cms.mjs scripts/user.ts scripts/site-transfer.ts scripts/purge-submissions.ts ./scripts/
-COPY scripts/extension-owner.ts ./scripts/
+COPY scripts/extension-owner.ts scripts/adopt-site.ts ./scripts/
+COPY scripts/lib/adoption-source.ts scripts/lib/extension-storage.ts scripts/lib/operator-catalog.ts ./scripts/lib/
 COPY scripts/lib/read-password.ts scripts/lib/user-command.ts scripts/lib/maintenance.ts ./scripts/lib/
 COPY scripts/lib/site-transfer/ ./scripts/lib/site-transfer/
 COPY --from=build /app/dist/admin/ ./dist/admin/

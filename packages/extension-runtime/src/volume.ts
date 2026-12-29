@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, open, readdir, rename, rm, rmdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
   defaultArchiveLimits, parseExtensionManifest, verifyExtensionArchive,
@@ -92,6 +92,55 @@ export async function readReleaseDirectory(root: string, pkg: PackageIdentity): 
   return target;
 }
 
+async function stagingPath(root: string) {
+  const staging = join(dirname(resolve(root)), 'staging');
+  const temporary = await directory(staging, 0o700);
+  const published = await directory(resolve(root));
+  if (temporary.dev !== published.dev || temporary.ino === published.ino) {
+    throw new Error('Для подготовки пакетов нужен отдельный каталог на том же томе');
+  }
+  return staging;
+}
+
+// lstat alone can resolve another spelling of a SemVer suffix on a case-insensitive volume.
+async function exactEntry(path: string, optional = false) {
+  const name = basename(path);
+  const entries = await readdir(dirname(path));
+  if (entries.includes(name)) return true;
+  if (optional && !entries.some(entry => entry.toLowerCase() === name.toLowerCase())) return false;
+  throw new Error('Неоднозначный путь пакета');
+}
+
+/** One marker per key on the actual volume, independent of mount name or shared staging. */
+export async function checkReleaseBarrier(root: string, pkg: PackageIdentity) {
+  const version = await versionPath(root, parseExtensionManifest(pkg.manifest));
+  const marker = join(dirname(version), '.retiring');
+  if (await exactEntry(marker, true)) throw new Error('Blocked by pending package retirement');
+  return { version, marker };
+}
+
+export async function retireReleaseDirectory(root: string, pkg: PackageIdentity, confirm: () => Promise<void>): Promise<boolean> {
+  const { version, marker } = await checkReleaseBarrier(root, pkg);
+  const name = dirname(version);
+  for (const path of [resolve(root), dirname(name), name]) await exactEntry(path);
+  // Losing the DB connection can release the advisory lock while filesystem
+  // work continues. Only this callback may remove the marker it created.
+  await mkdir(marker, { mode: 0o700 });
+  try {
+    await confirm();
+    // Only a missing whole version is a retry. A missing file inside it is corruption.
+    if (!await exactEntry(version, true)) return false;
+    await readReleaseDirectory(root, pkg);
+    const staging = await stagingPath(root);
+    await exactEntry(staging);
+    const work = await mkdtemp(join(staging, 'retire-'));
+    try {
+      await rename(version, join(work, 'version'));
+    } finally { await rm(work, { recursive: true, force: true }); }
+    return true;
+  } finally { await rmdir(marker); }
+}
+
 /** Operator only. Stage outside the application's read-only mount on the same filesystem. */
 export async function stageReleasePackage(root: string, archive: Buffer, trust: ArchiveTrust): Promise<StagedPackage> {
   if (archive.length > defaultArchiveLimits.maxArchiveBytes) throw new Error('Превышен размер ZIP');
@@ -104,12 +153,7 @@ export async function stageReleasePackage(root: string, archive: Buffer, trust: 
   const identity = { manifest, sha256 };
   if (existing) return { ...identity, directory: await readReleaseDirectory(root, identity) };
 
-  const staging = join(dirname(resolve(root)), 'staging');
-  const temporary = await directory(staging, 0o700);
-  const published = await directory(resolve(root));
-  if (temporary.dev !== published.dev || temporary.ino === published.ino) {
-    throw new Error('Для подготовки пакетов нужен отдельный каталог на том же томе');
-  }
+  const staging = await stagingPath(root);
   const work = await mkdtemp(join(staging, 'package-'));
   try {
     const staged = join(work, 'version');

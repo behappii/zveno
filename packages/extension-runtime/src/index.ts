@@ -3,7 +3,8 @@ export {
   type SiteRelease, type ReleaseAcceptance,
 } from './registry.ts';
 export { stageReleasePackage, readReleaseDirectory } from './volume.ts';
-export { loadRelease, releaseHost, ReleaseSdkError, type LoadedRelease } from './load.ts';
+export { retireReleaseFiles } from './retire.ts';
+export { loadRelease, releaseHost, checkReleaseApproval, ReleaseSdkError, type LoadedRelease } from './load.ts';
 export { previousReleaseAssets } from './previous-assets.ts';
 
 export { pendingReleaseMigrations, recordReleaseMigrations } from './history.ts';

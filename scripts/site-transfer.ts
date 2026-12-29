@@ -41,7 +41,7 @@ export async function estimateSite() {
   } finally { await database.close(); }
 }
 
-export async function exportSite(directory: string) {
+export async function exportSite(directory: string, options: { quiet?: boolean } = {}) {
   const target = resolve(directory);
   if (await inspectPath(target)) throw new Error(`Export destination already exists: ${target}.`);
   await checkDirectory(dirname(target));
@@ -77,7 +77,7 @@ export async function exportSite(directory: string) {
       throw error;
     }
     staged = undefined;
-    console.log(`Exported site to ${target}.`);
+    if (!options.quiet) console.log(`Exported site to ${target}.`);
   } finally {
     try { if (staged) await rm(staged, { recursive: true, force: true }); }
     finally { await database.close(); }
