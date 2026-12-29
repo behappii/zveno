@@ -126,6 +126,8 @@ export type TemplateProps = TemplateContent & {
   themeSettings?: ThemeSettingsValues;
   locale: string;
   assetBase: string;
+  /** Prepared module styles and files, without the trailing slash. Static themes use assetBase. */
+  moduleAssetBase?: string;
   translations?: readonly TranslationLink[];
   navigation?: {
     about?: string;

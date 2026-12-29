@@ -2,6 +2,7 @@ import { sourceNotice } from '@zveno/theme-kit/source-notice';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { assertBuildOutputs } from './lib/build-paths.ts';
+import { extensionInputs } from './lib/extension-inputs.ts';
 import { fileURLToPath } from 'node:url';
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import { build, normalizePath, type Plugin, type Rollup } from 'vite';
@@ -106,9 +107,10 @@ hydrateIsland(${JSON.stringify(name)}, Component);`;
 }
 
 export async function buildIslands(
-  modules: readonly ModuleDefinition[], outDir: string, locales?: readonly string[],
+  modules: readonly ModuleDefinition[], outDir: string, locales?: readonly string[], prepared?: string,
 ): Promise<void> {
-  const sources = new Map(new ModuleRegistry(modules, locales).modules.flatMap(moduleIslandDeclarations));
+  const enabled = prepared ? modules : new ModuleRegistry(modules, locales).modules;
+  const sources = new Map(enabled.flatMap(moduleIslandDeclarations));
   const manifest: IslandsManifest = { version: 1, islands: {} };
 
   if (sources.size) {
@@ -119,15 +121,17 @@ export async function buildIslands(
     };
     const result = await build({
       configFile: false,
-      base: islandsAssetBase,
+      ...(prepared ? { root: resolve(import.meta.dirname, '..'), resolve: { dedupe: ['svelte'] } } : {}),
+      base: prepared ? './' : islandsAssetBase,
+      envDir: false,
       publicDir: false,
-      plugins: [islandsPlugin(sources), trackChunks(graph), svelte()],
+      plugins: [extensionInputs(prepared), islandsPlugin(sources), trackChunks(graph), svelte(prepared ? { configFile: false } : {})],
       worker: {
         format: 'es',
-        plugins: () => [trackChunks(graph)],
+        plugins: () => [extensionInputs(prepared), trackChunks(graph)],
         rollupOptions: { output },
       },
-      esbuild: { legalComments: 'inline' },
+      esbuild: { legalComments: 'inline', ...(prepared ? { tsconfigRaw: '{}' } : {}) },
       build: {
         outDir: resolve(outDir),
         emptyOutDir: true,

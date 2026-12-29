@@ -18,6 +18,7 @@
   let loadError = $state<string | null>(null);
   let selectedId = $state<number | null>(null);
   let detail = $state<MediaItem | null>(null);
+  let usageUnavailable = $state(false);
   let alt = $state<Record<string, string>>({});
   let altErrors = $state<Record<string, string>>({});
   let notice = $state<string | null>(null);
@@ -78,19 +79,27 @@
   }
 
   async function select(item: MediaItem) {
-    const id = ++detailId;
     selectedId = item.id;
     confirming = false;
     notice = null;
-    failure = null;
     altErrors = {};
-    detail = { ...item, usage: undefined };
     alt = { ...item.alt };
+    await loadDetail(item);
+  }
+
+  async function loadDetail(item: MediaItem) {
+    const id = ++detailId;
+    // Удаление доступно только после успешной проверки актуальных ссылок.
+    detail = { ...item, usage: undefined };
+    usageUnavailable = false;
+    failure = null;
     try {
       const full = await api.get<MediaItem>(`/api/media/${item.id}`);
       if (id === detailId) detail = full;
     } catch (error) {
-      if (id === detailId) failure = error instanceof ApiFailure ? error.message : 'Не удалось загрузить файл.';
+      if (id !== detailId) return;
+      usageUnavailable = true;
+      if (error instanceof ApiFailure) failure = error.message;
     }
   }
 
@@ -145,11 +154,12 @@
       notice = null;
       await load();
     } catch (error) {
+      if (target.id !== selectedId) return;
       confirming = false;
       const message = error instanceof ApiFailure ? error.message : 'Не удалось удалить файл.';
-      // Повторный выбор обновляет места использования и сбрасывает сообщение, поэтому ошибку ставим после него.
-      if (error instanceof ApiFailure && error.status === 409) await select(target);
-      failure = message;
+      // Только конфликт использования требует свежего списка ссылок. Сохраняем локальный alt.
+      if (error instanceof ApiFailure && error.status === 409 && error.code === 'conflict') await loadDetail(target);
+      if (target.id === selectedId) failure = message;
     } finally {
       saving = false;
     }
@@ -210,7 +220,11 @@
           />
         {/each}
         <div class="adm-usage">
-          {#if detail.usage === undefined}
+          {#if usageUnavailable}
+            <p class="adm-error" role="alert">Не удалось проверить, где используется файл.</p>
+            <button type="button" class="zv-btn zv-btn--admin zv-btn--secondary" disabled={saving}
+              onclick={() => { if (detail) void loadDetail(detail); }}>Проверить ещё раз</button>
+          {:else if detail.usage === undefined}
             <p class="zv-count">Проверяем, где используется файл…</p>
           {:else if detail.usage.length === 0}
             <p class="zv-count">Нигде не используется.</p>

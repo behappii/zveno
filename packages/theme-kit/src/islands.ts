@@ -18,10 +18,11 @@ export function renderIsland(
   props: Record<string, unknown>,
   ssrBody: string,
   assets: Pick<IslandAssets, 'entry' | 'css'>,
+  base = islandsAssetBase,
 ): RenderResult {
   const json = JSON.stringify(props);
   if (!json?.startsWith('{')) throw new TypeError(`Island ${name} props must serialize to a JSON object`);
-  const url = (path: string) => escapeHtml(islandsAssetBase + path);
+  const url = (path: string) => escapeHtml(base + path);
   return {
     head: assets.css.map((path) => `<link rel="stylesheet" href="${url(path)}">`).join('')
       + `<script type="module" src="${url(assets.entry)}"></script>`,

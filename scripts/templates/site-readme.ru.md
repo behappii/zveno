@@ -6,7 +6,7 @@
 
 Укажите название сайта и подключённые модули в [site.config.ts](../../site.config.ts),
 языки в [site.locales.ts](../../site.locales.ts). Страницы, записи, категории и
-теги описаны в [конфигурации CMS](../../modules/cms/src/config.ts).
+теги описаны в [конфигурации CMS](../../modules/cms/src/content-types.ts).
 
 ### Локальная разработка
 

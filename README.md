@@ -28,7 +28,7 @@ cd zveno
 ```
 
 Set the site name and enabled modules in [site.config.ts](site.config.ts).
-Set locales in [site.locales.ts](site.locales.ts). The [CMS configuration](modules/cms/src/config.ts)
+Set locales in [site.locales.ts](site.locales.ts). The [CMS configuration](modules/cms/src/content-types.ts)
 defines content types and taxonomies.
 
 ### Local development
@@ -229,7 +229,8 @@ To try the portable format with Site Users, set `ZVENO_EXTENSION_SIGNING_KEY_FIL
 to the path of the publisher's Ed25519 private key. Run
 `bun run cms module build modules/site-users`. The command writes
 `dist/module-site-users-0.1.1.zip` and prints its SHA-256 digest.
-`site.config.ts` still determines which modules run on the site.
+`site.config.ts` determines which modules run by default. An Empty test site
+can also boot an accepted generation with prepared CMS, Builder, Site Users and theme packages.
 
 See the [format, temporary key example and ZIP verification](docs/EXTENSIONS.md).
 

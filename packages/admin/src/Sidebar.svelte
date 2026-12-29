@@ -53,7 +53,7 @@
     <span class="zv-logo__word">Zveno</span>
   </a>
   <div class="adm-sidebar-sections">
-    {#each groups as group (group.module)}
+    {#each groups as group (group.builtin ? '' : group.module)}
       <div class="zv-sidebar__group">
         <div class="zv-sidebar__label">
           {group.label}{#if !group.builtin} <span class="zv-chip zv-chip--night">модуль</span>{/if}

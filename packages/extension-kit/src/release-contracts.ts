@@ -31,7 +31,7 @@ function themeContract({ manifest, sha256 }: ReleasePackage, files: ResolutionIn
   if (!result.success || result.data.name !== manifest.name || result.data.version !== manifest.version) {
     throw new Error(`Неверный theme.json для theme/${manifest.name}`);
   }
-  return { templates: new Set(result.data.templates), blocks: result.data.blocks };
+  return { templates: new Set(result.data.templates), blocks: result.data.blocks, acceptsFallback: manifest.capabilities.includes('ssr') };
 }
 
 function namespace(label: string, reserved: readonly string[] = []) {
@@ -51,8 +51,14 @@ export function checkComposition(
   const permission = namespace('права', host.permissions);
   const migration = namespace('миграции', host.migrationIds);
   const required: string[] = [];
+  const fallbacks = new Set<string>();
   const themes = new Map<string, ReturnType<typeof themeContract>>();
   const legacyBlocks = new Map<string, string[]>();
+  const builders = [...selected.values()].filter(item => item.enabled && item.manifest.builderHost);
+  if (builders.length > 1) {
+    const names = builders.map(item => item.manifest.name).sort();
+    throw new Error('Роль builderHost одновременно объявили ' + names.join(', '));
+  }
   for (const locale of host.locales) prefix(locale, 'locale');
   // An upgrade can omit old SQL without freeing the corresponding journal IDs.
   for (const { manifest } of current) {
@@ -69,6 +75,10 @@ export function checkComposition(
     for (const { id } of manifest.migrations) migration(id, key);
     if (!item.enabled) continue;
     for (const path of manifest.publicPrefixes ?? []) prefix(path, key);
+    // Targets contribute routes only when the host composes the active owners.
+    if (builders.length) {
+      for (const { name, path } of manifest.builderTargets ?? []) prefix(path.split('/')[1], key + '/' + name);
+    }
     for (const name of Object.keys(manifest.blockAliases ?? {})) alias(name, key);
     // Mirror theme-kit/build: a module without an explicit alias map can
     // provide implicit short keys, except for its qualified-only Builder blocks.
@@ -77,13 +87,17 @@ export function checkComposition(
       legacyBlocks.set(key, manifest.blocks.filter(name => !builder.has(name)));
     }
     for (const name of manifest.permissions ?? []) permission(name, key);
-    for (const name of manifest.templates ?? []) required.push(`${manifest.name}/${name}`);
+    for (const name of manifest.templates ?? []) {
+      const id = `${manifest.name}/${name}`;
+      required.push(id);
+      if (manifest.entrypoints.ssr && manifest.capabilities.includes('ssr')) fallbacks.add(id);
+    }
     if (manifest.kind === 'theme') themes.set(key, themeContract(item, themeFiles));
   }
   if (required.length && !themes.size) throw new Error(`Нет темы для шаблонов: ${required.join(', ')}`);
   const shortKeys = new Set<string>();
-  for (const [key, { templates, blocks }] of themes) {
-    const missing = required.filter(name => !templates.has(name));
+  for (const [key, { templates, blocks, acceptsFallback }] of themes) {
+    const missing = required.filter(name => !templates.has(name) && !(acceptsFallback && fallbacks.has(name)));
     if (missing.length) throw new Error(`${key}: отсутствуют шаблоны ${missing.join(', ')}`);
     for (const block of blocks) if (!block.includes('/')) shortKeys.add(block);
   }

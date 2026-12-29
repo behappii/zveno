@@ -14,7 +14,7 @@
   },
   "scripts": {
     "dev": "bun scripts/dev.ts",
-    "start": "bun scripts/server.ts",
+    "start": "bun --no-install scripts/server.ts",
     "db:migrate": "bun scripts/migrate.ts",
     "db:seed": "bun scripts/seed.ts",
     "db:reset": "bun scripts/reset.ts",

@@ -125,7 +125,7 @@ async function startDev() {
 
   const useDevDefault = output && !env.BUILTIN_THEME_DIR;
   if (output) env.BUILTIN_THEME_DIR ||= output;
-  const serverArgs = ['--no-env-file', 'scripts/server.ts'];
+  const serverArgs = ['--no-env-file', '--no-install', 'scripts/server.ts'];
   if (useDevDefault) serverArgs.push('--dev-default');
   await run(process.execPath, serverArgs, env, 'server', message => {
     if (message === 'server_port_in_use') console.error(portInUse(runtime.port));

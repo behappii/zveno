@@ -4,6 +4,7 @@ const usage = [
   'Usage:',
   '  cms create-site <path> [--profile empty]',
   '  cms module build <directory>',
+  '  cms extension build <directory>',
   '  cms extension compare',
   '  cms migrate [--force-backfill <id>]',
   '  cms maintenance <module> <command> [args...]',
@@ -21,9 +22,9 @@ try {
     }
     const { createSite } = await import('./create-site.ts');
     await createSite(args[0], args[2]);
-  } else if (command === 'module' && args.length === 2 && args[0] === 'build' && args[1] && !args[1].startsWith('-')) {
+  } else if ((command === 'module' || command === 'extension') && args.length === 2 && args[0] === 'build' && args[1] && !args[1].startsWith('-')) {
     const { buildExtension } = await import('./build-extension.ts');
-    await buildExtension(args[1]);
+    await buildExtension(args[1], command === 'module');
   } else if (command === 'extension' && args.length === 1 && args[0] === 'compare') {
     if (!process.env.DATABASE_URL) throw new Error('Specify DATABASE_URL to compare the accepted release.');
     const { createDb } = await import('@zveno/db');

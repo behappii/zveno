@@ -1,0 +1,14 @@
+{
+  "formatVersion": 1,
+  "kind": "theme",
+  "name": "plain",
+  "version": "0.2.1",
+  "publisher": "zveno",
+  "requires": { "core": "^0.1.0", "moduleKit": "^0.1.0", "ssr": "^0.1.0" },
+  "dependencies": {},
+  "optionalDependencies": {},
+  "capabilities": ["ssr"],
+  "locales": [],
+  "entrypoints": { "server": "server/index.js" },
+  "migrations": []
+}

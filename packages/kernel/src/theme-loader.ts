@@ -15,6 +15,7 @@ export type LoadedTheme = PublicServices & {
   version: string;
   manifest: ThemeManifest;
   assetsDir: string;
+  ssrFiles?: readonly string[];
   runtimeDir?: string;
   render: ThemeRenderer;
 };

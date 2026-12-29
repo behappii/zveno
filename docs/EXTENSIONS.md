@@ -2,8 +2,9 @@
 
 **English** · [Русский](EXTENSIONS.ru.md)
 
-You can build a server module, verify its ZIP offline and compare versions. The
-server still reads `site.config.ts`. Building a ZIP does not install code,
+You can build modules and themes, verify their ZIP files offline and run
+an accepted generation on Empty. The server reads `site.config.ts` by default.
+Building a ZIP does not install code,
 run SQL or change a running site. The admin panel continues to use the
 [existing theme format](THEME_AUTHORING.md).
 
@@ -57,10 +58,10 @@ entry exists, also pass its SHA-256 digest of the entire ZIP as
   release without `files`. Its version must match `package.json`.
 - [src/extension.ts](../modules/site-users/src/extension.ts) provides the
   server module as its default export. Bun bundles local TypeScript files
-  from `src/`. The host supplies shared dependencies. X1 supports built-ins,
-  `@zveno/db`, `@zveno/design`, `@zveno/module-kit`, `@zveno/theme-kit`,
-  `drizzle-orm`, `drizzle-orm/pg-core` and `zod`. The current builder rejects
-  native addons, dynamic dependencies and separate admin or SSR entry points.
+  from `src/`. The host supplies shared dependencies. Supported imports
+  include built-ins, SDK entry points listed in the [builder](../scripts/lib/build-extension-server.ts),
+  `drizzle-orm`, `drizzle-orm/pg-core`, `parse5` and `zod`. The builder
+  rejects native addons and dynamic dependencies.
 - List SQL files in `migrations` in ascending numeric order. Supply a JSON
   object in `locales/<code>.json` for each language. List static assets
   under `zveno.extensionAssets` in `package.json`. Modules in this project's
@@ -108,7 +109,7 @@ ID and differences between enabled modules and `site.config.ts` by name
 and version. A `null` generation means that the site has no recorded
 release yet. An accepted empty release has its own ID. The command leaves
 both the database and files unchanged.
-The server performs the same comparison once at startup. When a generation
+In `source` mode the server performs the same comparison once at startup. When a generation
 exists it logs `release_configuration_match` or `release_configuration_mismatch`.
 After a failed migration, rerun it successfully to restore read access to
 the registry before restarting the app.
@@ -146,3 +147,83 @@ ID fails.
 To test the registry, configure two test databases as for Site Users and run
 `bun run test:extensions-db`. See the [deployment guide](DEPLOYMENT.md)
 for database roles.
+
+## Prepared admin pages, themes and islands
+
+Publishers build trusted sources. While the example key above is still
+available, run the following commands in the source project.
+
+```bash
+export ZVENO_EXTENSION_SIGNING_KEY_FILE="$KEY_DIR/sign.pem"
+bun run cms extension build modules/cms
+bun run cms extension build modules/builder
+bun run cms extension build packages/theme-default
+bun run cms extension build packages/theme-plain
+```
+
+Archives appear as `dist/<kind>-<name>-<version>.zip`. Bump the version
+when releasing changed contents. A standalone theme declares its name
+and version in both `theme.json` and `extension.json`. The original
+`bun run cms theme build` command still supports source installations.
+
+Each admin, SSR or island entry requires a matching capability and
+operator grant. A standalone theme requires `ssr`. The build worker
+receives paths to the sources and SDK without site configuration variables
+or the signing key. It executes author code with the current user's access.
+Use `verifyExtensionArchive` to check a ZIP from another party.
+Running the publisher build on untrusted sources is unsafe.
+
+| Purpose | Archive path | Behavior |
+| --- | --- | --- |
+| Module | `server/index.js` | Default export is a `ModuleDefinition`. Optional `compose(owners)` returns the same set of modules including this one. |
+| Admin | `admin/index.js` | `mount(target, context)` loads the selected page and returns a disposer. Context version `0.1.0` includes locale, parameters, session API, navigation and an abort signal. |
+| Module templates | `ssr/index.js` | A compatible theme override takes precedence over the module component. Required templates must pass startup probes. |
+| Theme | `server/index.js` | Provides SSR and a shared Svelte server runtime. Theme and module compiler versions must match. |
+| Islands | `islands/manifest.json` | Only used components add assets to HTML. Pass actual Svelte SSR output and matching props to `context.islands.render` for hydration. |
+
+Reference source components with
+`fileURLToPath(new URL('../admin/Edit.svelte', import.meta.url))`
+or a corresponding path under `templates`, `blocks` or `islands`. The
+server bundle uses an identifier such as `zveno:notes/admin/Edit`.
+Keep site settings, tests and sibling module sources outside the import
+graph. Set `zveno.extensionCanvas` in `package.json` to include SDK canvas
+styles and tokens. Use `moduleAssetBase` for module fallback styles,
+falling back to `assetBase` on a source installation.
+
+A Builder target owner declares, for example,
+`"builderTargets": [{"name": "property", "path": "/properties/:slug"}]`.
+Only one active module may set `"builderHost": true`. That host reserves
+the `properties` prefix. Omit the prefix from the target owner's `publicPrefixes`.
+
+## Running an accepted generation
+
+The default is `ZVENO_RELEASE_MODE=source`. To test on Empty, set
+`ZVENO_RELEASE_MODE=registry`, configure `EXTENSIONS_DIR` (default
+`/data/extensions`) and turn off `THEME_PIN` and `THEME_CODE_INSTALL`.
+The external volume needs the host SDK. The image sets
+`NODE_PATH=/app/node_modules`. When running from the project root, set
+`NODE_PATH="$PWD/node_modules"` before `bun run start`. The operator must
+first accept a generation and apply compatible migrations. Building a ZIP
+does not perform these steps.
+
+The server checks all active files and grants before importing code.
+Changing executable code requires a new process. Shutdown closes subscriptions
+and the next process uses a fresh HTML cache. To complete pages already
+in flight, the server verifies assets from one prior generation. Previous
+module files are retired when the module is disabled, the publisher changes
+or grants are withdrawn. Server code is never served over HTTP.
+
+After login the shell reads `GET /api/extensions/runtime`. Writes use the
+`X-Zveno-Generation` captured by that tab. On `409 stale_generation`,
+copy unsaved edits from the form before reloading. The client never
+automatically retries a mutation.
+
+- `server_release_sdk_mismatch` means the module cannot resolve the host
+  SDK or a different copy shadows it. Check `NODE_PATH` before startup.
+- On `server_release_ssr_incompatible`, rebuild the module and theme with
+  SDK SSR 0.1.0 and the same Svelte compiler version. An old theme can
+  still be used with its original source installation.
+- On `server_registry_failed`, check the accepted generation, digests,
+  volume access and empty module list in the Empty configuration.
+  To return to source mode, restore the complete previous site and its
+  matching database, then start with `source`. The switch is explicit.

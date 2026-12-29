@@ -1,0 +1,20 @@
+{
+  "formatVersion": 1,
+  "kind": "module",
+  "name": "builder",
+  "version": "1.0.0",
+  "publisher": "zveno",
+  "requires": { "core": "^0.1.0", "moduleKit": "^0.1.0", "admin": "^0.1.0", "ssr": "^0.1.0" },
+  "dependencies": {},
+  "optionalDependencies": {},
+  "capabilities": ["admin", "database", "public.routes", "ssr"],
+  "publicPrefixes": ["pages"],
+  "builderHost": true,
+  "permissions": ["builder.edit", "builder.publish"],
+  "templates": ["page"],
+  "blocks": ["heading", "text", "button", "section", "columns", "column"],
+  "builderBlocks": ["heading", "text", "button", "section", "columns", "column"],
+  "locales": ["ru", "en"],
+  "entrypoints": { "server": "server/index.js", "admin": "admin/index.js", "ssr": "ssr/index.js" },
+  "migrations": [{ "id": "builder-0000-documents", "path": "migrations/0000_documents.sql" }]
+}

@@ -207,7 +207,7 @@ export type PublicModuleContext = ModuleContext & {
 export type AdminMenuItem = { label: string; path: string; permission?: string };
 export type AdminPage = {
   path: string;
-  component: string; // Абсолютный путь к .svelte
+  component: string; // Путь к .svelte в исходниках, zveno:<module>/admin/... в готовом выпуске
   standalone?: boolean; // Без боковой навигации. Страница сама предоставляет выход в админку.
 };
 export type AdminDefinition = {
@@ -231,7 +231,7 @@ export type ModuleDefinition = {
   validateComposition?: (site: { modules: readonly ModuleDefinition[]; locales: readonly string[] }) => undefined;
   schema?: unknown;
   realtime?: Record<string, RealtimeChannel>;
-  islands?: Readonly<Record<string, string>>; // Локальные имена и абсолютные пути к .svelte
+  islands?: Readonly<Record<string, string>>; // Локальные имена и пути к .svelte либо ссылки готового выпуска
   migrations?: readonly Migration[];
   maintenance?: ModuleMaintenance;
   /** Stable, non-secret JSON describing this module's site-specific data model for buildId. */
@@ -287,6 +287,21 @@ export function defineModule<T extends ModuleDefinition>(definition: T): T {
 export type SiteConfig = SiteContext & {
   modules: readonly ModuleDefinition[];
   coreMigrations: readonly Migration[];
+};
+
+/** Approved by the operator and checked at startup. Never serialize this to a client. */
+export type ReleaseModuleAssets = {
+  directory: string;
+  base: string;
+  files: ReadonlySet<string>;
+  admin?: string;
+  islands?: string;
+};
+
+export type ReleaseAssets = {
+  generation: string;
+  modules: ReadonlyMap<string, ReleaseModuleAssets>;
+  previous?: ReadonlyMap<string, string>;
 };
 
 // A missing file must never turn a public site into an empty one.

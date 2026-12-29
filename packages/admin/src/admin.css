@@ -1,5 +1,11 @@
 /* Собственные стили админки. Только токены дизайн-системы, без теней и градиентов. */
 .adm-loading { margin: 0; padding: var(--space-24); color: var(--ink-3); }
+.adm-extension-page { display: contents; }
+.adm-generation-warning {
+  position: fixed; right: var(--space-12); bottom: var(--space-12); z-index: 100;
+  width: min(28em, calc(100% - 2 * var(--space-12))); box-sizing: border-box;
+  max-height: calc(100dvh - 2 * var(--space-12)); overflow: auto; overflow-wrap: anywhere;
+}
 
 /* На узком экране навигация идёт перед страницей. */
 .adm-shell { align-content: flex-start; }

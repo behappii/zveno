@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { postTypes, taxonomies } from './config.ts';
+import { postTypes, taxonomies } from './content-types.ts';
 import { createEditorialCommands } from './entry-commands.ts';
 import type { CmsEntryExtension } from './entry-extension.ts';
 import { postNavigation, renderBlogArchive } from './public/blog.ts';

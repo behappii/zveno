@@ -1,5 +1,5 @@
 import { render as renderSvelte } from 'svelte/server';
-import type { TemplateProps, ThemeRenderer } from '../../theme-kit/src/index.ts';
+import type { TemplateProps, ThemeRenderer } from '@zveno/theme-kit';
 import { templateComponents, templateSources } from 'virtual:zveno-registry';
 import Theme from './Theme.svelte';
 

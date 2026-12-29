@@ -31,7 +31,7 @@ cd zveno
 
 Укажите название сайта и подключённые модули в [site.config.ts](site.config.ts),
 языки в [site.locales.ts](site.locales.ts). Типы контента и таксономии определены
-в [конфигурации модуля CMS](modules/cms/src/config.ts).
+в [конфигурации модуля CMS](modules/cms/src/content-types.ts).
 
 ### Локальная разработка
 
@@ -252,8 +252,9 @@ const cms = createCmsModule({
 Для проверки переносимого формата на примере Site Users укажите путь к
 закрытому ключу издателя Ed25519 в `ZVENO_EXTENSION_SIGNING_KEY_FILE`.
 Выполните `bun run cms module build modules/site-users`. Команда создаст
-`dist/module-site-users-0.1.1.zip` и выведет SHA-256. Состав работающего
-сайта по-прежнему задаётся в `site.config.ts`.
+`dist/module-site-users-0.1.1.zip` и выведет SHA-256. По умолчанию состав
+задаётся в `site.config.ts`. На тестовой установке Empty можно запустить
+принятое поколение с готовыми пакетами CMS, Builder, Site Users и темы.
 
 См. [формат, пример с временным ключом и проверку ZIP](docs/EXTENSIONS.ru.md).
 

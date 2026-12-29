@@ -11,7 +11,7 @@ import {
 import type { MediaServices } from '@zveno/module-kit';
 import { collectImageRefs, isMediaId, storedMediaIds } from '../blocks/images.ts';
 import { canonicalJson, upgradeBlocks, type BlockRegistry } from '../blocks/registry.ts';
-import { schemaForType } from '../config.ts';
+import { schemaForType } from '../content-types.ts';
 import { isReservedPageSlug, publicPath, slugPattern } from '../paths.ts';
 import type { ContentTypeDefinition } from '../types.ts';
 import type {

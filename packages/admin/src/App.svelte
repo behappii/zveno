@@ -6,13 +6,38 @@
   import MediaPage from './MediaPage.svelte';
   import SiteSettingsPage from './SiteSettingsPage.svelte';
   import Sidebar from './Sidebar.svelte';
-  import { EmptyState, bootSession, can, link, location, navigate, session } from './kit/index';
+  import ExtensionPage from './ExtensionPage.svelte';
+  import { ApiFailure, EmptyState, api, bootSession, can, link, location, navigate, session, staleGeneration } from './kit/index';
+  import { loadAdminRegistry, type AdminRegistry } from './lib/extensions';
   import { adminPath, matchRoute, safeReturnPath } from './lib/router';
 
   let ready = $state(false);
   onMount(async () => {
     await bootSession();
     ready = true;
+  });
+
+  let registry = $state.raw<AdminRegistry | null>(null);
+  let registryError = $state<'forbidden' | 'stale' | 'failed' | null>(null);
+  let attempt = $state(0);
+  const managed = $derived(Boolean($session && api.generation));
+  const waiting = $derived(!ready || (managed && !registry));
+
+  $effect(() => {
+    registry = null;
+    registryError = null;
+    if (!managed) return;
+    void attempt;
+    let active = true;
+    loadAdminRegistry(api).then(result => {
+      if (active) registry = result;
+    }).catch(error => {
+      if (!active) return;
+      if (error instanceof ApiFailure && error.status === 403) registryError = 'forbidden';
+      else if (error instanceof ApiFailure && error.code === 'stale_generation') registryError = 'stale';
+      else registryError = 'failed';
+    });
+    return () => { active = false; };
   });
 
   const path = $derived(adminPath($location.pathname));
@@ -22,8 +47,11 @@
     { pattern: '/settings', component: SiteSettingsPage },
   ];
   // Встроенные страницы оболочки проверяются раньше страниц модулей.
-  const match = $derived(matchRoute(builtinPages, path) ?? matchRoute(pages, path));
-  const standalone = $derived(match && 'standalone' in match.route && match.route.standalone);
+  const match = $derived(matchRoute(builtinPages, path)
+    ?? (managed ? matchRoute(registry?.pages ?? [], path) : matchRoute(pages, path)));
+  const denied = $derived(match && 'permission' in match.route && match.route.permission
+    && !can($session?.user ?? null, match.route.permission));
+  const standalone = $derived(!denied && match && 'standalone' in match.route && match.route.standalone);
   const siteGroup = $derived({
     module: 'site',
     label: 'Сайт',
@@ -34,7 +62,7 @@
       ...(can($session?.user ?? null, 'site.manage') ? [{ label: 'Настройки сайта', href: '/admin/settings', permission: 'site.manage' }] : []),
     ],
   });
-  const moduleGroups = $derived(menuGroups
+  const moduleGroups = $derived((managed ? registry?.menuGroups ?? [] : menuGroups)
     .map((group) => ({
       ...group,
       items: group.items.filter((item) =>
@@ -46,7 +74,7 @@
   const home = $derived((moduleGroups[0] ?? siteGroup).items[0]?.href ?? null);
 
   $effect(() => {
-    if (!ready) return;
+    if (waiting) return;
     if (!$session) {
       if (path !== '/login') {
         const next = encodeURIComponent($location.pathname + $location.search);
@@ -63,7 +91,21 @@
   });
 </script>
 
-{#if !ready}
+{#if waiting && registryError}
+  <main class="zv-main" role="alert">
+    {#if registryError === 'forbidden'}
+      <EmptyState title="Доступ запрещён" text="У вашей роли нет доступа к разделам панели (403)." />
+    {:else if registryError === 'stale'}
+      <EmptyState title="Состав сайта изменился" text="Перечитайте данные, чтобы открыть актуальные разделы.">
+        <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" onclick={() => window.location.reload()}>Перечитать данные</button>
+      </EmptyState>
+    {:else}
+      <EmptyState title="Не удалось загрузить разделы" text="Проверьте соединение и повторите попытку.">
+        <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" onclick={() => { attempt++; }}>Повторить</button>
+      </EmptyState>
+    {/if}
+  </main>
+{:else if waiting}
   <p class="adm-loading" role="status">Загрузка</p>
 {:else if !$session}
   <LoginPage />
@@ -73,9 +115,19 @@
       <Sidebar {groups} current={$location.pathname} />
     {/if}
     <main class="zv-main">
-      {#if match}
+      {#if denied}
+        <div role="alert">
+          <EmptyState title="Доступ запрещён" text="У вашей роли нет доступа к этой странице (403).">
+            <a class="zv-navlink" href={home ?? '/admin/media'} use:link>Перейти к разделам</a>
+          </EmptyState>
+        </div>
+      {:else if match}
         {#key path}
-          <match.route.component params={match.params} />
+          {#if 'entry' in match.route}
+            <ExtensionPage page={match.route} params={match.params} home={home ?? '/admin/media'} />
+          {:else}
+            <match.route.component params={match.params} />
+          {/if}
         {/key}
       {:else if !home}
         <EmptyState
@@ -89,4 +141,19 @@
       {/if}
     </main>
   </div>
+{/if}
+
+{#if !waiting && $staleGeneration}
+  <aside class="zv-panel adm-generation-warning" role="alert">
+    <strong>Состав сайта изменился</strong>
+    {#if $session}
+      <p class="adm-notice">Правки остались в этой вкладке. Скопируйте их перед обновлением страницы.</p>
+    {:else}
+      <p class="adm-notice">Обновите страницу и войдите снова.</p>
+    {/if}
+    <div class="adm-actions">
+      <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" onclick={() => window.location.reload()}>Перечитать данные</button>
+      <button class="zv-btn zv-btn--admin zv-btn--secondary" type="button" onclick={() => staleGeneration.set(false)}>Закрыть</button>
+    </div>
+  </aside>
 {/if}

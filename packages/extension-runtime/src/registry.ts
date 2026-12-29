@@ -36,14 +36,17 @@ function freeze<T>(value: T): T {
 
 // A single SELECT also pins the position of each package during a concurrent switch.
 // The caller keeps this snapshot for the lifetime of the serving process.
-async function snapshot(db: Reader, id?: string): Promise<SiteRelease> {
+async function snapshot(db: Reader, id?: string, previousOf?: string): Promise<SiteRelease> {
+  const selected = previousOf
+    ? db.select({ id: extensionActive.previousGeneration }).from(extensionActive).where(eq(extensionActive.generationId, previousOf))
+    : db.select({ id: extensionActive.generationId }).from(extensionActive);
   const rows = await db.select({
     generation: extensionGenerations.id, pkg: extensionPackages, artifact: extensionVersions,
   }).from(extensionGenerations)
     .leftJoin(extensionPackages, eq(extensionPackages.generationId, extensionGenerations.id))
     .leftJoin(extensionVersions, and(eq(extensionPackages.packageKey, extensionVersions.packageKey),
       eq(extensionPackages.version, extensionVersions.version)))
-    .where(eq(extensionGenerations.id, id ?? db.select({ id: extensionActive.generationId }).from(extensionActive)))
+    .where(eq(extensionGenerations.id, id ?? selected))
     .orderBy(extensionPackages.position);
   if (id !== undefined && !rows.length) throw new Error('Unknown release generation');
   const packages: ReleasePackage[] = [];
@@ -87,6 +90,7 @@ async function register(tx: ReleaseTransaction, pkg: ReleasePackage, change?: { 
 export function createReleaseRegistry(db: Database, root = '/data/extensions') {
   return {
     readActiveRelease: () => snapshot(db),
+    readPreviousRelease: (active: string) => snapshot(db, undefined, z.uuid().parse(active)),
     readRelease: (id: string) => snapshot(db, z.uuid().parse(id)),
 
     /** Operator only. Persist an already resolved composition. Never exposed as an HTTP operation. */
@@ -112,8 +116,9 @@ export function createReleaseRegistry(db: Database, root = '/data/extensions') {
             source: pkg.source, enabled: pkg.enabled, grants: pkg.grants,
           });
         }
-        await tx.insert(extensionActive).values({ generationId })
-          .onConflictDoUpdate({ target: extensionActive.singleton, set: { generationId } });
+        const pointer = { generationId, previousGeneration: expectedGeneration };
+        await tx.insert(extensionActive).values(pointer)
+          .onConflictDoUpdate({ target: extensionActive.singleton, set: pointer });
         await tx.insert(extensionOperations).values({
           stage: 'accepted', actorId, previousGeneration: expectedGeneration,
           targetGeneration: generationId, planDigest, result: { publisherChanges },

@@ -75,6 +75,7 @@ esac
     migrate: '',
     seed: "appendFileSync('seed-passwords', process.env.DEV_SEED_PASSWORD + '\\n');",
     server: `
+      if (!process.execArgv.includes('--no-install')) process.exit(23);
       for (const asset of [process.env.BUILTIN_THEME_DIR, 'dist/admin/index.html', 'dist/islands/manifest.json']) {
         if (!existsSync(asset)) process.exit(22);
       }

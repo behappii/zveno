@@ -22,7 +22,7 @@ import { cmsBlocks } from './blocks/definitions.ts';
 import { cmsBlockAliases } from './blocks/aliases.ts';
 import { BlockMigrationError, createBlockRegistry } from './blocks/registry.ts';
 import { richTextSchema } from './blocks/rich-text.ts';
-import { pageTypes } from './config.ts';
+import { pageTypes } from './content-types.ts';
 import { createEntryOperations } from './entries/service.ts';
 import { PostgresEntryStore } from './entries/store-postgres.ts';
 import type { EntryStore } from './entries/store.ts';

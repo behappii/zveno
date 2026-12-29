@@ -1,6 +1,6 @@
 <script lang="ts">
   import { templateComponents } from 'virtual:zveno-registry';
-  import { safeUrl, type TemplateProps, type ThemeLogo } from '../../theme-kit/src/index';
+  import { safeUrl, type TemplateProps, type ThemeLogo } from '@zveno/theme-kit';
 
   export let template: string;
   export let props: TemplateProps;

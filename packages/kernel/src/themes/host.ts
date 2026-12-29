@@ -381,7 +381,7 @@ export class ThemeHost {
       const services: PublicServices = {
         assetBase: theme.assetBase,
         archiveMode: theme.manifest.archiveMode,
-        supports: (template) => theme.manifest.templates.includes(template),
+        supports: (template) => theme.supports?.(template) ?? theme.manifest.templates.includes(template),
         render: async (template, props) => {
           const result = await theme.render(template, { ...(props as TemplateProps), themeSettings });
           if (!request.previewTheme) return result;

@@ -57,6 +57,18 @@ test('reports the owner of invalid block definitions and missing components', ()
   assert.throws(() => collectBlocks([provider('news', { ...card, version: 2 })]), /missing migration/);
 });
 
+test('only the owner’s prepared block handles can replace absolute paths', () => {
+  const news = provider('news', card);
+  const catalogFor = (value: string) => collectBlocks([{ ...news, blocks: { card: value } }]);
+  assert.equal(catalogFor('zveno:news/blocks/Cards/Item_1').get('news/card'), card);
+  for (const handle of [
+    'zveno:shop/blocks/Card', 'zveno:news-shop/blocks/Card', 'zveno:news/admin/Card',
+    'zveno:news/blocks/Card.svelte', 'zveno:news/blocks/', 'zveno:news/blocks//Card', 'zveno:news/blocks/../Card',
+  ]) {
+    assert.throws(() => catalogFor(handle), /news\/card/, handle);
+  }
+});
+
 test('library descriptions omit server configuration, paths and custom field metadata', () => {
   const fields = [{
     name: 'items', label: 'Набор', type: 'group', component: '/private/control.svelte',

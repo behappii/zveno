@@ -34,6 +34,7 @@ export async function createTestApp(
     public?: CreateAppOptions['public'];
     themeMaxBytes?: number;
     modules?: readonly ModuleDefinition[];
+    runtime?: CreateAppOptions['runtime'];
     now?: () => Date;
     env?: Partial<AppEnv>;
     logger?: CreateAppOptions['logger'];
@@ -68,6 +69,7 @@ export async function createTestApp(
       public: undefined,
     })) },
     {
+      runtime: options.runtime,
       realtimeConnectionQuota: options.realtimeConnectionQuota,
       public: options.public,
       themes: options.themes ?? (options.themesRoot ? { root: options.themesRoot, store: new MemoryThemeStore(), maxBytes: options.themeMaxBytes } : undefined),

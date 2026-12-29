@@ -6,15 +6,22 @@
   "type": "module",
   "files": [
     "src",
+    "extension.json",
+    "assets",
+    "locales",
     "admin",
     "blocks",
     "templates",
     "migrations"
   ],
+  "zveno": {
+    "extensionAssets": ["assets/builder.css"],
+    "extensionCanvas": true
+  },
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./builder.css": "./templates/builder.css"
+    "./builder.css": "./assets/builder.css"
   },
   "dependencies": {
     "@zveno/block-kit": "workspace:*",

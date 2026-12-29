@@ -8,6 +8,12 @@ export { createCatalogRegistry } from './registry.ts';
 
 export type Catalog = ReadonlyMap<string, BuilderBlock>;
 
+function validComponent(owner: string, value: unknown) {
+  if (typeof value !== 'string') return false;
+  const prefix = `zveno:${owner}/blocks/`;
+  return isAbsolute(value) || (value.startsWith(prefix) && /^[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*$/.test(value.slice(prefix.length)));
+}
+
 export function collectBlocks(modules: readonly ModuleDefinition[]): Catalog {
   const catalog = new Map<string, BuilderBlock>();
   for (const owner of modules) {
@@ -19,9 +25,8 @@ export function collectBlocks(modules: readonly ModuleDefinition[]): Catalog {
       } catch (cause) {
         throw new Error(`Block ${key}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
       }
-      const path = owner.blocks?.[block.name];
-      if (!owner.blocks || !Object.hasOwn(owner.blocks, block.name) || typeof path !== 'string' || !isAbsolute(path)) {
-        throw new Error(`Missing absolute component path for builder block: ${key}`);
+      if (!owner.blocks || !Object.hasOwn(owner.blocks, block.name) || !validComponent(owner.name, owner.blocks[block.name])) {
+        throw new Error(`Missing absolute component path or prepared handle for builder block: ${key}`);
       }
       catalog.set(key, block);
     }

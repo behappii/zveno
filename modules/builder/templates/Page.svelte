@@ -8,7 +8,7 @@
 </script>
 
 <svelte:head>
-  <link rel="stylesheet" href={`${props.assetBase}/builder.css`} />
+  <link rel="stylesheet" href={`${props.moduleAssetBase ?? props.assetBase}/builder.css`} />
 </svelte:head>
 
 <article data-template="builder/page">

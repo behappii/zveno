@@ -38,6 +38,27 @@ page components. A page with `standalone: true` uses the full width without
 the sidebar. Provide a way back to the admin panel on that page, including
 its loading and error states.
 
+## Installed module pages
+
+In registry mode the panel reads `X-Zveno-Generation` and requests
+`GET /api/extensions/runtime` after authentication. It receives menus and
+routes, checks page permissions, then loads the selected trusted package
+from `/_extensions/<generation>/<sha256>/admin/index.js`. The server also
+checks access to data. Source mode skips this registry request.
+
+The package compiler exports `mount(target, context)`. Version `0.1.0` of
+[`AdminContext`](src/lib/extensions.ts) provides the locale, module-relative
+page pattern, parameters, API client, read-only session and location stores,
+navigation helpers and an `AbortSignal`. Return a cleanup function or a
+promise resolving to one. The shell aborts the signal and calls the cleanup
+function once on exit. For Svelte pages the compiler connects imports from
+`@zveno/admin` to the host services and calls `unmount` during cleanup.
+
+The panel keeps its initial generation until the tab reloads. A
+`409 stale_generation` response leaves the editor open and offers to
+reload. Copy unsaved changes before reloading. The panel never retries
+the write automatically.
+
 ## Styling
 
 - The panel uses `Content-Security-Policy: default-src 'self'`. Use classes

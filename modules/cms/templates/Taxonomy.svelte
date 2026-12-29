@@ -5,7 +5,7 @@
 </script>
 
 <svelte:head>
-  <link rel="stylesheet" href={`${props.assetBase}/taxonomy.css`} />
+  <link rel="stylesheet" href={`${props.moduleAssetBase ?? props.assetBase}/taxonomy.css`} />
 </svelte:head>
 
 {#if props.taxonomy}

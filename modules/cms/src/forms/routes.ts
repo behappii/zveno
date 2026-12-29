@@ -5,7 +5,7 @@ import { requestLogFields } from '@zveno/module-kit/logging';
 import { escapeHtml, type TemplateProps } from '@zveno/theme-kit';
 import { baseContactPolicy, contactContentSecurityPolicy } from './render.ts';
 import { renderCms, sendCmsHtml } from '../public/render.ts';
-import { createFormService } from './service.ts';
+import type { createFormService } from './service.ts';
 import { contactTokenLifetimeMs, FormValidationError, type ContactConsent, type FormErrors, type FormValues } from './types.ts';
 
 class ContactHttpError extends Error {

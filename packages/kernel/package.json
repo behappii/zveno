@@ -21,6 +21,7 @@
     "./themes/archive": "./src/themes/archive.ts",
     "./themes/bootstrap": "./src/themes/bootstrap.ts",
     "./themes/probe": "./src/themes/probe.ts",
+    "./themes/release": "./src/themes/release.ts",
     "./themes/settings": "./src/themes/settings.ts",
     "./themes/store-postgres": "./src/themes/store-postgres.ts"
   },

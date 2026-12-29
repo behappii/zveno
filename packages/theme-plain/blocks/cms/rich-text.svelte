@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { textValue, type RichTextNode } from '../../../theme-kit/src/index';
-  import RichText from '../../../theme-kit/src/RichText.svelte';
+  import { textValue, type RichTextNode } from '@zveno/theme-kit';
+  import RichText from '@zveno/theme-kit/RichText.svelte';
   export let props: Record<string, unknown>;
 </script>
 <section class="plain-rich-text">

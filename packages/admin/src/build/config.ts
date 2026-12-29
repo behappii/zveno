@@ -8,6 +8,7 @@ import { stripRemoteFonts } from './fonts.ts';
 import { buildAdminRegistrySource, type AdminBuildModule } from './registry-source.ts';
 
 export type { AdminBuildModule } from './registry-source.ts';
+export { adminSources } from './registry-source.ts';
 
 const adminRoot = resolve(import.meta.dirname, '../..');
 const virtualModuleId = 'virtual:zveno-admin';

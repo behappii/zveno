@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ApiError } from '@zveno/module-kit';
-import { taxonomies as defaultTaxonomies } from '../config.ts';
+import { taxonomies as defaultTaxonomies } from '../content-types.ts';
 import type { TermStore, TermTransaction } from './store.ts';
 import type { TaxonomyDefinition, TermFields, TermScope } from './types.ts';
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { blockComponents } from 'virtual:zveno-registry';
-  import { safeUrl, formatDate, isImageData, type TemplateProps } from '../../theme-kit/src/index';
-  import Picture from '../../theme-kit/src/Picture.svelte';
-  import Blocks from '../../theme-kit/src/Blocks.svelte';
+  import { safeUrl, formatDate, isImageData, type TemplateProps } from '@zveno/theme-kit';
+  import Picture from '@zveno/theme-kit/Picture.svelte';
+  import Blocks from '@zveno/theme-kit/Blocks.svelte';
   export let props: TemplateProps;
   export let post = false;
 </script>

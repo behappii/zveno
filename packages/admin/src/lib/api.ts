@@ -26,6 +26,7 @@ export class ApiFailure extends Error {
 }
 
 export type ApiClient = {
+  readonly generation: string | null;
   get<T>(url: string): Promise<T>;
   post<T>(url: string, body?: unknown): Promise<T>;
   upload<T>(url: string, form: FormData, onProgress?: (percent: number) => void, signal?: AbortSignal): Promise<T>;
@@ -59,14 +60,39 @@ export function createApiClient(deps: {
   fetch: typeof fetch;
   getCsrfToken: () => string | null;
   onUnauthenticated: () => void;
+  onStaleGeneration?: () => void;
 }): ApiClient {
+  const generationHeader = 'X-Zveno-Generation';
+  // Отсутствие поколения в открытой статической панели тоже фиксируем.
+  // Фоновый GET или ответ 409 после перезапуска не обновляет версию редактора.
+  let generation: string | null | undefined;
+  function rememberGeneration(url: string, value: string | null, ok: boolean) {
+    if (generation !== undefined || !url.startsWith('/api/')) return;
+    if (value) generation = value;
+    else if (ok && (url === '/api/auth/session' || url === '/api/auth/login')) generation = null;
+  }
+
+  function mutationHeaders(url: string): Record<string, string> {
+    const headers: Record<string, string> = {};
+    if (!url.startsWith('/api/')) return headers;
+    const csrfToken = deps.getCsrfToken();
+    if (csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    if (generation) headers[generationHeader] = generation;
+    return headers;
+  }
+
+  function handleFailure(url: string, status: number, code: string | undefined) {
+    // 401 на входе — неверный пароль, а не потеря сессии.
+    if (status === 401 && !url.startsWith('/api/auth/')) deps.onUnauthenticated();
+    if (status === 409 && code === 'stale_generation') deps.onStaleGeneration?.();
+  }
+
   async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
     // Для формы Content-Type с границей выставляет сам браузер.
     if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
-    const csrfToken = deps.getCsrfToken();
-    if (method !== 'GET' && csrfToken) headers['X-CSRF-Token'] = csrfToken;
+    if (method !== 'GET') Object.assign(headers, mutationHeaders(url));
 
     let response: Response;
     try {
@@ -80,13 +106,13 @@ export function createApiClient(deps: {
       throw new ApiFailure(0, 'network', 'Нет связи с сервером. Проверьте соединение и повторите.');
     }
 
+    rememberGeneration(url, response.headers.get(generationHeader), response.ok);
     if (response.status === 204) return undefined as T;
     const payload = await response.json().catch(() => null) as (T & ErrorPayload) | null;
     if (response.ok && payload !== null) return payload;
 
     const error = payload?.error;
-    // 401 на входе — неверный пароль, а не потеря сессии.
-    if (response.status === 401 && !url.startsWith('/api/auth/')) deps.onUnauthenticated();
+    handleFailure(url, response.status, error?.code);
     const retryAfter = Number(response.headers.get('retry-after'));
     throw new ApiFailure(
       response.status,
@@ -107,8 +133,7 @@ export function createApiClient(deps: {
       xhr.open('POST', url);
       xhr.withCredentials = true;
       xhr.setRequestHeader('Accept', 'application/json');
-      const csrfToken = deps.getCsrfToken();
-      if (csrfToken) xhr.setRequestHeader('X-CSRF-Token', csrfToken);
+      for (const [name, value] of Object.entries(mutationHeaders(url))) xhr.setRequestHeader(name, value);
       xhr.upload.onprogress = (event) => {
         if (event.lengthComputable && event.total > 0) onProgress?.(Math.min(100, Math.floor((event.loaded / event.total) * 100)));
       };
@@ -118,15 +143,17 @@ export function createApiClient(deps: {
       signal?.addEventListener('abort', () => xhr.abort(), { once: true });
       xhr.onerror = () => reject(new ApiFailure(0, 'network', 'Нет связи с сервером. Проверьте соединение и повторите.'));
       xhr.onload = () => {
+        const ok = xhr.status >= 200 && xhr.status < 300;
+        rememberGeneration(url, xhr.getResponseHeader(generationHeader), ok);
         let payload: (T & ErrorPayload) | null = null;
         try { payload = JSON.parse(xhr.responseText) as T & ErrorPayload; } catch { payload = null; }
-        if (xhr.status >= 200 && xhr.status < 300 && payload !== null) {
+        if (ok && payload !== null) {
           onProgress?.(100);
           resolve(payload);
           return;
         }
-        if (xhr.status === 401) deps.onUnauthenticated();
         const error = payload?.error;
+        handleFailure(url, xhr.status, error?.code);
         reject(new ApiFailure(
           xhr.status,
           error?.code ?? 'unknown',
@@ -139,6 +166,7 @@ export function createApiClient(deps: {
   }
 
   return {
+    get generation() { return generation ?? null; },
     upload,
     get: (url) => request('GET', url),
     post: (url, body) => request('POST', url, body),

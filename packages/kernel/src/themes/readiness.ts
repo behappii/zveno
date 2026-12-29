@@ -47,9 +47,10 @@ function renderCheck(probe: () => Promise<void>) {
 
 export async function createThemeReadiness(theme: LoadedTheme, probe: () => Promise<void>) {
   const dir = dirname(theme.assetsDir);
-  const manifest = await fileCheck(join(dir, 'theme.json'));
-  const entry = await fileCheck(join(dir, 'server/index.js'));
-  const files = async () => await manifest() && await entry();
+  const checks = await Promise.all([
+    join(dir, 'theme.json'), join(dir, 'server/index.js'), ...(theme.ssrFiles ?? []),
+  ].map(fileCheck));
+  const files = async () => (await Promise.all(checks.map(check => check()))).every(Boolean);
   function newProbe() {
     const render = renderCheck(probe);
     return boundedProbe(async () => await files() && await render());

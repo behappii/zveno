@@ -18,6 +18,7 @@
     "./hydrate-island": "./src/hydrate-island.ts",
     "./islands": "./src/islands.ts",
     "./manifest": "./src/manifest.ts",
+    "./registry": "./src/registry.ts",
     "./source-notice": "./src/source-notice.ts"
   },
   "dependencies": {

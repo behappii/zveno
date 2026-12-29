@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { isImageData, safeUrl, textValue } from '../../../theme-kit/src/index';
-  import Picture from '../../../theme-kit/src/Picture.svelte';
+  import { isImageData, safeUrl, textValue } from '@zveno/theme-kit';
+  import Picture from '@zveno/theme-kit/Picture.svelte';
   export let props: Record<string, unknown>;
 </script>
 <figure class="plain-image">

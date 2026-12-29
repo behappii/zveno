@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { safeUrl, textValue } from '../../../theme-kit/src/index';
+  import { safeUrl, textValue } from '@zveno/theme-kit';
   export let props: Record<string, unknown>;
   $: secondaryHref = safeUrl(props.secondaryHref, '');
 </script>

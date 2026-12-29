@@ -6,19 +6,26 @@
   "type": "module",
   "files": [
     "src",
+    "extension.json",
+    "assets",
+    "locales",
     "admin",
     "blocks",
     "templates",
     "migrations"
   ],
+  "zveno": {
+    "extensionAssets": ["assets/contact.css", "assets/fallback.css", "assets/search.css", "assets/taxonomy.css"],
+    "extensionCanvas": true
+  },
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
     "./benchmark": "./src/benchmark.ts",
     "./config": "./src/config.ts",
     "./schema": "./src/schema.ts",
-    "./search.css": "./templates/search.css",
-    "./taxonomy.css": "./templates/taxonomy.css"
+    "./search.css": "./assets/search.css",
+    "./taxonomy.css": "./assets/taxonomy.css"
   },
   "dependencies": {
     "@tiptap/core": "^3.32.0",

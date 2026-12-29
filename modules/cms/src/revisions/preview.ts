@@ -12,7 +12,7 @@ import { cmsDocument, renderCms, sendCmsHtml } from '../public/render.ts';
 import type { ResolveSite } from '../site/service.ts';
 import { fromCanvas } from '../builder-adapter.ts';
 import type { ContentTypeDefinition } from '../types.ts';
-import { blockSchema, schemaForType } from '../config.ts';
+import { blockSchema, schemaForType } from '../content-types.ts';
 import { prepareEntryForRender } from '../render-entry.ts';
 
 // Themes may emit discovery links outside the head. Keep anchor text while

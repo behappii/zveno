@@ -1,5 +1,27 @@
 const base = '/admin';
 
+type MenuItem = { label: string; path: string; permission?: string };
+
+export function menuGroup(module: string, label: string, menu: readonly MenuItem[]) {
+  return {
+    module, label,
+    items: menu.map(item => ({
+      label: item.label,
+      href: `${base}/${module}/${item.path}`,
+      permission: item.permission ?? null,
+    })),
+  };
+}
+
+export function pagePermission(path: string, menu: readonly MenuItem[]): string | undefined {
+  let parent: MenuItem | undefined;
+  for (const item of menu) {
+    if (path !== item.path && !path.startsWith(item.path + '/')) continue;
+    if (!parent || item.path.length > parent.path.length) parent = item;
+  }
+  return parent?.permission;
+}
+
 export function adminPath(pathname: string): string {
   if (pathname !== base && !pathname.startsWith(`${base}/`)) return pathname;
   const rest = pathname.slice(base.length).replace(/\/+$/, '');

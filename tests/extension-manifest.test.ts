@@ -19,6 +19,24 @@ const files = [
 ].map(file);
 const manifest = { ...descriptor, files };
 
+test('only declared UI and island bundles may publish chunks and static assets', () => {
+  const prepared = {
+    ...manifest, requires: { ...requires, admin: '^0.1.0' },
+    entrypoints: { ...descriptor.entrypoints, admin: 'admin/index.js', islands: 'islands/manifest.json' },
+    files: [...files, ...['admin/index.js', 'admin/chunks/Edit-3q.js', 'admin/site.css', 'admin/font.woff2',
+      'islands/manifest.json', 'islands/assets/Card-a1.js', 'islands/assets/icon.svg'].map(file)],
+  };
+  assert.deepEqual(parseExtensionManifest(prepared), prepared);
+  for (const path of ['admin/chunks/edit.js', 'islands/assets/edit.js', 'islands/manifest.json']) {
+    assert.throws(() => parseExtensionManifest({ ...manifest, files: [...files, file(path)] }));
+  }
+  for (const path of ['admin/test.map', 'admin/shell.html', 'islands/other.json', 'ssr/other.js',
+    'admin/src/App.svelte', 'admin/.env', 'assets/executable.js', 'islands/raw.ts']) {
+    assert.throws(() => parseExtensionManifest({ ...prepared, files: [...prepared.files, file(path)] }), path);
+  }
+  assert.throws(() => parseExtensionManifest({ ...prepared, files: prepared.files.filter(f => f.path !== 'islands/manifest.json') }));
+});
+
 test('parses the source descriptor and requires a separate complete inventory for the release', () => {
   assert.deepEqual(parseExtensionDescriptor(descriptor), descriptor);
   assert.deepEqual(parseExtensionManifest(manifest), manifest);

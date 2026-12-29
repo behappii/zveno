@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { z } from 'zod';
-import type { IslandServices, ModuleDefinition } from '@zveno/module-kit';
+import type { IslandServices, ModuleDefinition, ReleaseAssets } from '@zveno/module-kit';
 import { moduleIslandDeclarations } from '@zveno/module-kit/islands';
 import { islandsAssetBase, renderIsland, type IslandAssets } from '@zveno/theme-kit/islands';
 import { mimeTypes } from './static.ts';
@@ -55,9 +55,30 @@ export async function registerIslands(
   app: FastifyInstance,
   modules: readonly ModuleDefinition[],
   dir: string,
+  runtime?: ReleaseAssets,
 ): Promise<(moduleName: string) => IslandServices> {
-  const declarations = modules.flatMap(moduleIslandDeclarations);
+  const declarations = runtime ? [] : modules.flatMap(moduleIslandDeclarations);
   const active = new Map<string, IslandAssets>();
+  const bases = new Map<string, string>();
+
+  if (runtime) {
+    for (const module of modules) {
+      const pack = runtime.modules.get(module.name);
+      if (!pack?.islands) continue;
+      const names = Object.keys(module.islands ?? {}).map(local => module.name + '.' + local);
+      const { manifest } = await loadManifest(join(pack.directory, 'islands'), names);
+      if (Object.keys(manifest.islands).length !== names.length) throw new Error('Unexpected packaged island');
+      for (const name of names) {
+        const assets = islandAssets.parse(manifest.islands[name]);
+        if (!/^[a-z][a-z0-9-]*\.[a-z][a-z0-9-]*$/.test(name)
+          || assets.files.some(file => !pack.files.has('islands/' + file))) {
+          throw new Error('Missing packaged island asset for ' + name);
+        }
+        active.set(name, assets);
+        bases.set(name, pack.base + 'islands/');
+      }
+    }
+  }
 
   if (declarations.length) {
     const { root, manifest } = await loadManifest(dir, declarations.map(([name]) => name));
@@ -99,7 +120,7 @@ export async function registerIslands(
       const id = `${moduleName}.${name}`;
       const assets = active.get(id);
       if (!assets) throw new Error(`Island ${id} is not declared by module ${moduleName}`);
-      return renderIsland(id, props, ssrBody, assets);
+      return renderIsland(id, props, ssrBody, assets, bases.get(id));
     },
   });
 }

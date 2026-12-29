@@ -1,6 +1,6 @@
 import type { ContentEntry, TemplateSample } from '@zveno/module-kit';
 import { getBlockVersions, type BlockRegistry } from './blocks/registry.ts';
-import { postTypes } from './config.ts';
+import { postTypes } from './content-types.ts';
 import { blogArchivePerPage } from './public/blog.ts';
 import type { SiteValues } from './site/types.ts';
 import type { ContentFieldType, ContentTypeDefinition } from './types.ts';

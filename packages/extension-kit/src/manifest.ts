@@ -24,6 +24,7 @@ const entrypoints = z.strictObject({
   server: z.literal('server/index.js').optional(),
   admin: z.literal('admin/index.js').optional(),
   ssr: z.literal('ssr/index.js').optional(),
+  islands: z.literal('islands/manifest.json').optional(),
 });
 const reservedDevice = /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i;
 const developmentFile = /(?:^|[._-])(?:tests?|specs?|fixtures?|node_modules|config|local)(?:[._-]|$)/i;
@@ -35,7 +36,8 @@ function isPayloadPath(path: string): boolean {
   if (parts.length > 16 || parts.some(part => part.length > 255 || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(part)
     || part.endsWith('.') || reservedDevice.test(part) || developmentFile.test(part))) return false;
   return path === 'LICENSE' || path === 'THIRD_PARTY_NOTICES' || path === 'theme.json'
-    || path === 'server/index.js' || path === 'admin/index.js' || path === 'ssr/index.js'
+    || path === 'server/index.js' || path === 'ssr/index.js' || path === 'islands/manifest.json'
+    || ((path.startsWith('admin/') || path.startsWith('islands/')) && (path.endsWith('.js') || asset.test(path)))
     || sql.test(path) || (path.startsWith('assets/') && asset.test(path))
     || (path.startsWith('locales/') && path.endsWith('.json') && locale.test(path.slice(8, -5)));
 }
@@ -54,6 +56,10 @@ const descriptor = z.strictObject({
   publicPrefixes: z.array(localName).optional(),
   blocks: z.array(localName).optional(),
   builderBlocks: z.array(localName).optional(),
+  builderHost: z.literal(true).optional(),
+  builderTargets: z.array(z.strictObject({
+    name: localName, path: z.string().regex(/^\/[a-z][a-z0-9-]*\/:slug$/),
+  })).optional(),
   blockAliases: recordInput.pipe(z.record(localName, localName)).optional(),
   permissions: z.array(permission).optional(),
   templates: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]*$/)).optional(),
@@ -66,13 +72,21 @@ const descriptor = z.strictObject({
   const issue = (field: string, message: string) => ctx.addIssue({ code: 'custom', path: [field], message });
   if (data.kind !== 'plugin' && !data.entrypoints.server) issue('entrypoints', 'Требуется server/index.js');
   if (data.entrypoints.admin && !data.requires.admin) issue('requires', 'Требуется версия admin');
+  if (data.entrypoints.islands && data.kind !== 'module') issue('entrypoints', 'Islands объявляет модуль');
   if ((data.kind === 'theme' || data.entrypoints.ssr) && !data.requires.ssr) issue('requires', 'Требуется версия ssr');
   for (const key of ['locales', 'capabilities', 'publicPrefixes', 'blocks', 'builderBlocks', 'permissions', 'templates'] as const) {
     const items = data[key] ?? [];
     if (new Set(items.map(item => item.toLowerCase())).size !== items.length) issue(key, 'Повтор значения');
   }
-  if (data.kind !== 'module' && (data.blocks || data.builderBlocks || data.blockAliases || data.templates)) {
-    issue('kind', 'Шаблоны и блоки объявляет модуль');
+  if (data.kind !== 'module' && (data.blocks || data.builderBlocks || data.blockAliases || data.templates
+    || data.builderHost || data.builderTargets)) {
+    issue('kind', 'Шаблоны, блоки и интеграцию конструктора объявляет модуль');
+  }
+  const targets = data.builderTargets ?? [];
+  for (const field of ['name', 'path'] as const) {
+    if (new Set(targets.map(target => target[field])).size !== targets.length) {
+      issue('builderTargets', 'Повтор имени или адреса цели конструктора');
+    }
   }
   const blocks = new Set(data.blocks);
   for (const local of data.builderBlocks ?? []) {
@@ -132,7 +146,9 @@ export const manifest = descriptor.safeExtend({
     }
     if (required.delete(path)) {
       if (!size) issue(`Пустой файл: ${path}`);
-    } else if (path !== 'LICENSE' && path !== 'THIRD_PARTY_NOTICES' && !path.startsWith('assets/')) {
+    } else if (path !== 'LICENSE' && path !== 'THIRD_PARTY_NOTICES' && !path.startsWith('assets/')
+      && !(data.entrypoints.admin && path.startsWith('admin/'))
+      && !(data.entrypoints.islands && path.startsWith('islands/'))) {
       issue(`Файл не объявлен в манифесте: ${path}`);
     }
   }

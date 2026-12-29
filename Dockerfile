@@ -30,6 +30,7 @@ RUN bun install --frozen-lockfile --production --filter '!@zveno/admin'
 FROM oven/bun:1.5.0-debian AS runtime
 WORKDIR /app
 ENV NODE_ENV=production \
+    NODE_PATH=/app/node_modules \
     HOST=0.0.0.0 \
     PORT=3000 \
     THEMES_DIR=/data/themes \
@@ -64,11 +65,12 @@ RUN rmdir --ignore-fail-on-non-empty modules examples/real-estate examples \
 USER bun
 EXPOSE 3000
 ENTRYPOINT []
-CMD ["bun", "scripts/server.ts"]
+CMD ["bun", "--no-install", "scripts/server.ts"]
 
 FROM postgres:17-bookworm AS transfer
 WORKDIR /app
 ENV NODE_ENV=production \
+    NODE_PATH=/app/node_modules \
     HOST=0.0.0.0 \
     PORT=3000 \
     THEMES_DIR=/data/themes \

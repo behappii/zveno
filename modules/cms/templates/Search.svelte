@@ -8,7 +8,7 @@
   const pageHref = (q: string, page: number) => `${action}?${new URLSearchParams({ q, page: String(page) })}`;
 </script>
 
-<svelte:head><link rel="stylesheet" href={`${props.assetBase}/search.css`} /></svelte:head>
+<svelte:head><link rel="stylesheet" href={`${props.moduleAssetBase ?? props.assetBase}/search.css`} /></svelte:head>
 
 {#if search}
   <section class="zv-section__in cms-search" data-template="cms/search">

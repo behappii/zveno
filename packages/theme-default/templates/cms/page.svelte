@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Blocks from '../../../theme-kit/src/Blocks.svelte';
+  import Blocks from '@zveno/theme-kit/Blocks.svelte';
   import { blockComponents } from 'virtual:zveno-registry';
-  import { textValue, type TemplateProps } from '../../../theme-kit/src/index';
+  import { textValue, type TemplateProps } from '@zveno/theme-kit';
   export let props: TemplateProps;
   $: allBlocks = props.entry?.blocks ?? [];
   $: page = props.entry?.type === 'page' ? props.entry : null;

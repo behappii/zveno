@@ -1,0 +1,36 @@
+{
+  "formatVersion": 1,
+  "kind": "module",
+  "name": "cms",
+  "version": "0.1.0",
+  "publisher": "zveno",
+  "requires": { "core": "^0.1.0", "moduleKit": "^0.1.0", "admin": "^0.1.0", "ssr": "^0.1.0" },
+  "dependencies": {},
+  "optionalDependencies": {},
+  "capabilities": ["admin", "database", "public.routes", "ssr"],
+  "publicPrefixes": ["blog", "search", "contact", "forms", "preview", "cms-assets", "category", "tag"],
+  "permissions": [
+    "forms.read", "forms.manage", "redirects.manage", "revisions.read", "terms.manage",
+    "entries.edit", "entries.publish", "entries.delete"
+  ],
+  "templates": ["404", "page", "post", "archive"],
+  "blocks": ["hero", "rich-text", "image", "cta", "cards", "code"],
+  "builderBlocks": ["hero", "cards", "cta", "code", "image", "rich-text"],
+  "blockAliases": {
+    "hero": "hero", "rich-text": "rich-text", "image": "image", "cta": "cta", "cards": "cards", "code": "code"
+  },
+  "locales": ["ru", "en"],
+  "entrypoints": { "server": "server/index.js", "admin": "admin/index.js", "ssr": "ssr/index.js" },
+  "migrations": [
+    { "id": "cms-0000-content", "path": "migrations/0000_content.sql" },
+    { "id": "cms-0001-entry-versions", "path": "migrations/0001_entry_versions.sql" },
+    { "id": "cms-0002-revisions", "path": "migrations/0002_revisions.sql" },
+    { "id": "cms-0003-taxonomies", "path": "migrations/0003_taxonomies.sql" },
+    { "id": "cms-0004-localized-settings", "path": "migrations/0004_localized_settings.sql" },
+    { "id": "cms-0005-redirects", "path": "migrations/0005_redirects.sql" },
+    { "id": "cms-0006-search", "path": "migrations/0006_search.sql" },
+    { "id": "cms-0007-form-submissions", "path": "migrations/0007_form_submissions.sql" },
+    { "id": "cms-0008-form-submission-nonces", "path": "migrations/0008_form_submission_nonces.sql" },
+    { "id": "cms-0009-public-queries", "path": "migrations/0009_public_queries.sql" }
+  ]
+}

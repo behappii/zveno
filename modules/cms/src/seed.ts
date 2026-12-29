@@ -1,7 +1,7 @@
 import type { Database } from '@zveno/db';
-import { createEntrySeedSchema } from './config.ts';
+import { createEntrySeedSchema } from './content-types.ts';
 import type { CmsContentProfile } from './entry-extension.ts';
-import { publicFixtures } from './public-fixtures.ts';
+import { starterContent } from './starter-content.ts';
 import { seedEntries } from './seed-entries.ts';
 
 const fixtureDates: Record<string, string> = {
@@ -14,7 +14,7 @@ const fixtureDates: Record<string, string> = {
 
 export async function seedCms(db: Database, profile: CmsContentProfile, authorId: number) {
   const schema = createEntrySeedSchema(profile.types, profile.locales);
-  const fixtures = publicFixtures(profile.defaultLocale).map(entry => {
+  const fixtures = starterContent(profile.defaultLocale).map(entry => {
     const parsed = schema.safeParse(entry);
     if (!parsed.success) throw new Error(`Invalid seed entry ${entry.slug}: ${parsed.error.message}`);
     return parsed.data;

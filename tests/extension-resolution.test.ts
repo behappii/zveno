@@ -29,6 +29,43 @@ function resolve(current: ReleasePackage[], fields: Partial<ResolutionInput> = {
   return kit.resolveRelease({ host, current, candidates: [], changes: [], ...fields });
 }
 
+test('only modules declare a Builder host or unique targets with one public prefix and slug', () => {
+  const target = { name: 'property', path: '/properties/:slug' };
+  assert.doesNotThrow(() => release('module/listings', '1.0.0', { builderTargets: [target] }));
+  for (const builderTargets of [
+    [{ ...target, name: 'other/property' }], [{ ...target, path: '/properties/details/:slug' }],
+    [{ ...target, path: '/properties/:id' }], [target, { ...target, name: 'duplicate' }],
+    [target, { ...target, path: '/apartments/:slug' }],
+  ]) {
+    assert.throws(() => release('module/listings', '1.0.0', { builderTargets }));
+  }
+  assert.throws(() => release('plugin/listings', '1.0.0', { builderTargets: [target] }));
+  assert.throws(() => release('plugin/layout', '1.0.0', { builderHost: true }));
+});
+
+test('target prefixes are reserved only for active owners composed with one enabled Builder host', () => {
+  const layout = release('module/layout', '1.0.0', { builderHost: true, publicPrefixes: ['pages'] });
+  const routes = release('module/routes', '1.0.0', { publicPrefixes: ['properties'] });
+  const owner = (prefix: string, key = 'module/listings') => release(key, '1.0.0', {
+    builderTargets: [{ name: 'property', path: '/' + prefix + '/:slug' }],
+  });
+  const listings = owner('properties');
+  assert.doesNotThrow(() => resolve([layout, listings]));
+  assert.doesNotThrow(() => resolve([routes, listings]));
+  assert.doesNotThrow(() => resolve([routes, listings, { ...layout, enabled: false }]));
+  assert.doesNotThrow(() => resolve([routes, { ...listings, enabled: false }, layout]));
+  assert.throws(() => resolve([routes, listings, { ...layout, enabled: false }], {
+    changes: [{ key: 'module/layout', enabled: true }],
+  }), /properties/);
+  assert.throws(() => resolve([listings, layout, owner('properties', 'module/other')]), /properties/);
+  for (const reserved of ['pages', 'ru', 'api']) {
+    assert.throws(() => resolve([layout, owner(reserved)]), new RegExp(reserved));
+  }
+  const second = release('module/alternative', '1.0.0', { builderHost: true });
+  assert.throws(() => resolve([layout, second]), /builder/i);
+  assert.doesNotThrow(() => resolve([layout, { ...second, enabled: false }, listings]));
+});
+
 test('a plugin cannot silently upgrade pinned CMS and reports the full chain without loading JS or SQL', () => {
   const cms = release('module/cms', '1.0.0', {
     migrations: [{ id: 'cms-0000', path: 'migrations/0000_entries.sql' }],
@@ -242,6 +279,16 @@ test('checks mandatory module templates from the authenticated theme.json, inclu
   }), /theme\.json/);
   const builder = release('module/builder', '1.0.0', { templates: ['page'] });
   assert.throws(() => resolve([theme, cms, builder], { themeFiles }), /builder\/page/);
+  const standalone = release('module/builder', '1.0.0', {
+    templates: ['page'], requires: { ...requires, ssr: '^0.1.0' }, capabilities: ['ssr'],
+    entrypoints: { server: 'server/index.js', ssr: 'ssr/index.js' },
+    files: [file('server/index.js'), file('ssr/index.js')],
+  });
+  assert.throws(() => resolve([theme, cms, standalone], { themeFiles }), /builder\/page/);
+  theme.manifest.capabilities = ['ssr'];
+  assert.doesNotThrow(() => resolve([theme, cms, standalone], { themeFiles }));
+  assert.throws(() => resolve([theme, cms, builder], { themeFiles }), /builder\/page/);
+  assert.throws(() => resolve([standalone]), /builder\/page/);
 });
 
 test('the registry and resolver accept only local source labels and grants requested by the signed release', () => {

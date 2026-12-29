@@ -139,6 +139,7 @@ export const extensionPackages = pgTable('extension_packages', {
 export const extensionActive = pgTable('extension_active', {
   singleton: boolean('singleton').default(true).primaryKey(),
   generationId: uuid('generation_id').notNull().references(() => extensionGenerations.id),
+  previousGeneration: uuid('previous_generation').references(() => extensionGenerations.id),
 }, (table) => [
   check('extension_active_singleton_check', sql`${table.singleton}`),
 ]);

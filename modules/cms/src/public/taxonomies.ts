@@ -2,7 +2,7 @@ import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { FastifyInstance } from 'fastify';
 import type { Database } from '@zveno/db';
 import type { PublicModuleContext } from '@zveno/module-kit';
-import { taxonomies as defaultTaxonomies } from '../config.ts';
+import { taxonomies as defaultTaxonomies } from '../content-types.ts';
 import { maxTermSlugLength, publicPath, slugPattern, taxonomyPath, type EntryRoutes } from '../paths.ts';
 import { entries, revisions, terms } from '../schema.ts';
 import { renderCms, sendCmsHtml } from './render.ts';

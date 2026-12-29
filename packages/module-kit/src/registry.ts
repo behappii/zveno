@@ -1,4 +1,31 @@
-import type { ModuleDefinition, RequiredTemplate } from './index.ts';
+import type { AdminDefinition, ModuleDefinition, RequiredTemplate } from './index.ts';
+
+/** Navigation must be usable by the shell before an operator can activate it. */
+export function checkAdminDefinition(name: string, admin: Pick<AdminDefinition, 'group' | 'menu'> & {
+  pages: readonly { path: string; standalone?: boolean }[];
+}) {
+  const paths = new Set<string>();
+  const menu = new Set<string>();
+  if (typeof admin.group?.label !== 'string' || !Array.isArray(admin.pages) || !Array.isArray(admin.menu)) {
+    throw new Error('Invalid admin module: ' + name);
+  }
+  for (const { path, standalone } of admin.pages) {
+    if (typeof path !== 'string' || !/^[a-z0-9-]+(?:\/:?[a-z0-9-]+)*$/.test(path)) {
+      throw new Error(`Invalid admin page path in ${name}: ${path}`);
+    }
+    if (paths.has(path)) throw new Error(`Duplicate admin page: /${name}/${path}`);
+    if (standalone !== undefined && typeof standalone !== 'boolean') throw new Error('Invalid admin page in ' + name);
+    paths.add(path);
+  }
+  for (const { label, path, permission } of admin.menu) {
+    if (!paths.has(path)) throw new Error(`Admin menu item "${path}" has no page in ${name}`);
+    if (typeof label !== 'string' || menu.has(path)
+      || (permission !== undefined && (typeof permission !== 'string' || !permission))) {
+      throw new Error('Invalid admin menu in ' + name);
+    }
+    menu.add(path);
+  }
+}
 
 type BlockProvider = Pick<ModuleDefinition, 'name' | 'blocks' | 'blockAliases'>;
 const blockName = /^[a-z][a-z0-9-]*$/;

@@ -6,6 +6,7 @@ x-site: &site
 
 x-runtime: &runtime
   NODE_ENV: production
+  ZVENO_RELEASE_MODE: ${ZVENO_RELEASE_MODE:-source}
   PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Set PUBLIC_ORIGIN}
   THEMES_DIR: /data/themes
   BUILTIN_THEME_DIR: /app/builtin/default

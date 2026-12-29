@@ -6,9 +6,10 @@ import { coreMigrations } from '../../packages/db/src/core-migrations.ts';
 import { runMigrations } from '../../packages/db/src/migrate.ts';
 
 export type TestDatabaseEnv = 'TEST_DATABASE_URL' | 'TEST_DATABASE_URL_SECOND';
+export type Cleanup = { after(fn: () => void | Promise<void>): void };
 
 export async function testSchema(
-  t: TestContext,
+  t: Cleanup,
   prefix: 'zveno_test' | 'zveno_dev' = 'zveno_test',
   database: TestDatabaseEnv = 'TEST_DATABASE_URL',
 ) {

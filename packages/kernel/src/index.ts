@@ -18,7 +18,9 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { createDb, type Database } from '@zveno/db';
 import { ModuleRegistry } from '@zveno/module-kit/registry';
-import { needsTheme, type ModuleContext, type PublicServices, type SiteConfig } from '@zveno/module-kit';
+import { needsTheme, type ModuleContext, type PublicServices, type ReleaseAssets, type SiteConfig } from '@zveno/module-kit';
+import { registerGenerationGuard, registerReleaseAssets } from './release.ts';
+export { kernelPermissions } from './auth/permissions.ts';
 import type { RuntimeEnv } from './env.ts';
 import { registerAdmin } from './admin-static.ts';
 import { PermissionRegistry } from './auth/permissions.ts';
@@ -54,6 +56,7 @@ export type AppEnv = {
 };
 
 export type CreateAppOptions = {
+  runtime?: ReleaseAssets;
   /** Install instance-wide hooks before the first route is registered. */
   configureServer?: (app: FastifyInstance) => void;
   requestRateLimitStore?: RequestRateLimitStore;
@@ -97,14 +100,14 @@ export type ZvenoApp = {
   storage?: Storage;
 };
 
-async function registerThemeAssets(app: FastifyInstance, findTheme: (name: string) => LoadedTheme | null) {
+async function registerThemeAssets(
+  app: FastifyInstance, findTheme: (name: string) => LoadedTheme | null, previous?: ReadonlyMap<string, string>,
+) {
   app.get('/themes/:name/:version/assets/*', async (request, reply) => {
     const params = request.params as { name: string; version: string; '*': string };
     const theme = findTheme(params.name);
-    if (!theme || params.name !== theme.name || params.version !== theme.version) {
-      return reply.code(404).send({ error: 'Theme not found' });
-    }
-    const path = themeFilePath(theme, params['*']);
+    const path = theme && params.name === theme.name && params.version === theme.version
+      ? themeFilePath(theme, params['*']) : previous?.get(request.raw.url?.split('?', 1)[0] ?? '');
     if (!path) return reply.code(404).send({ error: 'Asset not found' });
     try {
       const content = await readFile(path);
@@ -143,8 +146,9 @@ export async function createApp(
   options.configureServer?.(app);
   app.setValidatorCompiler(validatorCompiler);
   registerErrorHandling(app);
+  registerGenerationGuard(app, options.runtime?.generation);
 
-  const islandsFor = await registerIslands(app, registry.modules, options.islandsDir ?? resolve('dist/islands'));
+  const islandsFor = await registerIslands(app, registry.modules, options.islandsDir ?? resolve('dist/islands'), options.runtime);
 
   // postgres.js подключается при первом запросе, поэтому приложение без базы
   // собирается и отвечает на маршруты, которые к ней не обращаются.
@@ -177,6 +181,7 @@ export async function createApp(
     now: options.now,
   });
 
+  if (options.runtime) registerReleaseAssets(app, site, options.runtime, auth);
   registerRealtimeRoute(app, realtime, env.publicOrigin, options.realtimeConnectionQuota);
 
   app.get('/api/health', async () => ({
@@ -283,7 +288,7 @@ export async function createApp(
       await module.public?.(app, { ...context, public: publicThemes });
     }
   }
-  if (themeHost) await registerThemeAssets(app, (name) => themeHost.loaded(name));
+  if (themeHost) await registerThemeAssets(app, (name) => themeHost.loaded(name), options.runtime?.previous);
   else if (options.theme) await registerThemeAssets(app, (name) => options.theme?.name === name ? options.theme : null);
 
   const adminDir = options.adminDir === undefined
