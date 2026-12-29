@@ -17,7 +17,7 @@ import { PostgresBuilderStore } from '../modules/builder/src/store-postgres.ts';
 import { siteConfig } from '../site.config.ts';
 import { testSchema } from './helpers/database.ts';
 
-const images = [41, 42, 43].map((id) => ({
+const images = [41, 42, 43, 44].map((id) => ({
   id, key: `${id}.png`, originalName: `${id}.png`, mime: 'image/png', size: 10, width: 1, height: 1,
 }));
 
@@ -78,7 +78,11 @@ test('migrations are repeatable and concurrent saves preserve the published revi
   assert.deepEqual(await usages(41), expected);
   assert.deepEqual(await usages(42), expected);
   await store.publish(initial.id, 4, user.id);
-  assert.deepEqual(await usages(41), []);
+  assert.deepEqual(await usages(41), expected);
+  const legacyImage = {
+    ...document, roots: [{ id: randomUUID(), type: 'legacy/hero', version: 99, props: { imageMediaId: 404 } }],
+  };
+  await assert.rejects(store.save(initial.id, 4, legacyImage, 'Missing', user.id), { status: 400 });
 });
 
 test('withBuilder locks nested media on create and save, preserving unchanged unavailable blocks', {
@@ -156,7 +160,9 @@ test('withBuilder locks nested media on create and save, preserving unchanged un
   assert.equal((await remove(41)).statusCode, 409);
   const { id } = created.json();
   const unknown = { ...cards(404), version: 99 };
-  await client`UPDATE builder_revisions SET document = ${client.json({ schemaVersion: 1, roots: [unknown] })}
+  const archived = { ...cards(41), type: 'retired/cards', version: 99 };
+  const historical = { ...archived, props: { ...archived.props, imageMediaId: 44 } };
+  await client`UPDATE builder_revisions SET document = ${client.json({ schemaVersion: 1, roots: [unknown, historical] })}
     WHERE document_id = ${id} AND revision = 1`;
   const save = (mediaId: number) => app.inject({
     method: 'PUT', url: `/api/builder/documents/${id}/draft`, headers,
@@ -170,4 +176,13 @@ test('withBuilder locks nested media on create and save, preserving unchanged un
   assert.deepEqual(saved.json().document.roots[1], unknown);
   assert.equal((await remove(42)).statusCode, 409);
   assert.deepEqual(checked, [[404], [43], [41], [404], [42]]);
+  const detail = await app.inject({ url: '/api/media/41', headers });
+  assert.deepEqual(detail.json().usage, [{ label: 'Draft (RU)', href: '/admin/builder/pages/' + id }]);
+  // The target has been removed. Even the current title and link are now hidden.
+  await client`UPDATE builder_documents SET kind = 'template' WHERE id = ${id}`;
+  for (const mediaId of [41, 44]) {
+    const result = await remove(mediaId);
+    assert.equal(result.statusCode, 409);
+    assert.deepEqual(result.json().error.details.usage, [{ label: 'Используется в недоступном документе конструктора' }]);
+  }
 });

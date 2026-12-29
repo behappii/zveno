@@ -5,11 +5,15 @@ import {
   type PermissionDefinition,
   type Role,
 } from '@zveno/module-kit';
+import type { StoredSession } from './store.ts';
+
+const ownerOnly = ['themes.install', 'extensions.install', 'extensions.manage', 'extensions.purge'];
 
 export const kernelPermissions: readonly PermissionDefinition[] = [
   { name: 'site.manage', minRole: 'admin' },
   { name: 'themes.manage', minRole: 'admin' },
-  { name: 'themes.install', minRole: 'admin' },
+  { name: 'extensions.read', minRole: 'admin' },
+  ...ownerOnly.map(name => ({ name, minRole: 'admin' as const })),
   { name: 'media.upload', minRole: 'author' },
   { name: 'media.edit', minRole: 'editor' },
   { name: 'media.delete', minRole: 'editor' },
@@ -46,7 +50,8 @@ export class PermissionRegistry {
     return this.byName.has(name);
   }
 
-  allows(role: Role, name: string, createdAt?: Date): boolean {
+  private canGrant(role: Role, name: string, createdAt: Date | undefined, isOwner: boolean): boolean {
+    if (ownerOnly.includes(name) && (!isOwner || role !== 'admin')) return false;
     if (this.policy.themesAvailable === false && (name === 'themes.manage' || name === 'themes.install')) return false;
     if (name === 'themes.install') {
       const since = this.policy.themeInstallSince;
@@ -56,7 +61,15 @@ export class PermissionRegistry {
     return permission ? roleAtLeast(role, permission.minRole) : false;
   }
 
+  allows(role: Role, name: string, createdAt?: Date): boolean {
+    return this.canGrant(role, name, createdAt, false);
+  }
+
   forRole(role: Role, createdAt?: Date): string[] {
     return [...this.byName.keys()].filter((name) => this.allows(role, name, createdAt));
+  }
+
+  forSession(user: StoredSession['user'], createdAt: Date): string[] {
+    return [...this.byName.keys()].filter(name => this.canGrant(user.role, name, createdAt, !!user.ownerEpoch));
   }
 }

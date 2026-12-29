@@ -1,0 +1,5 @@
+{
+  "key": "module/builder",
+  "tables": ["builder_documents", "builder_revisions"],
+  "retention": []
+}

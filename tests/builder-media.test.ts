@@ -6,7 +6,7 @@ import { png } from './helpers/images.ts';
 import { createTestApp } from './helpers/app.ts';
 import { MemoryBuilderStore } from './helpers/builder.ts';
 
-test('builder media references include active drafts and published trees but not obsolete revisions', async (t) => {
+test('builder media references include drafts, publications and older revisions of unavailable blocks', async (t) => {
   const store = new MemoryBuilderStore();
   const { app, login } = await createTestApp({ modules: withBuilder([], { store }) });
   t.after(() => app.close());
@@ -46,6 +46,7 @@ test('builder media references include active drafts and published trees but not
   }, 1);
   assert.deepEqual(await usage(3), hidden);
   await store.publish(first.id, 2, 1);
-  assert.deepEqual(await usage(1), []);
+  assert.deepEqual(await usage(1), place);
+  assert.deepEqual(await usage(1, author.headers), hidden);
   assert.deepEqual(await usage(2), place);
 });

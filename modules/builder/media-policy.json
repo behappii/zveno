@@ -1,0 +1,7 @@
+{
+  "formatVersion": 1,
+  "packageKey": "module/builder",
+  "sources": [
+    { "table": "builder_revisions", "columns": ["document"] }
+  ]
+}

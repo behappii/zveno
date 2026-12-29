@@ -39,8 +39,8 @@ function changedMediaIds(document: BuilderDocument, previous?: BuilderDocument) 
       const prior = before && typeof before === 'object' && Array.isArray(before) === Array.isArray(next)
         ? before as Record<string, unknown> : undefined;
       for (const [key, value] of Object.entries(next)) {
-        if (key === 'mediaId' && typeof value === 'number') {
-          if (prior?.mediaId === value) continue;
+        if ((key === 'mediaId' || key === 'imageMediaId') && typeof value === 'number') {
+          if (prior?.[key] === value) continue;
           if (!Number.isInteger(value) || value < 1 || value > MAX_DB_INTEGER) throw missingMedia();
           ids.add(value);
         } else if (value !== null && typeof value === 'object') pending.push([value, prior?.[key]]);
@@ -66,13 +66,15 @@ export class PostgresBuilderStore implements BuilderStore {
 
   async findByMediaId(mediaId: number, scope?: MediaUsageScope) {
     const db = scope?.sourceDb === this.db ? scope.db as Database : this.db;
-    // Учитываем и блоки отключённых модулей, для которых нет схемы полей.
+    // Проверяем всю историю, включая неизвестные блоки. Для ссылки на
+    // документ берём только его нынешний заголовок.
     return db.select({ id: docs.id, title: revisions.title, locale: docs.locale, kind: docs.kind, key: docs.key })
       .from(docs).innerJoin(revisions, current)
       .where(sql`EXISTS (
         SELECT 1 FROM ${revisions} AS r
-        WHERE r.document_id = ${docs.id} AND r.revision IN (${docs.revision}, ${docs.publishedRevision})
-        AND jsonb_path_exists(r.document, 'strict $.** ? (@.mediaId == $id)', jsonb_build_object('id', ${mediaId}::int))
+        WHERE r.document_id = ${docs.id}
+        AND jsonb_path_exists(r.document, 'strict $.** ? (@.mediaId == $id || @.imageMediaId == $id)',
+          jsonb_build_object('id', ${mediaId}::int))
       )`);
   }
 

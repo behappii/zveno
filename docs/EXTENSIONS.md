@@ -227,3 +227,31 @@ automatically retries a mutation.
   volume access and empty module list in the Empty configuration.
   To return to source mode, restore the complete previous site and its
   matching database, then start with `source`. The switch is explicit.
+
+## Installation owner
+
+Migrate the source installation with the new core migrations first. Set
+`DATABASE_URL` to an operator connection. Existing sites start without an
+owner. Use a trusted terminal to view or change the assignment.
+
+```sh
+bun run cms extension owner show
+bun run cms extension owner assign <site-id> <epoch> <admin-id>
+bun run cms extension owner revoke <site-id> <epoch>
+```
+
+Verify the database and site. Substitute the current `siteId` and `epoch`
+from `show`, and the numeric ID of an existing administrator in `users`.
+Every assignment or revocation rotates the epoch. To transfer ownership,
+use `assign` with another ID and sign in again.
+
+Only one administrator may own the installation. A change invalidates both
+users' sessions and pending confirmations. Demotion revokes ownership.
+Promotion alone cannot restore it. Operators can audit `extension_owner_log`.
+In source mode the owner can install executable themes only with
+`THEME_CODE_INSTALL=1` after signing in since the server started.
+Registry mode disallows that setting.
+
+In Compose, use the `operator` service after
+[preparing database roles](DEPLOYMENT.md). For example, run
+`zveno_compose run --rm operator bun run cms extension owner show`.

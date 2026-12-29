@@ -29,6 +29,7 @@ export const sessions = pgTable('sessions', {
   id: uuid('id').defaultRandom().primaryKey(),
   userId: integer('user_id').notNull().references(() => users.id),
   roleAtLogin: text('role_at_login'),
+  ownerEpoch: uuid('owner_epoch'),
   tokenHash: text('token_hash').notNull().unique(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),

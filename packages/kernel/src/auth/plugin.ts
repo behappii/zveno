@@ -60,7 +60,7 @@ export async function registerAuth(app: FastifyInstance, options: AuthOptions): 
     id: user.id,
     email: user.email,
     role: user.role,
-    permissions: Object.freeze(permissions.forRole(user.role, createdAt)),
+    permissions: Object.freeze(permissions.forSession(user, createdAt)),
   });
 
   async function readSession(token: string, reply?: FastifyReply): Promise<AuthUser | null> {

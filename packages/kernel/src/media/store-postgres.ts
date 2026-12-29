@@ -45,6 +45,14 @@ export class PostgresMediaStore implements MediaStore {
     return new Set(rows.map(({ id }) => id));
   }
 
+  async isRetained(id: number, transaction?: unknown) {
+    const db = (transaction ?? this.db) as Database;
+    const rows = await db.execute(sql`
+      SELECT 1 FROM extension_retained_media WHERE media_id = ${id} LIMIT 1
+    `);
+    return rows.length !== 0;
+  }
+
   async reserveRemoval(id: number, check: (transaction: unknown) => Promise<void>) {
     return this.db.transaction(async (tx) => {
       // Writers hold FOR SHARE until commit. Under READ COMMITTED the next

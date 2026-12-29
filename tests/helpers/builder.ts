@@ -9,7 +9,7 @@ import {
   type NewDocument,
 } from '../../modules/builder/src/store.ts';
 
-type StoredDocument = { draft: DocumentRecord; published: DocumentRecord | null };
+type StoredDocument = { draft: DocumentRecord; published: DocumentRecord | null; revisions: BuilderDocument[] };
 
 export class MemoryBuilderStore implements BuilderStore {
   private readonly records = new Map<number, StoredDocument>();
@@ -22,10 +22,10 @@ export class MemoryBuilderStore implements BuilderStore {
   async findByMediaId(mediaId: number) {
     function includes(value: unknown): boolean {
       if (!value || typeof value !== 'object') return false;
-      return ('mediaId' in value && value.mediaId === mediaId) || Object.values(value).some(includes);
+      return ('mediaId' in value && value.mediaId === mediaId)
+        || ('imageMediaId' in value && value.imageMediaId === mediaId) || Object.values(value).some(includes);
     }
-    return [...this.records.values()].filter(({ draft, published }) =>
-      includes(draft.document) || includes(published?.document))
+    return [...this.records.values()].filter(({ revisions }) => revisions.some(includes))
       .map(({ draft: { id, title, locale, kind, key } }) => ({ id, title, locale, kind, key }));
   }
 
@@ -40,13 +40,14 @@ export class MemoryBuilderStore implements BuilderStore {
   async create(input: NewDocument, _actorId: number) {
     if (this.find(input.kind, input.key, input.locale)) throw duplicateDocument();
     const draft = { ...structuredClone(input), id: this.nextId++, revision: 1, publishedRevision: null };
-    this.records.set(draft.id, { draft, published: null });
+    this.records.set(draft.id, { draft, published: null, revisions: [draft.document] });
     return structuredClone(draft);
   }
 
   async save(id: number, expectedRevision: number, document: BuilderDocument, title: string, _actorId: number) {
     const record = this.current(id, expectedRevision);
     record.draft = { ...record.draft, document: structuredClone(document), title, revision: expectedRevision + 1 };
+    record.revisions.push(record.draft.document);
     return structuredClone(record.draft);
   }
 

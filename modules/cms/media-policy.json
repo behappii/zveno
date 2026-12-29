@@ -1,0 +1,8 @@
+{
+  "formatVersion": 1,
+  "packageKey": "module/cms",
+  "sources": [
+    { "table": "entries", "columns": ["blocks", "data", "seo"] },
+    { "table": "revisions", "columns": ["snapshot"] }
+  ]
+}

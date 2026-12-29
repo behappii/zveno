@@ -50,18 +50,20 @@ should only upload archives from trusted authors.
 
 ## Permissions and upgrades
 
-Rebuild the admin with `bun run admin:build` and restart the server on upgrade.
-Theme permissions require no role or database changes. Administrators retain
+Apply core migrations and [assign an owner](EXTENSIONS.md#installation-owner).
+Rebuild the admin with `bun run admin:build` and restart the server.
+Administrators retain
 `themes.manage` for colors, logos, previews and activation of installed themes.
 Uploading, replacing and removing themes also requires `themes.install`. Rename
-any third-party permission using this name before upgrading.
+any third-party permission using this name before upgrading. A change in letter
+case alone (such as `1.0.0-rc.1` to `1.0.0-RC.1`) cannot replace a release.
 
 The default is `THEME_CODE_INSTALL=0`. The server still imports all installed
 themes at startup, including inactive ones. Review the entire catalog before
-upgrading. Pin a bundle if you trust only that build. To temporarily restore
-the previous permissions, set `THEME_CODE_INSTALL=1`, leave `THEME_PIN` empty
-and restart the server. **Any administrator** who signs in after startup
-can now install server code. Sign in again after each restart to install
+upgrading. Pin a bundle if you trust only that build. To temporarily
+allow installation in source mode, set `THEME_CODE_INSTALL=1`, leave `THEME_PIN` empty
+and restart the server. Only the owner who signs in after startup can
+install server code. Sign in again after each restart to install
 a theme. Renewing a previous session does not grant this permission.
 After installing, restore `0`, restart the server and reload the admin page.
 
@@ -113,7 +115,7 @@ To test ZIP installation, start a separate staging site with uploads enabled.
 THEME_PIN= THEME_CODE_INSTALL=1 bun run start
 ```
 
-1. Sign in as an administrator and open `/admin/themes`. Click **Upload theme (.zip)**, select `dist/theme-example-0.1.1.zip` and check that the Theme Example card shows `0.1.1`.
+1. Sign in as the installation owner and open `/admin/themes`. Click **Upload theme (.zip)**, select `dist/theme-example-0.1.1.zip` and check that the Theme Example card shows `0.1.1`.
 2. Click **Preview**. At `/?theme=theme-example` you should see a Theme Example preview banner. Visit another published page in the same session and verify the banner remains. Open the same preview URL in a private window while signed out. The active site theme should appear without the banner.
 3. Exit preview, return to **Themes** and click **Activate** on Theme Example. Refresh `/` without `?theme=` in the private window. The page should now load `/themes/theme-example/0.1.1/assets/plain.css`.
 4. Check the home page, a published page and a 404 page at 390 and 1440 px. Disable client JavaScript in the public tab and reload. Content, menus and translation links should remain accessible. Follow a published translation link if available.

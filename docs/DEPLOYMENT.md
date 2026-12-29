@@ -133,6 +133,13 @@ installed Default theme with the ZIP for version 1.1.1 or later. In custom theme
 | `operator` | `zveno_owner` | Own the database, migrate, back up and transfer sites |
 | `app` | `zveno_app` | Read and change site rows and use sequences |
 
+After migration 0009 the web role reads admin accounts. For row locking on
+login it has update permission only on `users.created_at`. Use `operator`
+to create administrators, change roles or passwords, or
+[transfer ownership](EXTENSIONS.md#installation-owner). For ownership
+and retained media, the web role can read only the three owner state fields
+and the IDs of protected files.
+
 Use `run --rm` for `bootstrap` and `operator`. A regular `up` skips them.
 The app receives only its own database password via `PGPASSWORD`. Restrict
 access to Docker and the environment file. Use `config --quiet` to validate
@@ -197,7 +204,8 @@ inactive ones. Review them before upgrading.
 
 To temporarily allow installation, leave `THEME_PIN` empty, set
 `THEME_CODE_INSTALL=1` and recreate the app with `zveno_compose up -d --wait app`.
-**Any administrator** who signs in after startup receives `themes.install`.
+Only the [installation owner](EXTENSIONS.md#installation-owner) who signs
+in after startup receives `themes.install`. Assign an owner before uploading a ZIP.
 Sign in again after each restart to install a theme. Only use reviewed
 archives. Check `theme.code` events, restore `0` and recreate the app.
 
@@ -334,7 +342,8 @@ curl -fsS https://zveno.example.com/api/ready
 
 `/api/health` checks HTTP availability even during a database outage.
 Compose uses `/api/ready` to check access to the PostgreSQL tables for users,
-sessions, settings and media. If the site requires a theme, it also checks
+sessions, settings, media, ownership and retained file references.
+If the site requires a theme, it also checks
 the manifest, server entry and a sample render. Success returns HTTP 200.
 Failures and timeouts return 503. Asynchronous operations share a 1.5-second
 deadline. Synchronous code in a trusted theme can block the whole process.

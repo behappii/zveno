@@ -6,6 +6,8 @@ export type StoredUser = {
   email: string;
   passwordHash: string | null;
   role: Role;
+  /** Present only for the current site owner. Never supplied by a client. */
+  ownerEpoch?: string;
 };
 
 export type NewSession = {
@@ -18,6 +20,7 @@ export type StoredSession = NewSession & { user: Omit<StoredUser, 'passwordHash'
 
 export function matchesVerifiedUser(current: StoredUser, verified: StoredUser): boolean {
   return current.id === verified.id && current.email === verified.email
+    && current.ownerEpoch === verified.ownerEpoch
     && current.role === verified.role && current.passwordHash === verified.passwordHash;
 }
 
@@ -31,7 +34,7 @@ export interface AuthStore {
   findUserById(id: number): Promise<StoredUser | null>;
   /** Recheck the verified account and issue a session atomically with respect to revocation. */
   createSession(session: NewSession, verified: StoredUser): Promise<boolean>;
-  /** Read the session and its user together. Reject a missing or changed login role. */
+  /** Read both together. Reject a missing or changed login role and any mismatch in the owner epoch. */
   findSession(tokenHash: string): Promise<StoredSession | null>;
   extendSession(tokenHash: string, expiresAt: Date): Promise<void>;
   deleteSession(tokenHash: string): Promise<void>;
@@ -76,9 +79,9 @@ export class MemoryAuthStore implements AuthStore {
       this.sessions.delete(tokenHash);
       return null;
     }
-    const { id, email, role } = current;
+    const { id, email, role, ownerEpoch } = current;
     return {
-      tokenHash, user: { id, email, role },
+      tokenHash, user: { id, email, role, ...(ownerEpoch && { ownerEpoch }) },
       createdAt: new Date(session.createdAt), expiresAt: new Date(session.expiresAt),
     };
   }

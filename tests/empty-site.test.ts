@@ -202,6 +202,15 @@ test('a fresh Empty site installs, builds, migrates, seeds and serves the core A
     assert.match(logs, /"event":"release_configuration_match"/);
     await client`ALTER TABLE extension_active RENAME TO inaccessible_after_startup`;
     assert.equal((await request('/api/ready')).status, 200);
+    for (const table of ['extension_site', 'extension_retained_media']) {
+      await client`ALTER TABLE ${client(table)} RENAME TO unavailable_auth_or_media`;
+      try {
+        assert.equal((await request('/api/ready')).status, 503, table);
+        assert.equal((await request('/api/health')).status, 200);
+      } finally {
+        await client`ALTER TABLE unavailable_auth_or_media RENAME TO ${client(table)}`;
+      }
+    }
     await client`ALTER TABLE settings RENAME TO unavailable_settings`;
     try {
       assert.equal((await request('/api/ready')).status, 503);

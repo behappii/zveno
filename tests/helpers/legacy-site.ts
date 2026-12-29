@@ -22,7 +22,7 @@ import { jpeg } from './images.ts';
 import { multipart } from './multipart.ts';
 
 const origin = 'http://example.test';
-const site = {
+export const legacySite = {
   ...siteConfig,
   modules: [createCmsModule({ contact: { enabled: true, consent: {
     ru: { text: 'Тестовое согласие', privacyUrl: '/blog/legacy-release' },
@@ -31,7 +31,7 @@ const site = {
 };
 
 export async function openLegacySite(db: Database, root: string, builtinDir?: string) {
-  const { app } = await createApp(site, {
+  const { app } = await createApp(legacySite, {
     database: { db, close: async () => {} },
     storage: new DiskStorage(join(root, 'uploads')),
     themes: { root: join(root, 'themes'), builtinDir, allowCodeInstall: builtinDir !== undefined },
@@ -47,6 +47,7 @@ type Entry = Pick<RevisionSnapshot, 'blocks'> & { id: number; updatedAt: string 
 
 /** Use a fresh PostgreSQL schema and a fresh directory supplied by the caller. */
 export async function createLegacySite({ db, url, root }: { db: Database; url: string; root: string }) {
+  const site = legacySite;
   const migrations = [...site.coreMigrations, ...site.modules.flatMap(module => module.migrations ?? [])];
   await runMigrations(migrations, url);
   const defaults = await buildSiteTheme({ directory: 'packages/theme-default', modules: site.modules, outDir: join(root, 'build') });
@@ -57,6 +58,16 @@ export async function createLegacySite({ db, url, root }: { db: Database; url: s
     await createUser(db, { email: `${role}@example.test`, role, passwordHash });
   }
 
+  // This helper also runs on bf0c5ad, before installation ownership existed.
+  // On newer builds approve the test ZIP for one login, then restore the
+  // legacy state (no owner and both ordinary source sessions).
+  const [capabilities] = await db.execute<{ owner: boolean }>(
+    sql`SELECT to_regclass('extension_site') IS NOT NULL AS owner`,
+  );
+  if (capabilities.owner) {
+    await db.execute(sql`UPDATE extension_site SET owner_id = (SELECT id FROM users WHERE role = 'admin'),
+      owner_role = 'admin', epoch = gen_random_uuid(), actor_id = 'fixture'`);
+  }
   const app = await openLegacySite(db, root, defaults.output);
   try {
     async function request(options: InjectOptions, status: number) {
@@ -71,7 +82,7 @@ export async function createLegacySite({ db, url, root }: { db: Database; url: s
       assert.ok(session);
       return { origin, cookie: `zveno_session=${session.value}`, 'x-csrf-token': response.json<{ csrfToken: string }>().csrfToken };
     }
-    const admin = await login('admin');
+    let admin = await login('admin');
     const editor = await login('editor');
     async function upload(url: string, headers: typeof admin, filename: string, type: string, data: Buffer) {
       const { payload, contentType } = multipart([{ name: 'file', filename, type, data }]);
@@ -86,6 +97,11 @@ export async function createLegacySite({ db, url, root }: { db: Database; url: s
     const image = await upload('/api/media', editor, 'legacy-cover.jpg', 'image/jpeg', await jpeg(640, 480));
     const [{ id: imageId }] = image.json<{ created: MediaView[] }>().created;
     await upload('/api/themes', admin, 'plain.zip', 'application/zip', await readFile(plain.archive));
+    if (capabilities.owner) {
+      await db.execute(sql`UPDATE extension_site SET owner_id = NULL, owner_role = NULL,
+        epoch = gen_random_uuid(), actor_id = 'fixture'`);
+      admin = await login('admin');
+    }
     const svg = await upload('/api/themes/plain/logo', admin, 'legacy-logo.svg', 'image/svg+xml', Buffer.from(
       '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="24" viewBox="0 0 40 24"><rect width="40" height="24" fill="#245681"/></svg>',
     ));

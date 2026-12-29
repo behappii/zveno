@@ -29,6 +29,7 @@ export async function loadTheme(
   version?: string,
   root = resolve(process.cwd(), 'themes'),
   cacheKey?: string,
+  beforeImport?: () => Promise<void>,
 ): Promise<LoadedTheme> {
   assertIdentifier(name, 'name');
   if (version === undefined) {
@@ -51,15 +52,22 @@ export async function loadTheme(
     await mkdir(resolve(root, '.runtime'), { recursive: true });
     await cp(themeDir, runtimeDir, { recursive: true, errorOnExist: true, force: false });
   }
-  return importThemeBundle(themeDir, manifest, runtimeDir);
+  return importThemeBundle(themeDir, manifest, runtimeDir, beforeImport);
 }
 
-export async function importThemeBundle(themeDir: string, manifest: ThemeManifest, runtimeDir?: string): Promise<LoadedTheme> {
+export async function importThemeBundle(
+  themeDir: string, manifest: ThemeManifest, runtimeDir?: string, beforeImport?: () => Promise<void>,
+): Promise<LoadedTheme> {
   const { name, version } = manifest;
   const entry = resolve(runtimeDir ?? themeDir, 'server/index.js');
   let imported;
-  try { imported = await import(`${pathToFileURL(entry).href}?version=${version}`); }
-  catch (error) { if (runtimeDir) await rm(runtimeDir, { recursive: true, force: true }); throw error; }
+  try {
+    if (beforeImport) await beforeImport();
+    imported = await import(`${pathToFileURL(entry).href}?version=${version}`);
+  } catch (error) {
+    if (runtimeDir) await rm(runtimeDir, { recursive: true, force: true });
+    throw error;
+  }
   if (typeof imported.render !== 'function') {
     if (runtimeDir) await rm(runtimeDir, { recursive: true, force: true });
     throw new Error(`Theme ${name}@${version} must export render()`);

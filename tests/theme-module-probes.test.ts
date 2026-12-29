@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -142,7 +143,9 @@ async function startShop(t: TestContext, defaultRenderer: string) {
   await writeFile(join(dir, 'server/index.js'), defaultRenderer);
   const store = new MemoryThemeStore();
   const authStore = new MemoryAuthStore();
-  authStore.users.push({ id: 1, email: 'admin@example.test', passwordHash: await hashPassword(password), role: 'admin' });
+  authStore.users.push({
+    id: 1, email: 'admin@example.test', passwordHash: await hashPassword(password), role: 'admin', ownerEpoch: randomUUID(),
+  });
   const { app } = await createApp(defineSiteConfig({ ...site, modules: [shop], coreMigrations: [] }), {
     themes: { root, store, allowCodeInstall: true },
     configureServer: (app) => { server = app; },

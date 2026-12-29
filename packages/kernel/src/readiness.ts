@@ -30,7 +30,8 @@ export function boundedProbe(probe: () => Promise<boolean>) {
 export function createReadinessCheck(db: Database, themeReady?: (deadline: number) => Promise<boolean>) {
   const databaseReady = boundedProbe(async () => {
     // Validate the active schema and read permissions without fetching site data.
-    await db.execute(sql`SELECT 1 FROM ${users}, ${sessions}, ${settings}, ${media} LIMIT 0`);
+    await db.execute(sql`SELECT ${sessions.ownerEpoch}, site.owner_id, site.epoch, retained.media_id
+      FROM ${users}, ${sessions}, ${settings}, ${media}, extension_site AS site, extension_retained_media AS retained LIMIT 0`);
     return true;
   });
   return async () => {

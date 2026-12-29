@@ -1,0 +1,11 @@
+{
+  "key": "module/cms",
+  "tables": [
+    "entry_terms", "entry_search", "redirects", "entries", "revisions", "terms",
+    "form_submission_nonces", "form_submissions"
+  ],
+  "retention": [
+    { "table": "form_submission_nonces", "column": "expires_at", "rule": "expire" },
+    { "table": "form_submissions", "column": "created_at", "rule": "90-days" }
+  ]
+}

@@ -120,6 +120,22 @@ test('removed logo fields no longer reserve media after upgrade', async (t) => {
   assert.equal((await host.mediaUsage(42)).length, 0);
 });
 
+test('restart after saving settings keeps a referenced pending SVG, including a pinned field', async t => {
+  const { root, store } = await setup(t);
+  const { DiskStorage } = await import('../packages/kernel/src/storage/disk.ts');
+  const { Readable } = await import('node:stream');
+  const storage = new DiskStorage(join(root, 'uploads'));
+  const key = 'theme-logos/default/confirmed.svg';
+  await storage.put(key, Readable.from(['<svg/>']), { contentType: 'image/svg+xml' });
+  await store.setSetting('theme.settings.default', { previous: { kind: 'svg', key, width: 10, height: 12 }, $pinned: ['previous'] });
+  await store.setSetting('theme.upload.default', { key, createdAt: new Date(0).toISOString() });
+  const host = new ThemeHost({ root, store, storage, requiredTemplates: base.templates, log: { error() {} } });
+  t.after(() => host.close());
+  await host.init();
+  assert.equal(await store.getSetting('theme.upload.default'), null);
+  (await storage.get(key)).destroy();
+});
+
 test('unsaved SVG uploads expire and are removed when their theme is deleted', async (t) => {
   const { root, store } = await setup(t);
   const { DiskStorage } = await import('../packages/kernel/src/storage/disk.ts');

@@ -1,0 +1,5 @@
+{
+  "key": "module/site-users",
+  "tables": ["site_user_sessions", "site_users"],
+  "retention": []
+}

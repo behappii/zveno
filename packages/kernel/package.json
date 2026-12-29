@@ -10,9 +10,11 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./auth/owner": "./src/auth/owner.ts",
     "./auth/passwords": "./src/auth/passwords.ts",
     "./env": "./src/env.ts",
     "./media/rekey": "./src/media/rekey.ts",
+    "./media/retained": "./src/media/retained.ts",
     "./media/store-postgres": "./src/media/store-postgres.ts",
     "./storage/factory": "./src/storage/factory.ts",
     "./storage/s3": "./src/storage/s3.ts",

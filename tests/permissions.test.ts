@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { PermissionRegistry } from '../packages/kernel/src/auth/permissions.ts';
 import {
@@ -109,20 +110,26 @@ test('a site without a theme host keeps theme permissions reserved but out of th
   assert.ok(!grants.some(name => name.startsWith('themes.')));
 });
 
-test('theme code permission is reserved and requires both an explicit grant and admin role', () => {
+test('theme code permission requires operator opt-in and a fresh owner session', () => {
   const permissions = new PermissionRegistry([]);
   assert.equal(permissions.has('themes.install'), true);
   assert.equal(permissions.allows('admin', 'themes.manage'), true);
   assert.equal(permissions.allows('admin', 'themes.install'), false);
   assert.equal(permissions.forRole('admin').includes('themes.install'), false);
   const current = new Date('2026-02-01T10:00:00Z');
+  const owner = { id: 1, email: 'owner@example.test', role: 'admin' as const, ownerEpoch: randomUUID() };
+  assert.ok(!permissions.forSession(owner, current).includes('themes.install'));
+  const unavailable = new PermissionRegistry([], undefined, { themesAvailable: false, themeInstallSince: 0 });
+  assert.ok(!unavailable.forSession(owner, current).includes('themes.install'));
   const enabled = new PermissionRegistry([], undefined, { themeInstallSince: current.getTime() });
   assert.equal(enabled.allows('admin', 'themes.install'), false);
   assert.equal(enabled.allows('admin', 'themes.install', new Date(current.getTime() - 1)), false);
   for (const role of ['author', 'editor', 'admin'] as const) {
-    assert.equal(enabled.allows(role, 'themes.install', current), role === 'admin');
-    assert.equal(enabled.forRole(role, current).includes('themes.install'), role === 'admin');
+    assert.equal(enabled.allows(role, 'themes.install', current), false);
+    assert.equal(enabled.forRole(role, current).includes('themes.install'), false);
+    assert.equal(enabled.forSession({ ...owner, role }, current).includes('themes.install'), role === 'admin');
   }
+  assert.equal(enabled.forSession(owner, new Date(current.getTime() - 1)).includes('themes.install'), false);
   const clash = defineModule({
     name: 'clash', version: '0.0.1', permissions: [{ name: 'themes.install', minRole: 'author' }],
   });

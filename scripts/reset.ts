@@ -37,6 +37,16 @@ try {
     const names = tables.map(({ tablename }) => `${schema}.${tablename}`);
     // Drop related tables together. Dependencies outside this set must abort the reset.
     if (names.length) await tx`DROP TABLE ${tx(names)} RESTRICT`;
+    // Dropping tables also removes their triggers but leaves the functions.
+    // Limit this to known core objects in the confirmed development schema.
+    for (const [table, fn] of [
+      ['extension_site', 'extension_change_owner'],
+      ['extension_media_guards', 'extension_guard_retained_media'],
+    ]) {
+      if (names.includes(`${schema}.${table}`)) {
+        await tx`DROP FUNCTION IF EXISTS ${tx(`${schema}.${fn}`)}() RESTRICT`;
+      }
+    }
   });
   console.log(`Reset development tables in ${schema}.`);
 } finally {

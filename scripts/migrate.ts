@@ -54,6 +54,10 @@ async function deployGrants(db: MigrationDatabase, phase: 'before' | 'after') {
             IF relation.relowner <> 'zveno_owner'::regrole THEN
               RAISE EXCEPTION 'Unexpected owner of public.%', relation.relname;
             END IF;
+          ELSIF relation.relname = 'users' AND relation.relowner = 'zveno_owner'::regrole THEN
+            -- Login locks a user with FOR UPDATE. Do not let the app write
+            -- credentials, create admins, or reassign a numeric account.
+            GRANT SELECT, UPDATE (created_at) ON public.users TO zveno_app;
           ELSIF relation.relowner = 'zveno_owner'::regrole THEN
             IF relation.relkind = 'S' THEN
               EXECUTE format('GRANT USAGE ON SEQUENCE public.%I TO zveno_app', relation.relname);
@@ -68,6 +72,8 @@ async function deployGrants(db: MigrationDatabase, phase: 'before' | 'after') {
       await tx.execute(sql`
         GRANT SELECT ON public.extension_versions, public.extension_generations,
           public.extension_packages, public.extension_active TO zveno_app;
+        GRANT SELECT (site_id, owner_id, epoch) ON public.extension_site TO zveno_app;
+        GRANT SELECT (media_id) ON public.extension_retained_media TO zveno_app;
         GRANT SELECT (id), INSERT (plan_id, actor_id, package_key, version, action)
           ON public.extension_requests TO zveno_app;
       `);

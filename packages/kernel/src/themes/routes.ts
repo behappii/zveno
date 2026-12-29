@@ -32,6 +32,17 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: { host: Th
         if (!started.has(request)) logCodeChange(request, reply.statusCode);
       },
     };
+    async function reauthorize(request: FastifyRequest) {
+      const current = await deps.auth.sessionUser(request).catch(() => {
+        // A storage error can contain private query parameters. Never pass it
+        // on as a theme archive validation error.
+        throw new ApiError(503, 'unavailable', 'Не удалось проверить сессию. Повторите попытку.');
+      });
+      if (!current) throw new ApiError(401, 'unauthenticated', 'Войдите, чтобы продолжить.');
+      if (current.id !== request.user?.id || !current.permissions.includes('themes.install')) {
+        throw new ApiError(403, 'forbidden', 'Недостаточно прав для этого действия.');
+      }
+    }
     async function runChange<T>(request: FastifyRequest, status: 201 | 204, run: (report: (target: Target) => void) => Promise<T>, sha256?: string) {
       // The client may disconnect while the host is changing the files and registry.
       started.add(request);
@@ -63,7 +74,8 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: { host: Th
       if (!buffer) throw new ApiError(400, 'validation_failed', 'Выберите zip-архив темы');
       const archive = buffer;
       const sha256 = createHash('sha256').update(archive).digest('hex');
-      const theme = await runChange(request, 201, report => deps.host.install(archive, report), sha256);
+      const theme = await runChange(request, 201, report =>
+        deps.host.install(archive, report, () => reauthorize(request)), sha256);
       return reply.code(201).send({ theme });
     });
     const nameOf = (params: unknown) => {
@@ -107,7 +119,8 @@ export async function registerThemeRoutes(app: FastifyInstance, deps: { host: Th
       return { theme: (await deps.host.list()).find((theme) => theme.name === name) };
     });
     scope.delete('/:name', codeChange, async (request, reply) => {
-      await runChange(request, 204, report => deps.host.remove(nameOf(request.params), report));
+      await runChange(request, 204, report =>
+        deps.host.remove(nameOf(request.params), report, () => reauthorize(request)));
       return reply.code(204).send();
     });
   }, { prefix: '/api/themes' });

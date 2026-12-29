@@ -4,7 +4,7 @@ import type { MediaServices, MediaUsage, RequiredTemplate, SiteContext } from '@
 import type { Storage } from '../storage/storage.ts';
 import { previewBanner, previewStyles } from './preview.ts';
 import { randomUUID } from 'node:crypto';
-import { mkdir, rename, rm } from 'node:fs/promises';
+import { mkdir, rename, rm, rmdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ApiError, type PublicThemes, type PublicServices } from '@zveno/module-kit';
 import { logFields } from '@zveno/module-kit/logging';
@@ -174,24 +174,31 @@ export class ThemeHost {
   async list() { return (await this.records()).map((record) => this.view(record)); }
   active() { if (!this.current) throw new Error('ThemeHost не инициализирован'); return this.current; }
   loaded(name: string) { return this.renderers.get(name) ?? null; }
-  async install(buffer: Buffer, report?: ReportTheme) {
+  async install(buffer: Buffer, report?: ReportTheme, reauthorize?: () => Promise<void>) {
     this.assertMutable();
     return this.lock.run('themes', async () => {
       const staging = join(this.deps.root, `.staging-${randomUUID()}`);
       let destination: string | undefined;
+      let createdDirectory: string | undefined;
       let committed = false;
       let candidate: LoadedTheme | undefined;
       try {
         const manifest = await extractThemeArchive(buffer, staging);
         report?.(manifest);
         const old = await this.deps.store.get(manifest.name);
-        if (old?.version === manifest.version) throw new ApiError(409, 'conflict', `Версия ${manifest.version} уже установлена, поднимите номер версии`);
+        // The upload, lock queue and extraction may outlive the owner's session.
+        // Recheck before even setting the path that the finally block may remove.
+        await reauthorize?.();
+        // Versions differing only by ASCII case can share one directory.
+        if (old && old.version.toLowerCase() === manifest.version.toLowerCase()) {
+          throw new ApiError(409, 'conflict', `Версия ${old.version} уже установлена, поднимите номер версии`);
+        }
         assertRequiredTemplates(manifest, this.deps.requiredTemplates);
         destination = join(this.deps.root, manifest.name, manifest.version);
-        await mkdir(join(this.deps.root, manifest.name), { recursive: true });
+        createdDirectory = await mkdir(join(this.deps.root, manifest.name), { recursive: true });
         await rm(destination, { recursive: true, force: true });
         await rename(staging, destination);
-        const theme = await loadTheme(manifest.name, manifest.version, this.deps.root, randomUUID());
+        const theme = await loadTheme(manifest.name, manifest.version, this.deps.root, randomUUID(), reauthorize);
         candidate = theme;
         if (theme.runtimeDir) this.runtimeDirectories.add(theme.runtimeDir);
         await this.prepare(theme);
@@ -214,6 +221,11 @@ export class ThemeHost {
       } finally {
         await rm(staging, { recursive: true, force: true });
         if (destination && !committed) await rm(destination, { recursive: true, force: true });
+        if (createdDirectory && !committed) {
+          // Only remove an empty directory created by this installation.
+          try { await rmdir(createdDirectory); }
+          catch { this.deps.log.error(logFields('theme_directory_cleanup_failed')); }
+        }
         if (candidate?.runtimeDir && !committed) {
           await rm(candidate.runtimeDir, { recursive: true, force: true });
           this.runtimeDirectories.delete(candidate.runtimeDir);
@@ -240,12 +252,13 @@ export class ThemeHost {
       this.deps.invalidateHtmlCache?.();
     });
   }
-  async remove(name: string, report?: ReportTheme) {
+  async remove(name: string, report?: ReportTheme, reauthorize?: () => Promise<void>) {
     this.assertMutable();
     await this.lock.run('themes', async () => {
       const record = await this.deps.store.get(name);
       if (!record) throw new ApiError(404, 'not_found', 'Тема не найдена');
       report?.(record);
+      await reauthorize?.();
       if (this.current?.name === name) throw new ApiError(409, 'conflict', 'Активную тему удалить нельзя');
       await this.clearPendingLogo(name);
       await this.cleanupLogos(await this.deps.store.getSetting(`theme.settings.${name}`), {});
@@ -343,8 +356,14 @@ export class ThemeHost {
   private async clearPendingLogo(name: string, retained?: StoredThemeSettings) {
     const pending = await this.deps.store.getSetting(`theme.upload.${name}`) as { key?: string } | null;
     if (!pending?.key) return;
-    const keep = retained && Object.values(retained).some((value) => value && typeof value === 'object' && value.kind === 'svg' && value.key === pending.key);
-    if (!keep) await this.deps.storage?.delete(pending.key);
+    // A restart can happen between saving the logo and removing the upload
+    // marker. Saved fields (including pins from another version) win.
+    const saved = retained ?? await this.deps.store.getSetting(`theme.settings.${name}`) as StoredThemeSettings | null;
+    const keep = saved && Object.values(saved).some(value =>
+      value && typeof value === 'object' && value.kind === 'svg' && value.key === pending.key);
+    if (!keep && typeof pending.key === 'string' && svgBelongs(name, pending.key)) {
+      await this.deps.storage?.delete(pending.key);
+    }
     await this.deps.store.deleteSetting(`theme.upload.${name}`);
   }
   async expirePendingLogos() {

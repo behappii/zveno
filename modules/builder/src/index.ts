@@ -67,7 +67,7 @@ export function withBuilder(
   const owners = activateOwners(modules);
   const builder = {
     name: 'builder',
-    version: '1.0.0',
+    version: '1.0.1',
     blocks: builderComponents,
     builder: { blocks: builderBlocks },
   };

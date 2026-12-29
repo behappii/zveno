@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "kind": "module",
   "name": "builder",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "publisher": "zveno",
   "requires": { "core": "^0.1.0", "moduleKit": "^0.1.0", "admin": "^0.1.0", "ssr": "^0.1.0" },
   "dependencies": {},

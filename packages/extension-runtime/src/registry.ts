@@ -94,7 +94,8 @@ export function createReleaseRegistry(db: Database, root = '/data/extensions') {
     readRelease: (id: string) => snapshot(db, z.uuid().parse(id)),
 
     /** Operator only. Persist an already resolved composition. Never exposed as an HTTP operation. */
-    async acceptRelease(input: readonly ReleasePackage[], options: ReleaseAcceptance) {
+    async acceptRelease(input: readonly ReleasePackage[], options: ReleaseAcceptance,
+      beforePublish?: (tx: ReleaseTransaction, generation: string) => Promise<void>) {
       const { actorId, expectedGeneration, publisherChanges = {} } = acceptance.parse(options);
       const packages = input.map(parseReleasePackage);
       const keys = new Set(packages.map(packageKey));
@@ -116,6 +117,9 @@ export function createReleaseRegistry(db: Database, root = '/data/extensions') {
             source: pkg.source, enabled: pkg.enabled, grants: pkg.grants,
           });
         }
+        // Data guards and historical mappings must be committed with the pointer.
+        // This is a trusted operator callback, never a package entry point.
+        await beforePublish?.(tx, generationId);
         const pointer = { generationId, previousGeneration: expectedGeneration };
         await tx.insert(extensionActive).values(pointer)
           .onConflictDoUpdate({ target: extensionActive.singleton, set: pointer });

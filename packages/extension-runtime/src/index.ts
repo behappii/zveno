@@ -5,3 +5,10 @@ export {
 export { stageReleasePackage, readReleaseDirectory } from './volume.ts';
 export { loadRelease, releaseHost, ReleaseSdkError, type LoadedRelease } from './load.ts';
 export { previousReleaseAssets } from './previous-assets.ts';
+
+export { pendingReleaseMigrations, recordReleaseMigrations } from './history.ts';
+export { lockRelease, type ReleaseTransaction } from './registry.ts';
+
+export {
+  parseDataPolicy, registerDataPolicy, requireDataPolicy, runDataRetention, previewDataPurge, purgeData, type DataPolicy,
+} from './retention.ts';

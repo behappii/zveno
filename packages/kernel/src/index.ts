@@ -207,6 +207,9 @@ export async function createApp(
     usage: async (mediaId, permissions, transaction) => {
       const places = themeHost ? await themeHost.mediaUsage(mediaId, transaction)
         : savedThemes ? await savedThemeMediaUsage(savedThemes, mediaId, transaction) : [];
+      if (mediaStore instanceof PostgresMediaStore && await mediaStore.isRetained(mediaId, transaction)) {
+        places.push({ label: 'Используется в сохранённых данных расширения' });
+      }
       for (const module of registry.modules) {
         if (module.mediaUsage) {
           const context = contextFor(module.name);

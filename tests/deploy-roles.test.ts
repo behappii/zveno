@@ -188,6 +188,20 @@ for (const legacy of [false, true]) {
     assert.equal(elevated(), '');
     assert.equal(query('zveno_app', 'INSERT INTO next_module DEFAULT VALUES RETURNING id'), '1');
     query('zveno_app', 'SELECT * FROM extension_versions, extension_packages, extension_generations, extension_active LIMIT 0');
+    query('zveno_app', 'SELECT site_id, owner_id, epoch FROM extension_site');
+    query('zveno_app', 'SELECT media_id FROM extension_retained_media LIMIT 0');
+    query('zveno_app', 'SELECT id, password_hash FROM users WHERE false FOR UPDATE');
+    if (!legacy) {
+      const owner = (...args: string[]) => JSON.parse(compose([
+        'run', '--rm', '--no-deps', '-T', 'operator', 'bun', 'run', 'cms', 'extension', 'owner', ...args,
+      ]));
+      const { siteId, epoch, ownerId } = owner('show');
+      assert.equal(ownerId, null);
+      const adminId = query('zveno_owner', "INSERT INTO users (email, role) VALUES ('admin@example.test', 'admin') RETURNING id");
+      const assigned = owner('assign', siteId, epoch, adminId);
+      assert.equal(assigned.ownerId, Number(adminId));
+      assert.equal(owner('revoke', siteId, assigned.epoch).ownerId, null);
+    }
     const request = `INSERT INTO extension_requests (plan_id, actor_id, package_key, version, action)
       VALUES (gen_random_uuid(), '5', 'module/cms', '1.0.0', 'install') RETURNING id`;
     const requestId = query('zveno_app', request);
@@ -197,6 +211,11 @@ for (const legacy of [false, true]) {
       'ALTER TABLE users ADD COLUMN accidental int', 'CREATE ROLE accidental', 'SET ROLE zveno_owner',
       'SET ROLE zveno', 'DELETE FROM _zveno_migrations', 'TRUNCATE users CASCADE',
       'SELECT * FROM _zveno_migrations', 'SELECT * FROM extension_operations', 'SELECT * FROM extension_publishers',
+      'SELECT * FROM extension_owner_log', 'SELECT * FROM extension_data_policies', 'SELECT * FROM extension_media_policies',
+      'SELECT * FROM extension_adoptions', 'SELECT * FROM extension_migrations', 'UPDATE extension_site SET owner_id = NULL',
+      'SELECT package_key FROM extension_retained_media', 'DELETE FROM extension_retained_media',
+      'DELETE FROM users', 'UPDATE users SET role = role', 'UPDATE users SET password_hash = NULL',
+      "INSERT INTO users (email) VALUES ('invalid@example.test')",
       'SELECT actor_id FROM extension_requests', 'INSERT INTO extension_requests (id) VALUES (gen_random_uuid())',
       'INSERT INTO extension_requests (created_at) VALUES (now())', 'DELETE FROM extension_requests',
       'UPDATE extension_requests SET action = \'approve\'', 'INSERT INTO extension_operations DEFAULT VALUES',
